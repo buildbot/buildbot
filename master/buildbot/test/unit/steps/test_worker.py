@@ -19,6 +19,7 @@ import stat
 from typing import TYPE_CHECKING
 from typing import Any
 
+from parameterized import parameterized
 from twisted.internet import defer
 from twisted.trial import unittest
 
@@ -272,6 +273,20 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.Test
     def test_rmfile(self) -> defer.Deferred[None]:
         self.setup_step(CompositeUser(lambda x: x.runRmFile("d")))
         self.expect_commands(ExpectRmfile(path='d', log_environ=False).exit(0))
+        self.expect_outcome(result=SUCCESS)
+        return self.run_step()
+
+    @parameterized.expand([
+        ('old_rmfile', {'*': '99.99', 'rmfile': '3.0'}),
+        # buildbot-worker 0.9.7 and older do not report rmfile at all
+        ('no_rmfile', {'rmdir': '3.0'}),
+    ])
+    def test_rmfile_old_worker_preserves_worker_path(
+        self, _name: str, worker_version: dict[str, str]
+    ) -> defer.Deferred[None]:
+        self.setup_build(worker_version=worker_version)
+        self.setup_step(CompositeUser(lambda x: x.runRmFile("worker/path")))
+        self.expect_commands(ExpectRmdir(dir='worker/path', log_environ=False).exit(0))
         self.expect_outcome(result=SUCCESS)
         return self.run_step()
 
