@@ -84,10 +84,12 @@ The Git step takes the following arguments:
 
 ``retryFetch`` (optional, default: ``False``)
    If true, if the ``git fetch`` fails, then Buildbot retries to fetch again instead of failing the entire source checkout.
+   If the retried fetch also fails, the step fails unless ``clobberOnFailure`` is set.
 
 ``clobberOnFailure`` (optional, default: ``False``)
-   If a fetch or full clone fails, we can retry to checkout the source by removing everything and cloning the repository.
-   If the retry fails, it fails the source checkout step.
+   If a fetch, a full clone, or the ``git clean`` of ``method='clean'`` fails, we can retry to checkout the source by removing everything and cloning the repository.
+   With ``retryFetch``, the fetch is retried before clobbering.
+   If clobbering or the new clone fails, it fails the source checkout step.
 
 ``mode`` (optional, default: ``'incremental'``)
    Specifies whether to clean the build tree or not.
