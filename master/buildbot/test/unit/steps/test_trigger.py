@@ -581,6 +581,30 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.assertIn('err.text', self.get_nth_step(0).logs)
 
     @defer.inlineCallbacks
+    def test_waitForFinish_false_adds_build_urls_on_complete(self) -> InlineCallbacksType[None]:
+        # Regression for #8204: with waitForFinish=False the step finishes while the
+        # child is still pending. Once the buildrequest completes, build URLs must
+        # be attached so the web UI stops showing a stale "pending build" count.
+        yield self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=False))
+        self.expect_outcome(result=SUCCESS, state_string='triggered a')
+        self.expectTriggeredWith(a=(False, [], {}))
+        yield self.run_step()
+
+        yield self.master.db.builds.finishBuild(BRID_TO_BID(11), SUCCESS)
+        yield self.master.db.buildrequests.completeBuildRequests([11], SUCCESS)
+        # FakeMQ.produce does not deliver; callConsumer wakes waitUntilEvent.
+        self.master.mq.verifyMessages = False
+        self.master.mq.callConsumer(('buildrequests', '11', 'complete'), {'buildrequestid': 11})
+        yield self.master.mq.wait_consumed()
+
+        step_data = yield self.master.data.get(('steps', self.get_nth_step(0).stepid))
+        step_urls = [(url['name'], url['url']) for url in step_data['urls']]
+        self.assertIn(
+            ('success: A #4011', 'baseurl/#/builders/77/builds/4011'),
+            step_urls,
+        )
+
+    @defer.inlineCallbacks
     def test_waitForFinish(self) -> InlineCallbacksType[None]:
         yield self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
         self.expect_outcome(result=SUCCESS, state_string='triggered a, b, 2 successes')
@@ -673,6 +697,8 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
 
         self.expect_outcome(result=CANCELLED, state_string='interrupted')
         self.expectTriggeredWith(a=(True, [], {}))
+        # the triggered build still completes, so its URL is attached afterwards
+        self.expectTriggeredLinks('a')
         d = self.run_step()
 
         # interrupt before the callLater representing the Triggerable
@@ -832,6 +858,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.scheduler_c.never_finish = True
         self.expect_outcome(result=CANCELLED, state_string='interrupted')
         self.expectTriggeredWith(c=(True, [], {}))
+        self.exp_added_urls.append(('success: C1 #4033', 'baseurl/#/builders/79/builds/4033'))
         d = self.run_step()
 
         await self.scheduler_c._send_complete_events([33])
