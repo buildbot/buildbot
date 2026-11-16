@@ -241,6 +241,8 @@ class Source(buildstep.BuildStep, CompositeStepMixin):
         if len(patch) >= 3:
             root = patch[2]
 
+        # sourcedirIsPatched looks for the marker at the source root, not the patch root
+        source_root = self.workdir
         if root:
             workdir_root = self.build.path_module.join(self.workdir, root)
             workdir_root_abspath = self.build.path_module.abspath(workdir_root)
@@ -250,7 +252,9 @@ class Source(buildstep.BuildStep, CompositeStepMixin):
                 self.workdir = workdir_root
 
         yield self.downloadFileContentToWorker('.buildbot-diff', diff)
-        yield self.downloadFileContentToWorker('.buildbot-patched', 'patched\n')
+        yield self.downloadFileContentToWorker(
+            '.buildbot-patched', 'patched\n', workdir=source_root
+        )
         yield self.applyPatch(patch)
         cmd = remotecommand.RemoteCommand(
             'rmdir',

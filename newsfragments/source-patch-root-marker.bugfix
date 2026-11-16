@@ -1,0 +1,1 @@
+Source steps no longer skip their cleanup on the build that follows a patch with a root directory.
