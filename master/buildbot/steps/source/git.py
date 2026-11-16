@@ -629,7 +629,7 @@ class Git(Source, GitStepMixin):
         # If it's a shallow clone abort build step
         res = yield self._dovccmd(command, abandonOnFailure=abandonOnFailure and bool(self.shallow))
 
-        if switchToBranch:
+        if switchToBranch and res == RC_SUCCESS:
             res = yield self._fetch()
         elif use_sparse and res == RC_SUCCESS:
             # Clone used --no-checkout; configure sparse paths then materialize HEAD.
