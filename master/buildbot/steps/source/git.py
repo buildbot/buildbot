@@ -22,7 +22,6 @@ from typing import Literal
 from typing import cast
 
 from twisted.internet import defer
-from twisted.internet import reactor
 from twisted.logger import Logger
 from twisted.python import log
 
@@ -33,6 +32,7 @@ from buildbot.process import remotecommand
 from buildbot.process.results import SUCCESS
 from buildbot.steps.source.base import Source
 from buildbot.steps.worker import CompositeStepMixin
+from buildbot.util import asyncSleep
 from buildbot.util.git import RC_SUCCESS
 from buildbot.util.git import GitStepMixin
 from buildbot.util.git import oid_object_format
@@ -649,11 +649,9 @@ class Git(Source, GitStepMixin):
                 log.msg(f"Checkout failed, trying {repeats} more times after {delay} seconds")
                 self.retry = (delay, repeats - 1)
 
-                df: defer.Deferred[Any] = defer.Deferred()
-                df.addCallback(lambda _: self._doClobber())
-                df.addCallback(lambda _: self._clone())
-                reactor.callLater(delay, df.callback, None)  # type: ignore[attr-defined]
-                res = yield df
+                yield asyncSleep(delay, reactor=self.master.reactor)  # type: ignore[union-attr]
+                yield self._doClobber()
+                res = yield self._clone()
 
         return res
 
