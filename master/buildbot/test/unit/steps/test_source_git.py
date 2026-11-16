@@ -5465,6 +5465,28 @@ class TestGit(
         )
         return self.run_step()
 
+    async def test_mode_full_clean_git_credential_unsupported(self) -> None:
+        self.setup_step(
+            self.stepClass(
+                repourl='https://example.com/test/test.git',
+                mode='full',
+                method='clean',
+                git_credentials=GitCredentialOptions(
+                    credentials=["url=https://example.com/test/test.git\nusername=u\npassword=p\n"]
+                ),
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.8')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectMkdir(dir='/wrk/.bldr.wkdir.buildbot', log_environ=True).exit(0),
+        )
+        self.expect_outcome(result=EXCEPTION)
+        await self.run_step()
+        self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
+
 
 class TestGitPush(
     TestBuildStepMixin, config.ConfigErrorsMixin, TestReactorMixin, unittest.TestCase
