@@ -6156,7 +6156,7 @@ class TestGit(
         commands_before_checkout: list[list[str]],
         checkout_rc: int,
     ) -> None:
-        # a clone ends on the local branch like an update
+        # a clone ends on the local branch like an update, and only a failed download is retried
         self.setup_step(
             self.stepClass(
                 repourl='http://github.com/buildbot/buildbot.git',
@@ -6241,6 +6241,56 @@ class TestGit(
         self.assertIn(
             'Checkout failed, trying 1 more times after 10 seconds\n', step.logs['stdio'].header
         )
+
+    async def test_mode_incremental_refs_branch_fetch_fails_retry(self) -> None:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='incremental',
+                branch='refs/pull/1/head',
+                retry=(10, 1),
+            )
+        )
+        clone = [
+            'git',
+            'clone',
+            '--no-checkout',
+            'http://github.com/buildbot/buildbot.git',
+            '.',
+            '--progress',
+        ]
+        fetch = [
+            'git',
+            'fetch',
+            '-f',
+            '--progress',
+            '--',
+            'http://github.com/buildbot/buildbot.git',
+            'refs/pull/1/head',
+        ]
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files().exit(0),
+            ExpectShell(workdir='wkdir', command=clone).exit(0),
+            ExpectShell(workdir='wkdir', command=fetch).exit(128),
+            ExpectShell(workdir='wkdir', command=fetch).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'FETCH_HEAD']).exit(0),
+            ExpectShell(
+                workdir='wkdir', command=['git', 'checkout', '-B', 'refs/pull/1/head']
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        d = defer.ensureDeferred(self.run_step())
+        self.reactor.advance(0)
+        self.reactor.advance(10)
+        await d
 
     @parameterized.expand([
         ('incremental', {'mode': 'incremental'}),

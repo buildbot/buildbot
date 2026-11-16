@@ -549,7 +549,7 @@ class Git(Source, GitStepMixin):
         return self.supportsBranch and not self.branch.startswith('refs/')
 
     async def _clone(self) -> None:
-        """Clone according to ``retry``, then fetch the branch if the clone cannot select it."""
+        """Clone, and fetch the branch if the clone cannot select it, according to ``retry``."""
         command = ['clone']
         clone_selects_branch = self._clone_selects_branch()
         if clone_selects_branch and self.branch != 'HEAD':
@@ -566,10 +566,8 @@ class Git(Source, GitStepMixin):
             lambda: self._dovccmd(command, abandonOnFailure=False),
             self._doClobber,
         )
-
         if not clone_selects_branch:
-            if await self._fetch() != RC_SUCCESS:
-                raise buildstep.BuildStepFailed()
+            await self._retry_checkout(self._fetch)
 
     async def _fullClone(self) -> None:
         """Clone, then check out the revision and the submodules."""
