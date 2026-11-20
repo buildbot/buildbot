@@ -239,11 +239,10 @@ class Trigger(BuildStep):
         builderNames: dict[int, str] = {}
         for build in await db.builds.getBuilds(buildrequestid=brid):
             self._result_list.append(build.results)
-            # Attach the build URL once the buildrequest completes, regardless of
-            # waitForFinish, so the UI can drop its "pending build" count (#8204).
-            builderid = build.builderid
+            # Add the URL of the finished build.
             # When virtual builders are used, the builderid used for triggering
             # is not the same as the one that the build actually got
+            builderid = build.builderid
             if builderid not in builderNames:
                 builderDict = await self.master.data.get(("builders", builderid))
                 builderNames[builderid] = builderDict["name"]
@@ -281,6 +280,8 @@ class Trigger(BuildStep):
 
         results = SUCCESS
         waits: list[defer.Deferred[Any]] = []
+        # deferreds of _add_results, one list per entry of waits
+        add_results_waits: list[list[defer.Deferred[None]]] = []
         triggered_names: list[str] = []
         unimportant_brids: list[int] = []
         for sch, props_to_set, unimportant in triggers:
@@ -310,13 +311,15 @@ class Trigger(BuildStep):
             if self.stopped:
                 # interrupt() did not know about these buildrequests yet
                 self._cancel_buildrequests(brids.values())
+            sch_add_results: list[defer.Deferred[None]] = []
             for brid in brids.values():
                 # put the url to the brids, so that we can have the status from
                 # the beginning
                 await self.addURL(f"{sch.name} #{brid}", getURLForBuildrequest(self.master, brid))
                 # not awaited since we let this happen as the builds complete
-                defer.ensureDeferred(self._add_results(brid))
+                sch_add_results.append(defer.ensureDeferred(self._add_results(brid)))
             waits.append(results_deferred)
+            add_results_waits.append(sch_add_results)
         self.triggeredNames = triggered_names
 
         if self.stopped or not self.waitForFinish:
@@ -326,6 +329,18 @@ class Trigger(BuildStep):
 
         self.waitForFinishDeferred = defer.DeferredList(waits, consumeErrors=True)
         outcomes = await self.waitForFinishDeferred
+        if self.stopped:
+            return CANCELLED
+        # make sure the build URLs are added before the step finishes
+        await defer.gatherResults(
+            [
+                add_results_d
+                for (was_cb, _), sch_add_results in zip(outcomes, add_results_waits)
+                if was_cb  # errors are logged in worstStatus
+                for add_results_d in sch_add_results
+            ],
+            consumeErrors=True,
+        )
         if self.stopped:
             return CANCELLED
         return await self.worstStatus(results, outcomes, unimportant_brids)
