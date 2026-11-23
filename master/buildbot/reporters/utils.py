@@ -113,21 +113,19 @@ class Report(TypedDict):
     worker: NotRequired[str]
 
 
-@defer.inlineCallbacks
-def getPreviousBuild(
-    master: BuildMaster, build: BuildData
-) -> InlineCallbacksType[BuildData | None]:
-    # naive n-1 algorithm. Still need to define what we should skip
-    # SKIP builds? forced builds? rebuilds?
-    # don't hesitate to contribute improvements to that algorithm
-    n = build['number'] - 1
-    while n >= 0:
-        prev = yield master.data.get(("builders", build['builderid'], "builds", n))
-
-        if prev and prev['results'] not in (None, RETRY):
-            return prev
-        n -= 1
-    return None
+@async_to_deferred
+async def getPreviousBuild(master: BuildMaster, build: BuildData) -> BuildData | None:
+    prev_builds: list[BuildData] = await master.data.get(
+        ("builders", build['builderid'], "builds"),
+        filters=[
+            resultspec.Filter('complete', 'eq', [True]),
+            resultspec.Filter('results', 'ne', [RETRY]),
+            resultspec.Filter('number', 'lt', [build['number']]),
+        ],
+        order=['-number'],
+        limit=1,
+    )
+    return prev_builds[0] if prev_builds else None
 
 
 @defer.inlineCallbacks

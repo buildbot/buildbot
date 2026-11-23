@@ -1,0 +1,1 @@
+Reporters in ``change`` and ``problem`` modes now find the previous build with a single database query instead of one query per earlier build number.
