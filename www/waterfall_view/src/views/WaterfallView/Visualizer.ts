@@ -450,6 +450,12 @@ export class Visualizer {
     }
 
     const e = d3.select(node);
+    // Moving a hovered build to the front can trigger mouseover again in Chromium.
+    if (!e.select('.svg-tooltip').empty()) {
+      return;
+    }
+    this.chart.selectAll('.svg-tooltip').remove();
+
     const pointer = d3.pointer(event, node);
     this.setExtraTicksForBuild(build);
     this.drawYAxis();
