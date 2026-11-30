@@ -199,6 +199,7 @@ This server is configured with the ``www`` configuration key, which specifies a 
     The configuration value is a dictionary.
     The keys correspond to certain CSS variable names that are used throughout web frontend and made configurable.
     The values correspond to CSS values of these variables.
+    These colors apply when the user's Appearance setting is Light. Dark uses Buildbot's dark palette.
 
     The keys and values are not sanitized, so using data derived from user-supplied information is a security risk.
 

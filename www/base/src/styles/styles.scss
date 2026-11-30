@@ -5,6 +5,44 @@
 @use 'guanlecoja.scss';
 @use 'buildbot-ui/style.css';
 
+:root.bb-dark-theme {
+  --bb-avatar-bg-color: #3a3a4c;
+  --bb-background-color: #1e1e2e;
+  --bb-border-color: #3a3a4c;
+  --bb-btn-background-color: #2a2a3c;
+  --bb-btn-border-color: #4a4a5c;
+  --bb-btn-hover-background-color: #3a3a4c;
+  --bb-btn-hover-border-color: #5a5a6c;
+  --bb-card-bg-color: #2a2a3c;
+  --bb-card-border-color: #3a3a4c;
+  --bb-card-header-text-color: #d4d4d8;
+  --bb-dropdown-bg-color: #2a2a3c;
+  --bb-dropdown-border-color: #3a3a4c;
+  --bb-dropdown-hover-bg-color: #33334a;
+  --bb-highlight-border-color: #e7d100;
+  --bb-home-card-header-bg-color: #1a5276;
+  --bb-link-color: #79b8e8;
+  --bb-muted-text-color: #a0a0b0;
+  --bb-navbar-link-color: #a0a0b0;
+  --bb-navbar-separator-color: #4a4a5c;
+  --bb-panel-separator-bg-color: #3a3a4c;
+  --bb-sidebar-background-color: #1a1a2e;
+  --bb-sidebar-button-current-background-color: #16162a;
+  --bb-sidebar-button-current-text-color: #b0b8d0;
+  --bb-sidebar-button-hover-background-color: #0f0f1e;
+  --bb-sidebar-button-hover-text-color: #fff;
+  --bb-sidebar-button-text-color: #b0b8d0;
+  --bb-sidebar-footer-background-color: #16162a;
+  --bb-sidebar-header-background-color: #16162a;
+  --bb-sidebar-header-text-color: #e0e0e0;
+  --bb-sidebar-stripe-current-color: #8c5e10;
+  --bb-sidebar-stripe-hover-color: #e99d1a;
+  --bb-sidebar-title-text-color: #7a8bb5;
+  --bb-tag-active-bg-color: #3d8b3d;
+  --bb-tag-bg-color: #4a4a5c;
+  --bb-text-color: #d4d4d8;
+}
+
 // Dashboards which use SVG to draw contents such as waterfall may require
 //  setting  body height to 100vh. (100% of viewport height)
 //  e.g. Waterfall uses this, otherwise the contents do not appear.
@@ -234,7 +272,7 @@ span:hover > .mouse-over-only {
 
   .navbar .nav-link {
     // In light mode, falls back to Bootstrap's original rgba(0,0,0,.5).
-    // In dark mode, ThemeManager sets --bb-navbar-link-color to a readable value.
+    // In dark mode, the dark palette sets --bb-navbar-link-color to a readable value.
     color: var(--bb-navbar-link-color, rgba(0, 0, 0, 0.5));
   }
 

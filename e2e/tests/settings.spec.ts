@@ -49,6 +49,20 @@ async function setAndExpectSetting(
 }
 
 test.describe("manage settings", function () {
+  test("Light appearance uses the configured sidebar color", async ({ page }) => {
+    await SettingsPage.goto(page);
+    const theme = SettingsPage.getItem(page, "Appearance", "theme");
+    const sidebar = page.locator(".gl-page-with-sidebar .sidebar");
+
+    await expect(theme).toHaveValue("Light");
+    await expect(sidebar).toHaveCSS("background-color", "rgb(46, 125, 50)");
+
+    await theme.selectOption("Dark");
+    await expect(sidebar).toHaveCSS("background-color", "rgb(26, 26, 46)");
+    await theme.selectOption("Light");
+    await expect(sidebar).toHaveCSS("background-color", "rgb(46, 125, 50)");
+  });
+
   test.describe("base", () => {
     test("Builders.buildFetchLimit uses default value from config", async ({
       page,
