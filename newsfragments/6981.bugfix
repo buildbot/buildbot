@@ -1,0 +1,1 @@
+Reporters wait for their delivery settings to finish reloading before handling new events (:issue:`6981`).
