@@ -15,12 +15,12 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.8.*' and sys_platform == 'win32'",
     "python_full_version == '3.8.*' and sys_platform != 'win32'",
@@ -49,7 +49,7 @@ resolution-markers = [
     "python_full_version < '3.7.1' and platform_python_implementation == 'PyPy' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "importlib-metadata", version = "6.7.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "importlib-metadata", version = "0.7", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/fc/0f/aafca9af9315aee06a89ffde799a10a582fe8de76c563ee80bbcdc08b3fb/attrs-24.2.0.tar.gz", hash = "sha256:5cfb1b9148b5b086569baec03f20d7b6bf3bcacc9a42bebf87ffaaca362f6346", size = 792678, upload-time = "2024-08-06T14:37:38.364Z" }
 wheels = [
@@ -87,12 +87,12 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9a/8e/82a0fe20a541c03148528be8cac2408564a6c9a0cc7e9171802bc1d26985/attrs-26.1.0.tar.gz", hash = "sha256:d03ceb89cb322a8fd706d4fb91940737b6642aa36998fe130a9bc96c985eff32", size = 952055, upload-time = "2026-03-19T14:22:25.026Z" }
@@ -136,12 +136,12 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -259,12 +259,12 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -282,10 +282,8 @@ dependencies = [
     { name = "autobahn", version = "22.7.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.9'" },
     { name = "autobahn", version = "24.4.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.9' and python_full_version < '3.11'" },
     { name = "autobahn", version = "25.12.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "importlib-metadata", version = "6.7.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.8'" },
-    { name = "importlib-metadata", version = "8.5.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.8.*'" },
-    { name = "importlib-metadata", version = "8.7.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.9.*'" },
-    { name = "importlib-metadata", version = "9.0.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "importlib-metadata", version = "0.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.8'" },
+    { name = "importlib-metadata", version = "6.7.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.8'" },
     { name = "msgpack", version = "1.0.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.8'" },
     { name = "msgpack", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.8.*'" },
     { name = "msgpack", version = "1.1.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.9.*'" },
@@ -556,12 +554,12 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -692,12 +690,12 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.8.*' and sys_platform == 'win32'",
     "python_full_version == '3.8.*' and sys_platform != 'win32'",
@@ -972,12 +970,12 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.8.*' and sys_platform == 'win32'",
     "python_full_version == '3.8.*' and sys_platform != 'win32'",
@@ -989,7 +987,7 @@ wheels = [
 
 [[package]]
 name = "importlib-metadata"
-version = "6.7.0"
+version = "0.7"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.7.1' and python_full_version < '3.8' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
@@ -1001,56 +999,14 @@ resolution-markers = [
     "python_full_version < '3.7.1' and platform_python_implementation != 'PyPy' and sys_platform != 'win32'",
     "python_full_version < '3.7.1' and platform_python_implementation == 'PyPy' and sys_platform != 'win32'",
 ]
-dependencies = [
-    { name = "typing-extensions", version = "4.7.1", source = { registry = "https://pypi.org/simple" } },
-    { name = "zipp", version = "3.15.0", source = { registry = "https://pypi.org/simple" } },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/a3/82/f6e29c8d5c098b6be61460371c2c5591f4a335923639edec43b3830650a4/importlib_metadata-6.7.0.tar.gz", hash = "sha256:1aaf550d4f73e5d6783e7acb77aec43d49da8017410afae93822cc9cca98c4d4", size = 53569, upload-time = "2023-06-18T21:44:35.024Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/78/24cf79040fdd5d9c9cfd060317846c6b71c2ba8c5f98ab17a306aa168f81/importlib_metadata-0.7.tar.gz", hash = "sha256:28fba9f65e5415a691dd254cdb602bcc4d6f738e68407ad251651db358b63bcf", size = 16716, upload-time = "2018-11-27T17:36:23.462Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ff/94/64287b38c7de4c90683630338cf28f129decbba0a44f0c6db35a873c73c4/importlib_metadata-6.7.0-py3-none-any.whl", hash = "sha256:cb52082e659e97afc5dac71e79de97d8681de3aa07ff18578330904a9d18e5b5", size = 22934, upload-time = "2023-06-18T21:44:33.441Z" },
+    { url = "https://files.pythonhosted.org/packages/d3/50/9c436e4ac464f16e271e34e6c79b9c753e7e1a80b0ebd86da9b99de182ea/importlib_metadata-0.7-py2.py3-none-any.whl", hash = "sha256:4a545e6125dc72b4ad98201ea3f40f92e8126e3a19667352b3a134d22b8bc74f", size = 16972, upload-time = "2018-11-27T17:36:22.039Z" },
 ]
 
 [[package]]
 name = "importlib-metadata"
-version = "8.5.0"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version == '3.8.*' and sys_platform == 'win32'",
-    "python_full_version == '3.8.*' and sys_platform != 'win32'",
-]
-dependencies = [
-    { name = "zipp", version = "3.20.2", source = { registry = "https://pypi.org/simple" } },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/cd/12/33e59336dca5be0c398a7482335911a33aa0e20776128f038019f1a95f1b/importlib_metadata-8.5.0.tar.gz", hash = "sha256:71522656f0abace1d072b9e5481a48f07c138e00f079c38c8f883823f9c26bd7", size = 55304, upload-time = "2024-09-11T14:56:08.937Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a0/d9/a1e041c5e7caa9a05c925f4bdbdfb7f006d1f74996af53467bc394c97be7/importlib_metadata-8.5.0-py3-none-any.whl", hash = "sha256:45e54197d28b7a7f1559e60b95e7c567032b602131fbd588f1497f47880aa68b", size = 26514, upload-time = "2024-09-11T14:56:07.019Z" },
-]
-
-[[package]]
-name = "importlib-metadata"
-version = "8.7.1"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
-]
-dependencies = [
-    { name = "zipp", version = "3.23.1", source = { registry = "https://pypi.org/simple" } },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/f3/49/3b30cad09e7771a4982d9975a8cbf64f00d4a1ececb53297f1d9a7be1b10/importlib_metadata-8.7.1.tar.gz", hash = "sha256:49fef1ae6440c182052f407c8d34a68f72efc36db9ca90dc0113398f2fdde8bb", size = 57107, upload-time = "2025-12-21T10:00:19.278Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/fa/5e/f8e9a1d23b9c20a551a8a02ea3637b4642e22c2626e3a13a9a29cdea99eb/importlib_metadata-8.7.1-py3-none-any.whl", hash = "sha256:5a1f80bf1daa489495071efbb095d75a634cf28a8bc299581244063b53176151", size = 27865, upload-time = "2025-12-21T10:00:18.329Z" },
-]
-
-[[package]]
-name = "importlib-metadata"
-version = "9.0.1"
+version = "6.7.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11' and implementation_name != 'PyPy' and platform_python_implementation == 'CPython' and sys_platform == 'win32'",
@@ -1065,13 +1021,23 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
+    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.8.*' and sys_platform == 'win32'",
+    "python_full_version == '3.8.*' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "zipp", version = "4.1.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "zipp" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6f/7e/1e7e8dc30634b93ebb3d58a3dea569ad146e656218d3960ab04f62047b29/importlib_metadata-9.0.1.tar.gz", hash = "sha256:ab830580bc0ef3db61ce8fae716389e5462b67e033018bab6d8f80ef17172f99", size = 59124, upload-time = "2026-08-28T15:30:34.646Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a3/82/f6e29c8d5c098b6be61460371c2c5591f4a335923639edec43b3830650a4/importlib_metadata-6.7.0.tar.gz", hash = "sha256:1aaf550d4f73e5d6783e7acb77aec43d49da8017410afae93822cc9cca98c4d4", size = 53569, upload-time = "2023-06-18T21:44:35.024Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b3/55/ecca97ae19075f1fac62def77731e7f535e6c1fb8f92ff08160c5e6dade8/importlib_metadata-9.0.1-py3-none-any.whl", hash = "sha256:bba5600596a7e21f3eef53281cf28d6a5195634d2f2b78ff9501a3272c6eaab0", size = 27920, upload-time = "2026-08-28T15:30:33.433Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/94/64287b38c7de4c90683630338cf28f129decbba0a44f0c6db35a873c73c4/importlib_metadata-6.7.0-py3-none-any.whl", hash = "sha256:cb52082e659e97afc5dac71e79de97d8681de3aa07ff18578330904a9d18e5b5", size = 22934, upload-time = "2023-06-18T21:44:33.441Z" },
 ]
 
 [[package]]
@@ -1111,12 +1077,12 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.8.*' and sys_platform == 'win32'",
     "python_full_version == '3.8.*' and sys_platform != 'win32'",
@@ -1277,12 +1243,12 @@ version = "1.1.2"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/4d/f2/bfb55a6236ed8725a96b0aa3acbd0ec17588e6a2c3b62a93eb513ed8783f/msgpack-1.1.2.tar.gz", hash = "sha256:3b60763c1373dd60f398488069bcdc703cd08a711477b5d480eecc9f9626f47e", size = 173581, upload-time = "2025-10-08T09:15:56.596Z" }
@@ -1510,8 +1476,8 @@ version = "2.22"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.8.*' and sys_platform == 'win32'",
     "python_full_version == '3.8.*' and sys_platform != 'win32'",
@@ -1611,8 +1577,8 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
 ]
 wheels = [
@@ -1677,12 +1643,12 @@ version = "82.0.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/4f/db/cfac1baf10650ab4d1c111714410d2fbb77ac5a616db26775db562c8fab2/setuptools-82.0.1.tar.gz", hash = "sha256:7d872682c5d01cfde07da7bccc7b65469d3dca203318515ada1de5eda35efbf9", size = 1152316, upload-time = "2026-03-09T12:47:17.221Z" }
@@ -1836,12 +1802,12 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.8.*' and sys_platform == 'win32'",
     "python_full_version == '3.8.*' and sys_platform != 'win32'",
@@ -1919,12 +1885,12 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/89/82/2e6ddbf65591a37a68e2b0d09324fd9ba90f763b707b31df24847b07af5c/txaio-23.6.1.tar.gz", hash = "sha256:2e040bc849cb57a0abd2ec3dec78d540c474bcf6de0634e788764741c04aab93", size = 58613, upload-time = "2025-06-25T21:34:02.16Z" }
@@ -2001,12 +1967,12 @@ resolution-markers = [
     "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/72/94/1a15dd82efb362ac84269196e94cf00f187f7ed21c242792a923cdb1c61f/typing_extensions-4.15.0.tar.gz", hash = "sha256:0cea48d173cc12fa28ecabc3b837ea3cf6f38c6d1136f85cbaaf598984861466", size = 109391, upload-time = "2025-08-25T13:49:26.313Z" }
@@ -2151,76 +2117,11 @@ wheels = [
 
 [[package]]
 name = "zipp"
-version = "3.15.0"
+version = "3.19.1"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.7.1' and python_full_version < '3.8' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version >= '3.7.1' and python_full_version < '3.8' and platform_python_implementation == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version >= '3.7.1' and python_full_version < '3.8' and platform_python_implementation != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version >= '3.7.1' and python_full_version < '3.8' and platform_python_implementation == 'PyPy' and sys_platform != 'win32'",
-    "python_full_version < '3.7.1' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version < '3.7.1' and platform_python_implementation == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version < '3.7.1' and platform_python_implementation != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version < '3.7.1' and platform_python_implementation == 'PyPy' and sys_platform != 'win32'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/00/27/f0ac6b846684cecce1ee93d32450c45ab607f65c2e0255f0092032d91f07/zipp-3.15.0.tar.gz", hash = "sha256:112929ad649da941c23de50f356a2b5570c954b65150642bccdd66bf194d224b", size = 18454, upload-time = "2023-02-25T02:17:22.503Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4f/a1/ac66fba5917fb7860f91cb251ac6cf838923a8abe89e059cc1988cb256d1/zipp-3.19.1.tar.gz", hash = "sha256:35427f6d5594f4acf82d25541438348c26736fa9b3afa2754bcd63cdb99d8e8f", size = 22625, upload-time = "2024-05-31T16:39:21.514Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5b/fa/c9e82bbe1af6266adf08afb563905eb87cab83fde00a0a08963510621047/zipp-3.15.0-py3-none-any.whl", hash = "sha256:48904fc76a60e542af151aded95726c1a5c34ed43ab4134b597665c86d7ad556", size = 6758, upload-time = "2023-02-25T02:17:20.807Z" },
-]
-
-[[package]]
-name = "zipp"
-version = "3.20.2"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version == '3.8.*' and sys_platform == 'win32'",
-    "python_full_version == '3.8.*' and sys_platform != 'win32'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/54/bf/5c0000c44ebc80123ecbdddba1f5dcd94a5ada602a9c225d84b5aaa55e86/zipp-3.20.2.tar.gz", hash = "sha256:bc9eb26f4506fda01b81bcde0ca78103b6e62f991b381fec825435c836edbc29", size = 24199, upload-time = "2024-09-13T13:44:16.101Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/62/8b/5ba542fa83c90e09eac972fc9baca7a88e7e7ca4b221a89251954019308b/zipp-3.20.2-py3-none-any.whl", hash = "sha256:a817ac80d6cf4b23bf7f2828b7cabf326f15a001bea8b1f9b49631780ba28350", size = 9200, upload-time = "2024-09-13T13:44:14.38Z" },
-]
-
-[[package]]
-name = "zipp"
-version = "3.23.1"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/30/21/093488dfc7cc8964ded15ab726fad40f25fd3d788fd741cc1c5a17d78ee8/zipp-3.23.1.tar.gz", hash = "sha256:32120e378d32cd9714ad503c1d024619063ec28aad2248dc6672ad13edfa5110", size = 25965, upload-time = "2026-04-13T23:21:46.6Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/08/8a/0861bec20485572fbddf3dfba2910e38fe249796cb73ecdeb74e07eeb8d3/zipp-3.23.1-py3-none-any.whl", hash = "sha256:0b3596c50a5c700c9cb40ba8d86d9f2cc4807e9bedb06bcdf7fac85633e444dc", size = 10378, upload-time = "2026-04-13T23:21:45.386Z" },
-]
-
-[[package]]
-name = "zipp"
-version = "4.1.0"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.11' and implementation_name != 'PyPy' and platform_python_implementation == 'CPython' and sys_platform == 'win32'",
-    "python_full_version >= '3.11' and implementation_name == 'PyPy' and platform_python_implementation == 'CPython' and sys_platform == 'win32'",
-    "python_full_version >= '3.11' and implementation_name != 'PyPy' and platform_python_implementation != 'CPython' and sys_platform == 'win32'",
-    "python_full_version >= '3.11' and implementation_name == 'PyPy' and platform_python_implementation != 'CPython' and sys_platform == 'win32'",
-    "python_full_version >= '3.11' and implementation_name != 'PyPy' and platform_python_implementation == 'CPython' and sys_platform != 'win32'",
-    "python_full_version >= '3.11' and implementation_name == 'PyPy' and platform_python_implementation == 'CPython' and sys_platform != 'win32'",
-    "python_full_version >= '3.11' and implementation_name != 'PyPy' and platform_python_implementation != 'CPython' and sys_platform != 'win32'",
-    "python_full_version >= '3.11' and implementation_name == 'PyPy' and platform_python_implementation != 'CPython' and sys_platform != 'win32'",
-    "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.10.*' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.10.*' and implementation_name == 'PyPy' and sys_platform != 'win32'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/b9/d8/eab98a517c14134c0b2eb4e2387bc5f457334293ec5d2dd3857ec2966802/zipp-4.1.0.tar.gz", hash = "sha256:4cb57381f544315db7688e976e922a2b18cdb513d21cc194eb42232ba2a3e602", size = 26214, upload-time = "2026-05-18T20:08:57.967Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/3a/13/547360d81e6d88d58492968ffda9f9542854f11310ee556fef14260cc886/zipp-4.1.0-py3-none-any.whl", hash = "sha256:25ad4e16390cd314347dd8f1de67a2ac538ae658ed4ab9db16029c07c188e97f", size = 10238, upload-time = "2026-05-18T20:08:57.045Z" },
+    { url = "https://files.pythonhosted.org/packages/82/1a/ac67760425f2477b1da593b347db66d474130747e6e5285d08c7f2d5884a/zipp-3.19.1-py3-none-any.whl", hash = "sha256:2828e64edb5386ea6a52e7ba7cdb17bb30a73a858f5eb6eb93d8d36f5ea26091", size = 8951, upload-time = "2024-05-31T16:39:19.68Z" },
 ]
 
 [[package]]
@@ -2285,12 +2186,12 @@ version = "7.2"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name != 'PyPy' and sys_platform != 'win32'",
-    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version > '3.9' and python_full_version < '3.10' and implementation_name == 'PyPy' and sys_platform != 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version == '3.9' and implementation_name != 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.9' and implementation_name == 'PyPy' and sys_platform != 'win32'",
     "python_full_version == '3.8.*' and sys_platform == 'win32'",
     "python_full_version == '3.8.*' and sys_platform != 'win32'",
