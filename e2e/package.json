@@ -4,7 +4,7 @@
   "description": "smoke tests for buildbot with playwright",
   "main": "index.js",
   "dependencies": {
-    "@playwright/test": "~1.65.0",
+    "@playwright/test": "~1.65.1",
     "typescript": "^7.0.2"
   },
   "scripts": {},
