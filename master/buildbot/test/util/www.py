@@ -164,6 +164,7 @@ class WwwTestMixin(RequiresWwwMixin, _WwwTestMixinBase):
         master = yield fakemaster.make_master(self, wantData=True, wantGraphql=wantGraphql)
         self.master = master
         master.www = mock.Mock()  # to handle the resourceNeedsReconfigs call
+        master.www.apps.get.return_value.get_frontend_config.return_value = {}
         master.www.getUserInfos = lambda _: getattr(
             self.master.session, "user_info", {"anonymous": True}
         )

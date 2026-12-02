@@ -384,6 +384,9 @@ class WWWService(service.ReconfigurableServiceMixin, service.AsyncMultiService):
         if cookie_expiration_time is not None:
             BuildbotSession.expDelay = cookie_expiration_time
 
+        for name in [self.base_plugin_name, *new_config.www.get('plugins', {})]:
+            self.apps.get(name).reconfig(new_config.www, new_config.www_basedir)
+
         for rsrc in self.reconfigurableResources:
             rsrc.reconfigResource(new_config)
 

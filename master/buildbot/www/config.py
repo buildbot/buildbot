@@ -74,6 +74,9 @@ def get_www_frontend_config_dict(master: BuildMaster, www_config: dict[str, Any]
     # delete things that may contain secrets
     config.pop('change_hook_dialects', None)
 
+    for name in [master.www.base_plugin_name, *www_config.get('plugins', {})]:
+        config.update(master.www.apps.get(name).get_frontend_config())
+
     return config
 
 

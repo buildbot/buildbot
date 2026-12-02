@@ -135,6 +135,20 @@ master singleton is provided in ``master`` attribute of the Application entrypoi
 not restricted to Twisted, and could even `load a wsgi application using flask, django, or some
 other framework <https://twistedmatrix.com/documents/current/web/howto/web-in-60/wsgi.html>`_.
 
+An ``Application`` can override these hooks to handle its own ``c['www']`` keys.
+``basedir`` is the directory of the configuration file.
+
+``check_config(www_cfg, basedir)``
+    Validates ``c['www']`` at config load. Report problems with ``buildbot.config.error``.
+
+``reconfig(www_cfg, basedir)``
+    Applies ``c['www']`` at startup and on each reconfig.
+
+``get_frontend_config()``
+    Returns entries merged into the top level of ``/config``.
+    ``/config`` is served to anonymous users: never return secrets.
+    Entries override the core ones and those of the plugins listed before, in ``c['www']['plugins']`` order.
+
 Check out the official BuildBot www plugins for examples. The :src:`www/grid_view` and
 :src:`www/badges` are good examples of plugins with and without a JavaScript UI respectively.
 
