@@ -101,7 +101,11 @@ class _CssResource(static.Data):
 def _read_themes_dir(dirname: Path) -> dict[str, Theme]:
     try:
         # iterdir, unlike glob, raises when the directory cannot be listed
-        filepaths = sorted(path for path in dirname.iterdir() if path.suffix == '.css')
+        filepaths = sorted(
+            path
+            for path in dirname.iterdir()
+            if path.suffix == '.css' and not path.name.startswith('.')
+        )
     except OSError as e:
         error(f"cannot list theme directory {dirname}: {e}")
         return {}
@@ -120,8 +124,35 @@ class BaseApplication(Application):
         return _read_themes_dir(builtin_dir) if builtin_dir.is_dir() else {}
 
     @override
+    def check_config(self, www_cfg: dict[str, Any], basedir: Path) -> None:
+        self._custom_themes(www_cfg, basedir)
+
+    def _custom_themes(self, www_cfg: dict[str, Any], basedir: Path) -> dict[str, Theme]:
+        custom_themes_dir = www_cfg.get('custom_themes_dir')
+        if custom_themes_dir is None:
+            return {}
+        if not isinstance(custom_themes_dir, (str, Path)):
+            error("c['www']['custom_themes_dir'] should be a str or pathlib.Path")
+            return {}
+        # resolved here because check_config does not run from the master basedir
+        dirname = basedir / custom_themes_dir
+        if not dirname.is_dir():
+            error(f"c['www']['custom_themes_dir'] '{dirname}' is not a directory")
+            return {}
+
+        custom = _read_themes_dir(dirname)
+        # the frontend matches theme names ignoring case
+        names_by_folded: dict[str, set[str]] = {}
+        for name in {*self.builtin_themes, *custom}:
+            names_by_folded.setdefault(name.casefold(), set()).add(name)
+        for names in names_by_folded.values():
+            if len(names) > 1:
+                error(f"theme names {', '.join(sorted(names))} in {dirname} differ only by case")
+        return custom
+
+    @override
     def reconfig(self, www_cfg: dict[str, Any], basedir: Path) -> None:
-        self.themes = dict(self.builtin_themes)
+        self.themes = {**self.builtin_themes, **self._custom_themes(www_cfg, basedir)}
         themes_resource = resource.Resource()
         for theme in self.themes.values():
             themes_resource.putChild(f'{theme.name}.css'.encode(), _CssResource(theme.css))
