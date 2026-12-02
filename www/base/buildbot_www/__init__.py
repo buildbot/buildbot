@@ -125,6 +125,12 @@ class BaseApplication(Application):
 
     @override
     def check_config(self, www_cfg: dict[str, Any], basedir: Path) -> None:
+        # read here so that broken built-in themes are reported at config load, not on reconfig
+        missing = [name for name in ('light', 'dark') if name not in self.builtin_themes]
+        for name in missing:
+            error(f"the built-in {name} theme is missing from {self.static_dir}")
+        if missing:
+            return
         self._custom_themes(www_cfg, basedir)
 
     def _custom_themes(self, www_cfg: dict[str, Any], basedir: Path) -> dict[str, Theme]:
@@ -156,6 +162,12 @@ class BaseApplication(Application):
         themes_resource = resource.Resource()
         for theme in self.themes.values():
             themes_resource.putChild(f'{theme.name}.css'.encode(), _CssResource(theme.css))
+        # the one matching the selected theme's color-scheme is loaded under it,
+        # even when a custom theme replaces it
+        builtin_resource = resource.Resource()
+        for theme in self.builtin_themes.values():
+            builtin_resource.putChild(f'{theme.name}.css'.encode(), _CssResource(theme.css))
+        themes_resource.putChild(b'builtin', builtin_resource)
         self.resource.putChild(b'themes', themes_resource)
 
     @override

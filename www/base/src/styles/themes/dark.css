@@ -1,3 +1,8 @@
+/*
+Custom themes:
+This is used as the base for custom themes declaring the same color-scheme,
+which are applied on top and can override any variable below.
+*/
 :root {
   color-scheme: dark;
   --bb-avatar-bg-color: #3a3a4c;

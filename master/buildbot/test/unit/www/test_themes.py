@@ -67,6 +67,21 @@ class BaseApplicationThemes(RequiresWwwMixin, ConfigErrorsMixin, unittest.TestCa
 
         self.assertEqual(errors.errors, [])
 
+    @parameterized.expand([
+        ('light_no_custom_themes_dir', 'light', False),
+        ('light_custom_themes_dir', 'light', True),
+        ('dark_no_custom_themes_dir', 'dark', False),
+        ('dark_custom_themes_dir', 'dark', True),
+    ])
+    def test_builtin_missing(self, _name: str, builtin: str, with_custom_dir: bool) -> None:
+        Path(self.app.static_dir, 'themes', f'{builtin}.css').unlink()
+        www_cfg = {'custom_themes_dir': self.custom_dir} if with_custom_dir else {}
+
+        with capture_config_errors() as errors:
+            self.app.check_config(www_cfg, Path('/unused'))
+
+        self.assertConfigError(errors, f"the built-in {builtin} theme is missing")
+
     def test_builtins_only(self) -> None:
         self.app.reconfig({}, Path('/unused'))
 
@@ -100,6 +115,11 @@ class BaseApplicationThemes(RequiresWwwMixin, ConfigErrorsMixin, unittest.TestCa
 
         themes_resource = self.app.resource.children[b'themes']
         self.assertEqual(themes_resource.children[b'light.css'].data, css.encode())
+        # the frontend loads the one of the same color-scheme under a theme,
+        # for the variables the theme does not declare
+        builtin_resource = themes_resource.children[b'builtin']
+        self.assertEqual(builtin_resource.children[b'light.css'].data, LIGHT_CSS.encode())
+        self.assertEqual(builtin_resource.children[b'dark.css'].data, DARK_CSS.encode())
 
     @parameterized.expand([
         (
@@ -227,7 +247,7 @@ class BaseApplicationThemes(RequiresWwwMixin, ConfigErrorsMixin, unittest.TestCa
         themes_resource = self.app.resource.children[b'themes']
         self.assertEqual(
             sorted(themes_resource.children),
-            [b'dark.css', b'green.css', b'light.css'],
+            [b'builtin', b'dark.css', b'green.css', b'light.css'],
         )
         self.assertEqual(themes_resource.children[b'green.css'].data, css.encode())
 

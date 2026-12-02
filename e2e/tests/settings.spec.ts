@@ -56,12 +56,14 @@ test.describe("manage settings", function () {
     await goToSettings(page);
     const theme = AppearanceSettings.theme(page);
     const sidebar = page.locator(".gl-page-with-sidebar .sidebar");
+    const root = page.locator("#root");
 
     await expectSetting(theme, "light");
     await expect(sidebar).toHaveCSS("background-color", "rgb(48, 66, 106)");
 
     await theme.selectOption("green");
     await expect(sidebar).toHaveCSS("background-color", "rgb(46, 125, 50)");
+    await expect(root).toHaveCSS("background-color", "rgb(255, 255, 255)");
 
     await theme.selectOption("dark");
     await expect(sidebar).toHaveCSS("background-color", "rgb(26, 26, 46)");

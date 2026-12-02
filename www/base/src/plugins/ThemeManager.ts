@@ -94,10 +94,11 @@ export function resolveTheme(themes: ThemeConfig[], name: string) {
 function applyTheme(theme: ThemeConfig) {
   const root = document.documentElement;
   root.setAttribute('data-bs-theme', theme.color_scheme);
-  const link = document.getElementById('bb-theme') as HTMLLinkElement | null;
-  if (link) {
-    link.href = `themes/${theme.name}.css`;
-  }
+  // the built-in theme of the same color scheme provides the variables the theme does not declare
+  document
+    .getElementById('bb-theme-base')
+    ?.setAttribute('href', `themes/builtin/${theme.color_scheme}.css`);
+  document.getElementById('bb-theme')?.setAttribute('href', `themes/${theme.name}.css`);
   ensurePortalOverrides();
 }
 

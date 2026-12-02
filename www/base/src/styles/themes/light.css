@@ -1,4 +1,9 @@
 /* Buildbot built-in theme */
+/*
+Custom themes:
+This is used as the base for custom themes declaring the same color-scheme,
+which are applied on top and can override any variable below.
+*/
 :root {
   /* Used to set Bootstrap's 'data-bs-theme' */
   color-scheme: light;

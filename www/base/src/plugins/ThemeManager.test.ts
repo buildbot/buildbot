@@ -22,11 +22,15 @@ import {initializeGlobalSetup} from './GlobalSetup';
 import {resolveTheme} from './ThemeManager';
 
 describe('ThemeManager', () => {
-  it('loads the selected theme stylesheet and Bootstrap color mode', () => {
+  it('loads the selected theme stylesheet, its built-in base and Bootstrap color mode', () => {
     const root = document.documentElement;
     const originalAttributes = {
       'data-bs-theme': root.getAttribute('data-bs-theme'),
     };
+    const baseLink = document.createElement('link');
+    baseLink.id = 'bb-theme-base';
+    baseLink.setAttribute('href', 'themes/builtin/light.css');
+    document.head.appendChild(baseLink);
     const link = document.createElement('link');
     link.id = 'bb-theme';
     document.head.appendChild(link);
@@ -40,23 +44,28 @@ describe('ThemeManager', () => {
         ],
       } as Config);
       expect(root.getAttribute('data-bs-theme')).toEqual('light');
+      expect(baseLink.getAttribute('href')).toEqual('themes/builtin/light.css');
       expect(link.getAttribute('href')).toEqual('themes/light.css');
 
       globalSettings.setSetting('Appearance.theme', 'green');
       expect(root.getAttribute('data-bs-theme')).toEqual('dark');
+      expect(baseLink.getAttribute('href')).toEqual('themes/builtin/dark.css');
       expect(link.getAttribute('href')).toEqual('themes/green.css');
 
       globalSettings.setSetting('Appearance.theme', 'Dark');
+      expect(baseLink.getAttribute('href')).toEqual('themes/builtin/dark.css');
       expect(link.getAttribute('href')).toEqual('themes/dark.css');
       expect(globalSettings.getChoiceComboSetting('Appearance.theme')).toEqual('Dark');
 
       globalSettings.setSetting('Appearance.theme', 'removed');
       expect(root.getAttribute('data-bs-theme')).toEqual('light');
+      expect(baseLink.getAttribute('href')).toEqual('themes/builtin/light.css');
       expect(link.getAttribute('href')).toEqual('themes/light.css');
       // kept so the theme applies again once it is back
       expect(globalSettings.getChoiceComboSetting('Appearance.theme')).toEqual('removed');
     } finally {
       globalSettings.setSetting('Appearance.theme', 'light');
+      baseLink.remove();
       link.remove();
       for (const [name, value] of Object.entries(originalAttributes)) {
         if (value === null) {
