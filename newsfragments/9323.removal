@@ -1,0 +1,3 @@
+The ``theme`` key of the Web Server configuration (``c["www"]``) has been removed and is no longer accepted.
+Colors are now defined by CSS theme files, see ``custom_themes_dir`` (:issue:`9323`).
+To convert an existing ``theme``, write each ``"<name>": "<value>"`` entry as ``--<name>: <value>;`` inside ``:root { color-scheme: light; }`` in ``light.css`` of ``custom_themes_dir``.
