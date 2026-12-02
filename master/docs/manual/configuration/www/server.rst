@@ -154,7 +154,7 @@ This server is configured with the ``www`` configuration key, which specifies a 
 
         c['www']['ui_default_config'] = {
             'Builders.buildFetchLimit': 500,
-            'Appearance.theme': 'Dark',
+            'Appearance.theme': 'dark',
         }
 
 ``ws_ping_interval``

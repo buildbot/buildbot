@@ -16,6 +16,7 @@
 */
 
 import {buildbotSetupPlugin} from 'buildbot-plugin-support';
+import {Config, ThemeConfig} from 'buildbot-ui';
 import {globalSettings} from './GlobalSettings';
 import {autorun} from 'mobx';
 
@@ -78,18 +79,29 @@ function ensurePortalOverrides() {
   document.head.appendChild(portalStyleElement);
 }
 
-function applyTheme(mode: string) {
+const defaultTheme: ThemeConfig = {name: 'light', color_scheme: 'light'};
+
+export function resolveTheme(themes: ThemeConfig[], name: string) {
+  const nameLower = name.toLowerCase();
+  return (
+    themes.find((theme) => theme.name.toLowerCase() === nameLower) ??
+    // default theme might have been overridden with a different color scheme
+    themes.find((theme) => theme.name === defaultTheme.name) ??
+    defaultTheme
+  );
+}
+
+function applyTheme(theme: ThemeConfig) {
   const root = document.documentElement;
-  const name = mode.toLowerCase();
-  root.setAttribute('data-bs-theme', name);
+  root.setAttribute('data-bs-theme', theme.color_scheme);
   const link = document.getElementById('bb-theme') as HTMLLinkElement | null;
   if (link) {
-    link.href = `themes/${name}.css`;
+    link.href = `themes/${theme.name}.css`;
   }
   ensurePortalOverrides();
 }
 
-buildbotSetupPlugin((reg) => {
+buildbotSetupPlugin((reg, config: Config) => {
   reg.registerSettingGroup({
     name: 'Appearance',
     caption: 'Appearance settings',
@@ -98,8 +110,8 @@ buildbotSetupPlugin((reg) => {
         type: 'choice_combo',
         name: 'theme',
         caption: 'Theme',
-        choices: ['Light', 'Dark'],
-        defaultValue: 'Light',
+        choices: config.themes.map((theme) => theme.name),
+        defaultValue: defaultTheme.name,
       },
     ],
   });
@@ -107,7 +119,7 @@ buildbotSetupPlugin((reg) => {
   autorun(() => {
     const theme = globalSettings.getChoiceComboSetting('Appearance.theme');
     if (theme) {
-      applyTheme(theme);
+      applyTheme(resolveTheme(config.themes, theme));
     }
   });
 });
