@@ -161,6 +161,19 @@ class TestConfigResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         }
         self.assertEqual(res_json, exp)
 
+    async def test_render_base_plugin_frontend_config(self) -> None:
+        master = await self.make_master(custom_themes_dir='/srv/themes')
+        themes = [{'name': 'green', 'color_scheme': 'dark'}]
+        master.www.apps.get.return_value.get_frontend_config.return_value = {'themes': themes}
+        rsrc = config.ConfigResource(master)  # type: ignore[arg-type]
+        rsrc.reconfigResource(master.config)
+
+        res = await self.render_resource(rsrc, b'/config')
+        res_json = json.loads(bytes2unicode(res))
+
+        self.assertNotIn('custom_themes_dir', res_json)
+        self.assertEqual(res_json['themes'], themes)
+
 
 class IndexResourceTest(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
     def setUp(self) -> None:

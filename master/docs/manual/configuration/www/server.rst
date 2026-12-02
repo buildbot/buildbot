@@ -163,6 +163,28 @@ This server is configured with the ``www`` configuration key, which specifies a 
     This is useful to avoid websocket timeouts when using reverse proxies or CDNs.
     If the value is 0 (the default), pings are disabled.
 
+``custom_themes_dir``
+
+    Path (a ``str`` or :py:class:`pathlib.Path`) of a directory containing additional color themes for the web frontend.
+    A relative path is resolved from the directory of the configuration file.
+    The directory is read at startup and on every reconfig.
+
+    Each ``<name>.css`` file in the directory is a theme that users can select as ``<name>`` in the ``Appearance`` settings.
+    ``<name>`` may only contain letters, digits, ``-`` and ``_``.
+    Names must not differ only by case, from each other or from a built-in theme.
+    A file named ``light.css`` or ``dark.css`` replaces the built-in theme of the same name.
+    The default theme can be set with ``ui_default_config``, e.g. ``'Appearance.theme': 'mytheme'``.
+
+    A theme must declare ``color-scheme: light`` or ``color-scheme: dark``, which selects the light or dark variant of the Bootstrap styles.
+    The value must be ``light`` or ``dark`` alone, ended by ``;`` or ``}``: other ``color-scheme`` values such as ``only dark``, ``light dark`` or ``dark !important`` are rejected.
+    Declarations inside CSS comments are ignored.
+    The built-in light theme is the following:
+
+    .. literalinclude:: ../../../../../www/base/src/styles/themes/light.css
+        :language: css
+
+    The files are served as-is, so using data derived from user-supplied information is a security risk.
+
 ``theme``
 
     Allows configuring certain properties of the web frontend, such as colors.

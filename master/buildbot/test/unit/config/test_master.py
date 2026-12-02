@@ -382,6 +382,8 @@ class MasterConfig_loaders(ConfigErrorsMixin, unittest.TestCase):
 
     def setUp(self) -> None:
         self.cfg = config.master.MasterConfig()
+        # the installed www plugins report errors when their frontend is not built
+        self.patch(config.master, 'get_plugins', lambda *args, **kwargs: {})
 
     # utils
 

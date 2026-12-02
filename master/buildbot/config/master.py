@@ -828,6 +828,7 @@ class MasterConfig(util.ComparableMixin):
             'change_hook_auth',
             'change_hook_dialects',
             'cookie_expiration_time',
+            'custom_themes_dir',
             'debug',
             'default_page',
             'json_cache_seconds',
