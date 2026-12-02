@@ -1,5 +1,6 @@
 /* Buildbot built-in theme */
 :root {
+  /* Used to set Bootstrap's 'data-bs-theme' */
   color-scheme: light;
   --bb-avatar-bg-color: #ccc;
   --bb-background-color: #fff;
