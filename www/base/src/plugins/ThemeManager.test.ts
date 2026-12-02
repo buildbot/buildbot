@@ -22,24 +22,29 @@ import {initializeGlobalSetup} from './GlobalSetup';
 import './ThemeManager';
 
 describe('ThemeManager', () => {
-  it('keeps Bootstrap color mode in sync with the appearance setting', () => {
+  it('loads the selected theme stylesheet and Bootstrap color mode', () => {
     const root = document.documentElement;
     const originalAttributes = {
-      style: root.getAttribute('style'),
       'data-bs-theme': root.getAttribute('data-bs-theme'),
     };
+    const link = document.createElement('link');
+    link.id = 'bb-theme';
+    document.head.appendChild(link);
 
     try {
       initializeGlobalSetup({} as Config);
       expect(root.getAttribute('data-bs-theme')).toEqual('light');
+      expect(link.getAttribute('href')).toEqual('themes/light.css');
 
       globalSettings.setSetting('Appearance.theme', 'Dark');
       expect(root.getAttribute('data-bs-theme')).toEqual('dark');
+      expect(link.getAttribute('href')).toEqual('themes/dark.css');
 
       globalSettings.setSetting('Appearance.theme', 'Light');
       expect(root.getAttribute('data-bs-theme')).toEqual('light');
     } finally {
       globalSettings.setSetting('Appearance.theme', 'Light');
+      link.remove();
       for (const [name, value] of Object.entries(originalAttributes)) {
         if (value === null) {
           root.removeAttribute(name);
