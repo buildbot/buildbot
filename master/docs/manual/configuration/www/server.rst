@@ -178,6 +178,7 @@ This server is configured with the ``www`` configuration key, which specifies a 
     A theme must declare ``color-scheme: light`` or ``color-scheme: dark``, which selects the light or dark variant of the Bootstrap styles.
     The value must be ``light`` or ``dark`` alone, ended by ``;`` or ``}``: other ``color-scheme`` values such as ``only dark``, ``light dark`` or ``dark !important`` are rejected.
     Declarations inside CSS comments are ignored.
+    The built-in theme of the same ``color-scheme`` is always loaded first, so a theme can override any of its CSS variables and the variables it does not declare keep their built-in light or dark theme value.
     The built-in light theme is the following:
 
     .. literalinclude:: ../../../../../www/base/src/styles/themes/light.css
