@@ -844,10 +844,14 @@ class MasterConfig(util.ComparableMixin):
             'ws_ping_interval',
             'project_widgets',
             'graphql',
-            'theme',
         }
         removed = {
             'custom_templates_dir': "it has had no effect since the React frontend",
+            'theme': (
+                "themes are now CSS files in c['www']['custom_themes_dir']: write each "
+                "'<name>': '<value>' entry as '--<name>: <value>;' inside "
+                "':root { color-scheme: light; ... }' in <custom_themes_dir>/light.css"
+            ),
         }
         for key in sorted(removed.keys() & www_cfg.keys()):
             error(f"c['www']['{key}'] has been removed: {removed[key]}")
