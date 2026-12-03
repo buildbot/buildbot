@@ -82,7 +82,7 @@ class TestBRDBase(TestReactorMixin, unittest.TestCase):
         self.master.config.prioritizeBuilders = prioritizeBuilders
         self.brd = buildrequestdistributor.BuildRequestDistributor(self.botmaster)
         self.brd.parent = self.botmaster  # type: ignore[assignment]
-        self.brd.startService()
+        yield self.brd.startService()
 
         @defer.inlineCallbacks
         def cleanup() -> InlineCallbacksType[None]:
@@ -211,7 +211,7 @@ class Test(TestBRDBase):
     @defer.inlineCallbacks
     def test_maybeStartBuildsOn_simple(self) -> InlineCallbacksType[None]:
         self.useMock_maybeStartBuildsOnBuilder()
-        self.addBuilders(['bldr1'])
+        yield self.addBuilders(['bldr1'])
         yield self.brd.maybeStartBuildsOn(['bldr1'])
 
         yield self.brd._waitForFinish()
@@ -233,13 +233,12 @@ class Test(TestBRDBase):
             def done(_: list[Builder]) -> list[Builder]:
                 return _
 
-            d.addCallback(done)
-            return d
+            return d.addCallback(done)
 
         self.master.config.prioritizeBuilders = slow_sorter
 
         self.useMock_maybeStartBuildsOnBuilder()
-        self.addBuilders(builders)
+        yield self.addBuilders(builders)
         for bldr in builders:
             yield self.brd.maybeStartBuildsOn([bldr])
 
@@ -249,7 +248,7 @@ class Test(TestBRDBase):
 
     @defer.inlineCallbacks
     def test_maybeStartBuildsOn_exception(self) -> InlineCallbacksType[None]:
-        self.addBuilders(['bldr1'])
+        yield self.addBuilders(['bldr1'])
 
         async def _maybeStartBuildsOnBuilder(n: Builder) -> None:
             # fail slowly, so that the activity loop doesn't exit too soon
@@ -268,7 +267,7 @@ class Test(TestBRDBase):
     @defer.inlineCallbacks
     def test_maybeStartBuildsOn_collapsing(self) -> InlineCallbacksType[None]:
         self.useMock_maybeStartBuildsOnBuilder()
-        self.addBuilders(['bldr1', 'bldr2', 'bldr3'])
+        yield self.addBuilders(['bldr1', 'bldr2', 'bldr3'])
         yield self.brd.maybeStartBuildsOn(['bldr3'])
         yield self.brd.maybeStartBuildsOn(['bldr2', 'bldr1'])
         yield self.brd.maybeStartBuildsOn(['bldr4'])  # should be ignored
@@ -284,7 +283,7 @@ class Test(TestBRDBase):
     @defer.inlineCallbacks
     def test_maybeStartBuildsOn_builders_missing(self) -> InlineCallbacksType[None]:
         self.useMock_maybeStartBuildsOnBuilder()
-        self.addBuilders(['bldr1', 'bldr2', 'bldr3'])
+        yield self.addBuilders(['bldr1', 'bldr2', 'bldr3'])
         yield self.brd.maybeStartBuildsOn(['bldr1', 'bldr2', 'bldr3'])
         # bldr1 is already run, so surreptitiously remove the other
         # two - nothing should crash, but the builders should not run
@@ -305,7 +304,7 @@ class Test(TestBRDBase):
         returnDeferred: bool = False,
     ) -> InlineCallbacksType[None]:
         self.useMock_maybeStartBuildsOnBuilder()
-        self.addBuilders(list(oldestRequestTimes))
+        yield self.addBuilders(list(oldestRequestTimes))
         self.master.config.prioritizeBuilders = prioritizeBuilders
 
         def mklambda(t: int | None) -> Callable[[], Any]:  # work around variable-binding issues
@@ -388,7 +387,7 @@ class Test(TestBRDBase):
     @defer.inlineCallbacks
     def test_sortBuilders_custom_exception(self) -> InlineCallbacksType[None]:
         self.useMock_maybeStartBuildsOnBuilder()
-        self.addBuilders(['x', 'y'])
+        yield self.addBuilders(['x', 'y'])
 
         def fail(m: BuildMaster, b: list[Builder]) -> None:
             raise RuntimeError("oh noes")
@@ -409,7 +408,7 @@ class Test(TestBRDBase):
         # check that stopService waits for a builder run to complete, but does not
         # allow a subsequent run to start
         self.useMock_maybeStartBuildsOnBuilder()
-        self.addBuilders(['A', 'B'])
+        yield self.addBuilders(['A', 'B'])
 
         oldMSBOB = self.brd._maybeStartBuildsOnBuilder
 
@@ -417,7 +416,9 @@ class Test(TestBRDBase):
             d = oldMSBOB(bldr)
 
             stop_d = self.brd.stopService()
-            stop_d.addCallback(lambda _: self.maybeStartBuildsOnBuilder_calls.append('(stopped)'))
+            _ = stop_d.addCallback(
+                lambda _: self.maybeStartBuildsOnBuilder_calls.append('(stopped)')
+            )
 
             d.addCallback(lambda _: self.maybeStartBuildsOnBuilder_calls.append('finished'))  # type: ignore[attr-defined]
             return d
@@ -532,7 +533,7 @@ class TestMaybeStartBuilds(TestBRDBase):
         def longGetBuildRequests(*args: Any, **kwargs: Any) -> Any:
             res_d = old_getBuildRequests(*args, **kwargs)
             long_d = defer.Deferred()  # type: ignore[var-annotated]
-            long_d.addCallback(lambda _: res_d)
+            _ = long_d.addCallback(lambda _: res_d)
             self.reactor.callLater(0, long_d.callback, None)
             return long_d
 

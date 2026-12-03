@@ -54,9 +54,9 @@ class TestUsersBase(unittest.TestCase):
 
 
 class TestCommandlineUserManagerPerspective(TestReactorMixin, unittest.TestCase, ManualUsersMixin):
-    def setUp(self) -> None:
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.setUpManualUsers()
+        await self.setUpManualUsers()
 
     def call_perspective_commandline(
         self,
@@ -262,7 +262,7 @@ class TestCommandlineUserManager(TestReactorMixin, unittest.TestCase, ManualUser
     @defer.inlineCallbacks
     def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
         self.setup_test_reactor()
-        self.setUpManualUsers()
+        yield self.setUpManualUsers()
         self.manual_component = manual.CommandlineUserManager(
             username="user", passwd="userpw", port="9990"
         )
