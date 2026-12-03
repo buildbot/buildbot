@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from collections import UserList
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Literal
@@ -35,7 +34,6 @@ from buildbot.data.steps import StepData
 from buildbot.process.properties import Properties
 from buildbot.process.properties import renderer
 from buildbot.process.results import RETRY
-from buildbot.util import flatten
 from buildbot.util.twisted import async_to_deferred
 from buildbot.warnings import warn_deprecated
 
@@ -113,21 +111,19 @@ class Report(TypedDict):
     worker: NotRequired[str]
 
 
-@defer.inlineCallbacks
-def getPreviousBuild(
-    master: BuildMaster, build: BuildData
-) -> InlineCallbacksType[BuildData | None]:
-    # naive n-1 algorithm. Still need to define what we should skip
-    # SKIP builds? forced builds? rebuilds?
-    # don't hesitate to contribute improvements to that algorithm
-    n = build['number'] - 1
-    while n >= 0:
-        prev = yield master.data.get(("builders", build['builderid'], "builds", n))
-
-        if prev and prev['results'] not in (None, RETRY):
-            return prev
-        n -= 1
-    return None
+@async_to_deferred
+async def getPreviousBuild(master: BuildMaster, build: BuildData) -> BuildData | None:
+    prev_builds: list[BuildData] = await master.data.get(
+        ("builders", build['builderid'], "builds"),
+        filters=[
+            resultspec.Filter('complete', 'eq', [True]),
+            resultspec.Filter('results', 'ne', [RETRY]),
+            resultspec.Filter('number', 'lt', [build['number']]),
+        ],
+        order=['-number'],
+        limit=1,
+    )
+    return prev_builds[0] if prev_builds else None
 
 
 @defer.inlineCallbacks
@@ -154,16 +150,24 @@ def getDetailsForBuildset(
         ),
     ]
     (buildset, breqs) = yield defer.gatherResults(dl, consumeErrors=True)
-    # next, get the bdictlist for each build request
-    dl = [master.data.get(("buildrequests", breq['buildrequestid'], 'builds')) for breq in breqs]
-
-    builds = yield defer.gatherResults(dl, consumeErrors=True)
-    flat_builds: list[ReportBuild] = list(flatten(builds, types=(list, UserList)))
-    if flat_builds:
+    # next, get the builds of all those build requests
+    breqids = [breq['buildrequestid'] for breq in breqs]
+    builds: list[ReportBuild] = []
+    if breqids:
+        builds = list(
+            (
+                yield master.data.get(
+                    ('builds',),
+                    filters=[resultspec.Filter('buildrequestid', 'eq', breqids)],
+                    order=['buildrequestid', 'buildid'],
+                )
+            )
+        )
+    if builds:
         yield getDetailsForBuilds(
             master,
             buildset,
-            flat_builds,
+            builds,
             want_properties=want_properties,
             want_steps=want_steps,
             want_previous_build=want_previous_build,
@@ -172,7 +176,7 @@ def getDetailsForBuildset(
             want_logs_content=want_logs_content,
         )
 
-    return {"buildset": buildset, "builds": flat_builds}
+    return {"buildset": buildset, "builds": builds}
 
 
 @defer.inlineCallbacks
@@ -285,12 +289,14 @@ def getDetailsForBuilds(
     add_logs: list[str] | bool | None = None,
     want_logs_content: bool | list[str] = False,
 ) -> InlineCallbacksType[None]:
-    builderids = {build['builderid'] for build in builds}
-
-    builders = yield defer.gatherResults(
-        [master.data.get(("builders", _id)) for _id in builderids], consumeErrors=True
+    builderids = sorted({build['builderid'] for build in builds})
+    builders = (
+        yield master.data.get(
+            ('builders',), filters=[resultspec.Filter('builderid', 'eq', builderids)]
+        )
+        if builderids
+        else []
     )
-
     buildersbyid = {builder['builderid']: builder for builder in builders}
 
     if want_properties:
