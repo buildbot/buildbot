@@ -94,7 +94,7 @@ class DebounceTest(unittest.TestCase):
                 self.assertFalse(db.stopDeferreds[-1].called)
             elif e == 'stopComplete':
                 self.assertTrue(db.stopDeferreds[-1].called)
-                db.stopDeferreds.pop()
+                _ = db.stopDeferreds.pop()
             else:
                 self.fail(f"unknown scenario event {e}")
             for db in dbs.values():

@@ -38,7 +38,7 @@ class TestException(Exception):
 class WaiterTests(unittest.TestCase):
     def test_add_deferred_called(self) -> None:
         w: DeferWaiter[None] = DeferWaiter()
-        w.add(defer.succeed(None))
+        _ = w.add(defer.succeed(None))
         self.assertFalse(w.has_waited())
 
         d = w.wait()
@@ -46,7 +46,7 @@ class WaiterTests(unittest.TestCase):
 
     def test_add_non_deferred(self) -> None:
         w: DeferWaiter[None] = DeferWaiter()
-        w.add(2)  # type: ignore[arg-type]
+        _ = w.add(2)  # type: ignore[arg-type]
         self.assertFalse(w.has_waited())
 
         d = w.wait()
@@ -56,7 +56,7 @@ class WaiterTests(unittest.TestCase):
         w: DeferWaiter[None] = DeferWaiter()
 
         d1 = defer.Deferred()  # type: ignore[var-annotated]
-        w.add(d1)
+        _ = w.add(d1)
         self.assertTrue(w.has_waited())
 
         d = w.wait()
@@ -71,7 +71,7 @@ class WaiterTests(unittest.TestCase):
         w: DeferWaiter[None] = DeferWaiter()
 
         d1 = defer.Deferred()  # type: ignore[var-annotated]
-        w.add(d1)
+        _ = w.add(d1)
 
         d1.callback(123)
         res = yield d1
