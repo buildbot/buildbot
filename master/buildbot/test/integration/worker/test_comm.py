@@ -38,6 +38,7 @@ from buildbot.process import factory
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util.eventual import eventually
+from buildbot.util.twisted import async_to_deferred
 from buildbot.worker import manager as workermanager
 from buildbot.worker.protocols.manager.pb import PBManager
 
@@ -148,8 +149,9 @@ class MyWorker(worker.Worker):
         self.detach_d: defer.Deferred[None] = defer.Deferred()
         return super().attached(conn)  # type: ignore[return-value]
 
-    def detached(self) -> None:  # type: ignore[override]
-        super().detached()
+    @async_to_deferred
+    async def detached(self) -> None:
+        await super().detached()
         d = self.detach_d
         self.detach_d = None  # type: ignore[assignment]
         d.callback(None)
@@ -295,8 +297,7 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
             dlist.append(setBuilderList_d)
 
         d = defer.DeferredList(dlist, consumeErrors=True, fireOnOneErrback=True)
-        d.addCallback(lambda _: workerworker)
-        return d  # type: ignore[return-value]
+        return d.addCallback(lambda _: workerworker)
 
     def workerSideDisconnect(self, worker: FakeWorkerWorker) -> None:
         """Disconnect from the worker side"""

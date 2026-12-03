@@ -1415,7 +1415,7 @@ class Latent(TimeoutableTestCase, RunFakeMasterTestCase):
         self.assertTrue(controller.started)
         yield d
 
-        self.create_build_request([builder_id])
+        yield self.create_build_request([builder_id])
         stepcontroller.finish_step(SUCCESS)
 
         self.reactor.advance(1)

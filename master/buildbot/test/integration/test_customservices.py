@@ -84,8 +84,8 @@ class CustomServiceMaster(RunFakeMasterTestCase):
 
         yield self.do_test_build_by_name('builder')
 
-        self.assertStepStateString(1, 'worker worker1 ready')
-        self.assertStepStateString(2, 'num reconfig: 1')
+        yield self.assertStepStateString(1, 'worker worker1 ready')
+        yield self.assertStepStateString(2, 'num reconfig: 1')
 
         myService = self.master.service_manager.namedServices['myService']
         self.assertEqual(myService.num_reconfig, 1)
@@ -98,8 +98,8 @@ class CustomServiceMaster(RunFakeMasterTestCase):
         yield self.do_test_build_by_name('builder')
 
         self.assertEqual(myService.num_reconfig, 2)
-        self.assertStepStateString(1, 'worker worker1 ready')
-        self.assertStepStateString(2, 'num reconfig: 1')
+        yield self.assertStepStateString(1, 'worker worker1 ready')
+        yield self.assertStepStateString(2, 'num reconfig: 1')
 
         yield self.reconfig_master(self.create_master_config())
 
