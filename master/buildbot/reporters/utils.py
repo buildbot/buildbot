@@ -314,12 +314,7 @@ def getDetailsForBuilds(
     else:  # we still need a list for the big zip
         prev_builds = list(range(len(builds)))
 
-    if add_logs is not None:
-        logs_config = add_logs
-    elif want_logs_content is not None:
-        logs_config = want_logs_content
-    else:
-        logs_config = False
+    logs_config = _resolve_want_log_content(add_logs, want_logs_content)
 
     if logs_config is not False:
         want_logs = True
@@ -515,3 +510,15 @@ def merge_reports_prop_take_first(
             return report[prop]
 
     return None
+
+
+def _resolve_want_log_content(
+    add_logs: bool | list[str] | None, formatter_want_logs_content: bool | list[str]
+) -> bool | list[str]:
+    if add_logs is None or add_logs is False:
+        return formatter_want_logs_content
+    if add_logs is True or formatter_want_logs_content is True:
+        return True
+    if formatter_want_logs_content is False:
+        return list(add_logs)
+    return [*add_logs, *formatter_want_logs_content]
