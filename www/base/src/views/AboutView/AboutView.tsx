@@ -15,7 +15,6 @@
   Copyright Buildbot Team Members
 */
 
-import './AboutView.scss';
 import {observer} from 'mobx-react';
 import {Card} from 'react-bootstrap';
 import {FaInfoCircle} from 'react-icons/fa';
@@ -93,7 +92,7 @@ export const AboutView = observer(() => {
 
   return (
     <div className="container bb-about-view">
-      <Card bg="light">
+      <Card bg="light" className="mb-3">
         <Card.Body>
           <h2>
             <img src="icon.svg" alt="" width="64px" className="nut-spin" />
@@ -112,13 +111,13 @@ export const AboutView = observer(() => {
           </div>
         </Card.Body>
       </Card>
-      <Card bg="light">
+      <Card bg="light" className="mb-3">
         <Card.Body>
           <h2>Configuration</h2>buildbot-www is configured using
           <RawData data={config}></RawData>
         </Card.Body>
       </Card>
-      <Card bg="light">
+      <Card bg="light" className="mb-3">
         <Card.Body>
           <h2>API description</h2>
           <ul className="list-group">
