@@ -229,7 +229,7 @@ class StartupAndReconfig(dirs.DirsMixin, logging.LoggingMixin, TestReactorMixin,
         self.master.config_loader = FailingLoader()
         yield self.master.reconfig()
 
-        self.master.stopService()
+        yield self.master.stopService()
 
         self.assertLogged("configuration update aborted without")
         self.assertFalse(self.master.reconfigService.called)  # type: ignore[attr-defined]
