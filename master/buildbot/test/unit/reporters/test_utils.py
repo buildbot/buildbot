@@ -19,6 +19,7 @@ import datetime
 import textwrap
 from typing import TYPE_CHECKING
 from typing import Any
+from unittest.mock import patch
 
 from dateutil.tz import tzutc
 from parameterized import parameterized
@@ -333,6 +334,29 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
             build1['steps'][0]['logs'][0]['url'],
             'http://localhost:8080/#/builders/80/builds/2/steps/29/logs/stdio',
         )
+
+    @parameterized.expand([
+        ('properties', 'properties'),
+        ('steps', 'steps'),
+        ('logs', 'logs'),
+        ('log_contents', 'contents'),
+    ])
+    async def test_get_details_for_buildset_propagates_fetch_error(
+        self, name: str, failing_endpoint: str
+    ) -> None:
+        await self.setupDb()
+        data_get = self.master.data.get
+
+        def failing_get(path: tuple[Any, ...], *args: Any, **kwargs: Any) -> defer.Deferred[Any]:
+            if path[-1] == failing_endpoint:
+                return defer.fail(RuntimeError('db error'))
+            return data_get(path, *args, **kwargs)
+
+        with patch.object(self.master.data, 'get', side_effect=failing_get):
+            with self.assertRaises(RuntimeError):
+                await utils.getDetailsForBuildset(
+                    self.master, 98, want_properties=True, want_logs_content=True
+                )
 
     @defer.inlineCallbacks
     def test_get_details_for_buildset_all(self) -> InlineCallbacksType[None]:

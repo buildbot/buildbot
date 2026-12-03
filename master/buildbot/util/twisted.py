@@ -32,6 +32,7 @@ from typing_extensions import ParamSpec
 if TYPE_CHECKING:
     from collections.abc import Coroutine
     from collections.abc import Generator
+    from collections.abc import Iterable
 
     from twisted.internet.interfaces import IReactorCore
 
@@ -88,3 +89,10 @@ class ThreadPool(threadpool.ThreadPool):
         if remove_trigger:
             cast("IReactorCore", reactor).removeSystemEventTrigger(self._stop_event)
         self._stop_event = None
+
+
+async def gather(coroutines: Iterable[Coroutine[Any, Any, None]]) -> None:
+    try:
+        await defer.gatherResults([defer.ensureDeferred(c) for c in coroutines], consumeErrors=True)
+    except defer.FirstError as e:
+        e.subFailure.raiseException()
