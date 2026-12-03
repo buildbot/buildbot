@@ -1,0 +1,1 @@
+The Git source step no longer lets a repository URL or branch that starts with ``-`` be parsed as a ``git fetch`` option such as ``--upload-pack`` (:issue:`9334`).

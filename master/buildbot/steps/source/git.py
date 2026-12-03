@@ -515,7 +515,9 @@ class Git(Source, GitStepMixin):
                 else:
                     log.msg("Git versions < 1.7.2 don't support progress")
 
-            command += [self.repourl, self.branch]  # type: ignore[list-item]
+            # '--' keeps a repository or branch that starts with '-' from being parsed as an
+            # option such as --upload-pack, which would run a command on the worker.
+            command += ['--', self.repourl, self.branch]  # type: ignore[list-item]
             res = yield self._dovccmd(command, abandonOnFailure=abandonOnFailure)
             if res != RC_SUCCESS:
                 return res
