@@ -242,26 +242,26 @@ class TestContact(ContactMixin, unittest.TestCase):
             buildStarted("somekey", build)
             buildFinished("somekey", build)
 
-    def test_command_notify_build_started(self) -> None:
-        self.notify_build_test("on started")
+    async def test_command_notify_build_started(self) -> None:
+        await self.notify_build_test("on started")
 
-    def test_command_notify_build_finished(self) -> None:
-        self.notify_build_test("on finished")
+    async def test_command_notify_build_finished(self) -> None:
+        await self.notify_build_test("on finished")
 
-    def test_command_notify_build_better(self) -> None:
-        self.notify_build_test("on better")
+    async def test_command_notify_build_better(self) -> None:
+        await self.notify_build_test("on better")
 
-    def test_command_notify_build_worse(self) -> None:
-        self.notify_build_test("on worse")
+    async def test_command_notify_build_worse(self) -> None:
+        await self.notify_build_test("on worse")
 
-    def test_command_notify_build_problem(self) -> None:
-        self.notify_build_test("on problem")
+    async def test_command_notify_build_problem(self) -> None:
+        await self.notify_build_test("on problem")
 
-    def test_command_notify_build_recovery(self) -> None:
-        self.notify_build_test("on recovery")
+    async def test_command_notify_build_recovery(self) -> None:
+        await self.notify_build_test("on recovery")
 
-    def test_command_notify_build_started_finished(self) -> None:
-        self.notify_build_test("on")
+    async def test_command_notify_build_started_finished(self) -> None:
+        await self.notify_build_test("on")
 
     @defer.inlineCallbacks
     def test_notify_missing_worker(self) -> InlineCallbacksType[None]:
