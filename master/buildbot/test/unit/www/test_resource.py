@@ -53,16 +53,14 @@ class RedirectResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setup_test_reactor()
 
-    @defer.inlineCallbacks
-    def test_redirect(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(url=b'h:/a/b/')  # type: ignore[arg-type]
+    async def test_redirect(self) -> None:
+        master = await self.make_master(url=b'h:/a/b/')  # type: ignore[arg-type]
         rsrc = resource.RedirectResource(master, b'foo')  # type: ignore[arg-type]
-        self.render_resource(rsrc, b'/')
+        await self.render_resource(rsrc, b'/')
         self.assertEqual(self.request.redirected_to, b'h:/a/b/foo')
 
-    @defer.inlineCallbacks
-    def test_redirect_cr_lf(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(url=b'h:/a/b/')  # type: ignore[arg-type]
+    async def test_redirect_cr_lf(self) -> None:
+        master = await self.make_master(url=b'h:/a/b/')  # type: ignore[arg-type]
         rsrc = resource.RedirectResource(master, b'foo\r\nbar')  # type: ignore[arg-type]
-        self.render_resource(rsrc, b'/')
+        await self.render_resource(rsrc, b'/')
         self.assertEqual(self.request.redirected_to, b'h:/a/b/foo')
