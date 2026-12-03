@@ -35,9 +35,11 @@ from buildbot.process.properties import Properties
 from buildbot.process.properties import renderer
 from buildbot.process.results import RETRY
 from buildbot.util.twisted import async_to_deferred
+from buildbot.util.twisted import gather
 from buildbot.warnings import warn_deprecated
 
 if TYPE_CHECKING:
+    from collections.abc import Coroutine
     from collections.abc import Mapping
     from collections.abc import Sequence
 
@@ -50,6 +52,16 @@ if TYPE_CHECKING:
     from buildbot.reporters.message import ExtraInfo
     from buildbot.reporters.message import MessageBody
     from buildbot.util.twisted import InlineCallbacksType
+
+# Caps concurrent data queries of one report so a large report doesn't starve the DB pool.
+REPORT_DETAIL_FETCH_CONCURRENCY = 10
+
+
+async def _limited_data_get(
+    master: BuildMaster, limiter: defer.DeferredSemaphore, path: tuple[str | int, ...]
+) -> Any:
+    async with limiter:
+        return await master.data.get(path)
 
 
 class ReportLog(LogData):
@@ -277,8 +289,8 @@ def should_attach_log(logs_config: list[str] | bool, log: ReportLog) -> bool:
     return False
 
 
-@defer.inlineCallbacks
-def getDetailsForBuilds(
+@async_to_deferred
+async def getDetailsForBuilds(
     master: BuildMaster,
     buildset: BuildSetData,
     builds: list[ReportBuild],
@@ -288,76 +300,48 @@ def getDetailsForBuilds(
     want_logs: bool = False,
     add_logs: list[str] | bool | None = None,
     want_logs_content: bool | list[str] = False,
-) -> InlineCallbacksType[None]:
+) -> None:
+    if not builds:
+        return
+
+    limiter = defer.DeferredSemaphore(REPORT_DETAIL_FETCH_CONCURRENCY)
     builderids = sorted({build['builderid'] for build in builds})
-    builders = (
-        yield master.data.get(
-            ('builders',), filters=[resultspec.Filter('builderid', 'eq', builderids)]
-        )
-        if builderids
-        else []
+    builders = await master.data.get(
+        ('builders',), filters=[resultspec.Filter('builderid', 'eq', builderids)]
     )
     buildersbyid = {builder['builderid']: builder for builder in builders}
 
-    if want_properties:
-        buildproperties = yield defer.gatherResults(
-            [master.data.get(("builds", build['buildid'], 'properties')) for build in builds],
-            consumeErrors=True,
-        )
-    else:  # we still need a list for the big zip
-        buildproperties = list(range(len(builds)))
+    want_logs_content = _resolve_want_log_content(add_logs, want_logs_content)
 
-    if want_previous_build:
-        prev_builds = yield defer.gatherResults(
-            [getPreviousBuild(master, build) for build in builds], consumeErrors=True
-        )
-    else:  # we still need a list for the big zip
-        prev_builds = list(range(len(builds)))
-
-    logs_config = _resolve_want_log_content(add_logs, want_logs_content)
-
-    if logs_config is not False:
+    if want_logs_content is not False:
         want_logs = True
     if want_logs:
         want_steps = True
 
-    if want_steps:  # pylint: disable=too-many-nested-blocks
-        buildsteps = yield defer.gatherResults(
-            [master.data.get(("builds", build['buildid'], 'steps')) for build in builds],
-            consumeErrors=True,
-        )
-        if want_logs:
-            for build, build_steps in zip(builds, buildsteps):
-                for s in build_steps:
-                    logs = yield master.data.get(("steps", s['stepid'], 'logs'))
-                    s['logs'] = list(logs)
-                    for l in s['logs']:
-                        l['stepname'] = s['name']
-                        l['url'] = get_url_for_log(
-                            master, build['builderid'], build['number'], s['number'], l['slug']
-                        )
-                        l['url_raw'] = get_url_for_log_raw(master, l['logid'], 'raw')
-                        l['url_raw_inline'] = get_url_for_log_raw(master, l['logid'], 'raw_inline')
-                        if should_attach_log(logs_config, l):
-                            l['content'] = yield master.data.get(("logs", l['logid'], 'contents'))
-
-    else:  # we still need a list for the big zip
-        buildsteps = list(range(len(builds)))
-
-    # a big zip to connect everything together
-    for build, properties, steps, prev in zip(builds, buildproperties, buildsteps, prev_builds):
+    fetches: list[Coroutine[Any, Any, None]] = []
+    for build in builds:
         build['builder'] = buildersbyid[build['builderid']]
         build['buildset'] = buildset
         build['url'] = getURLForBuild(master, build['builderid'], build['number'])
 
         if want_properties:
-            build['properties'] = properties
-
-        if want_steps:
-            build['steps'] = list(steps)
+            fetches.append(populate_report_build_properties(build, master, limiter))
 
         if want_previous_build:
-            build['prev_build'] = prev
+            fetches.append(populate_report_build_prev_build(build, master, limiter))
+
+        if want_steps:
+            fetches.append(
+                populate_report_build_steps(
+                    build,
+                    master,
+                    limiter,
+                    want_logs=want_logs,
+                    want_logs_content=want_logs_content,
+                )
+            )
+
+    await gather(fetches)
 
 
 # perhaps we need data api for users with sourcestamps/:id/users
@@ -522,3 +506,95 @@ def _resolve_want_log_content(
     if formatter_want_logs_content is False:
         return list(add_logs)
     return [*add_logs, *formatter_want_logs_content]
+
+
+async def populate_report_log_content(
+    log: ReportLog,
+    master: BuildMaster,
+    limiter: defer.DeferredSemaphore,
+) -> None:
+    log_content: LogChunkData | None = await _limited_data_get(
+        master, limiter, ("logs", log['logid'], 'contents')
+    )
+    if log_content is not None:
+        log['content'] = log_content
+
+
+async def populate_report_build_properties(
+    build: ReportBuild,
+    master: BuildMaster,
+    limiter: defer.DeferredSemaphore,
+) -> None:
+    build['properties'] = await _limited_data_get(
+        master, limiter, ("builds", build['buildid'], 'properties')
+    )
+
+
+async def populate_report_build_prev_build(
+    build: ReportBuild, master: BuildMaster, limiter: defer.DeferredSemaphore
+) -> None:
+    async with limiter:
+        build['prev_build'] = await getPreviousBuild(master, build)
+
+
+async def populate_report_build_steps(
+    build: ReportBuild,
+    master: BuildMaster,
+    limiter: defer.DeferredSemaphore,
+    want_logs: bool,
+    want_logs_content: bool | list[str],
+) -> None:
+    steps: list[StepData] | None = await _limited_data_get(
+        master, limiter, ("builds", build['buildid'], 'steps')
+    )
+    if steps is None:
+        steps = []
+    build['steps'] = [ReportStep(**step) for step in steps]
+
+    if want_logs:
+        await gather(
+            populate_report_step_logs(
+                step,
+                master,
+                limiter,
+                builderid=build['builderid'],
+                build_number=build['number'],
+                want_logs_content=want_logs_content,
+            )
+            for step in build['steps']
+        )
+
+
+async def populate_report_step_logs(
+    step: ReportStep,
+    master: BuildMaster,
+    limiter: defer.DeferredSemaphore,
+    builderid: int,
+    build_number: int,
+    want_logs_content: bool | list[str],
+) -> None:
+    logs: list[LogData] = await _limited_data_get(
+        master, limiter, ("steps", step['stepid'], 'logs')
+    )
+    step['logs'] = [
+        ReportLog(
+            **log_data,
+            stepname=step['name'],
+            url=get_url_for_log(
+                master,
+                builderid,
+                build_number,
+                step['number'],
+                log_data['slug'],
+            ),
+            url_raw=get_url_for_log_raw(master, log_data['logid'], 'raw'),
+            url_raw_inline=get_url_for_log_raw(master, log_data['logid'], 'raw_inline'),
+        )
+        for log_data in logs
+    ]
+
+    await gather(
+        populate_report_log_content(report_log, master, limiter)
+        for report_log in step['logs']
+        if should_attach_log(want_logs_content, report_log)
+    )
