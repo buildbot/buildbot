@@ -369,6 +369,24 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
+    async def test_getBuilders_builderids(self) -> None:
+        await self.db.insert_test_data([
+            fakedb.Builder(id=7, name='some:builder'),
+            fakedb.Builder(id=8, name='other:builder'),
+            fakedb.Builder(id=9, name='third:builder'),
+            fakedb.Tag(id=1, name='tag'),
+            fakedb.BuildersTags(builderid=7, tagid=1),
+            fakedb.BuildersTags(builderid=8, tagid=1),
+        ])
+        builderlist = await self.db.builders.getBuilders(builderids=[7, 9])
+        self.assertEqual(
+            sorted(builderlist, key=builderKey),
+            [
+                builders.BuilderModel(id=7, name='some:builder', tags=['tag']),
+                builders.BuilderModel(id=9, name='third:builder'),
+            ],
+        )
+
     @defer.inlineCallbacks
     def test_getBuilders_empty(self) -> InlineCallbacksType[None]:
         builderlist = yield self.db.builders.getBuilders()

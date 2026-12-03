@@ -93,10 +93,12 @@ class BuildersEndpoint(base.Endpoint):
     def get(
         self, resultSpec: ResultSpec, kwargs: dict[str, Any]
     ) -> InlineCallbacksType[list[BuilderData]]:
+        builderids = resultSpec.popFilter('builderid', 'eq')
         bdicts = yield self.master.db.builders.getBuilders(
             masterid=kwargs.get('masterid', None),
             projectid=kwargs.get('projectid', None),
             workerid=kwargs.get('workerid', None),
+            builderids=None if builderids is None else [int(_id) for _id in builderids],
         )
         return [_db2data(bd) for bd in bdicts]
 
