@@ -14,7 +14,7 @@ export class MockWebSocket implements WebSocket {
   onmessage: ((this: WebSocket, ev: MessageEvent) => any) | null = null;
   onopen: ((this: WebSocket, ev: Event) => any) | null = null;
   readonly protocol: string = '';
-  readyState: number = WebSocket.CONNECTING;
+  readyState: WebSocket['readyState'] = WebSocket.CONNECTING;
   readonly url: string = '';
   close(_code?: number, _reason?: string): void {}
   readonly CLOSED = WebSocket.CLOSED;

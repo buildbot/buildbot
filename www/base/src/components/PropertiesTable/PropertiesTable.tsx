@@ -22,7 +22,7 @@ import {observer} from 'mobx-react';
 import {FaCopy} from 'react-icons/fa';
 
 type PropertiesTableProps = {
-  properties: Map<string, any>;
+  properties: ReadonlyMap<string, any>;
 };
 
 export const PropertiesTable = observer(({properties}: PropertiesTableProps) => {
