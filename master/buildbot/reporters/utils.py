@@ -513,6 +513,15 @@ def _resolve_want_log_content(
     return [*add_logs, *formatter_want_logs_content]
 
 
+async def populate_report_build_builder(
+    build: ReportBuild, master: BuildMaster, limiter: defer.DeferredSemaphore
+) -> None:
+    if 'builder' not in build:
+        build['builder'] = await _limited_data_get(
+            master, limiter, ("builders", build['builderid'])
+        )
+
+
 async def populate_report_log_content(
     log: ReportLog,
     master: BuildMaster,

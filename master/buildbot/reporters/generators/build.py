@@ -82,29 +82,29 @@ class BuildStatusGenerator(BuildStatusGeneratorMixin):
     ) -> InlineCallbacksType[Report | None]:
         _, _, event = key
         is_new = event == 'new'
-        want_previous_build = False if is_new else self._want_previous_build()
+
+        yield self._fetch_details_for_props_filter(master, build)
+        if not self.is_message_needed_by_props(build):
+            return None
+        if not is_new:
+            if self._want_previous_build():
+                limiter = defer.DeferredSemaphore(utils.REPORT_DETAIL_FETCH_CONCURRENCY)
+                yield utils.populate_report_build_prev_build(build, master, limiter)
+            if not self.is_message_needed_by_results(build):
+                return None
 
         yield utils.getDetailsForBuild(
             master,
             build,
-            want_properties=self._want_properties(self.formatter),
+            want_properties=self.formatter.want_properties,
             want_steps=self.formatter.want_steps,
-            want_previous_build=want_previous_build,
             want_logs=self.formatter.want_logs,
             add_logs=self.add_logs,
             want_logs_content=self.formatter.want_logs_content,
         )
 
-        if not self.is_message_needed_by_props(build):
-            return None
-        if not is_new and not self.is_message_needed_by_results(build):
-            return None
-
         report = yield self.build_message(self.formatter, master, reporter, build)
         return report
-
-    def _want_previous_build(self) -> bool:
-        return "change" in self.mode or "problem" in self.mode
 
 
 @implementer(interfaces.IReportGenerator)
@@ -150,18 +150,19 @@ class BuildStartEndStatusGenerator(BuildStatusGeneratorMixin):
 
         formatter = self.start_formatter if is_new else self.end_formatter
 
+        yield self._fetch_details_for_props_filter(master, build)
+        if not self.is_message_needed_by_props(build):
+            return None
+
         yield utils.getDetailsForBuild(
             master,
             build,
-            want_properties=self._want_properties(formatter),
+            want_properties=formatter.want_properties,
             want_steps=formatter.want_steps,
             want_logs=formatter.want_logs,
             add_logs=self.add_logs,
             want_logs_content=formatter.want_logs_content,
         )
-
-        if not self.is_message_needed_by_props(build):
-            return None
 
         report = yield self.build_message(formatter, master, reporter, build)
         return report
