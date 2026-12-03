@@ -794,7 +794,7 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
         self._build_files: list[str] | None = None
 
         self.worker = worker.FakeWorker(self.master)
-        self.worker.attached(None)
+        yield self.worker.attached(None)
 
         self._steps: list[buildstep.BuildStep] = []
         self.build: fakebuild.FakeBuild = None  # type: ignore[assignment]
@@ -932,7 +932,7 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
                 step_obj.build.properties.cleanupTextFromSecrets,
             )
             html = bytes2unicode(html)
-            _log.addStdout(html)
+            _ = _log.addStdout(html)
             return defer.succeed(None)
 
         step_obj.addHTMLLog = addHTMLLog  # type: ignore[method-assign]
@@ -946,7 +946,7 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
             if name in step_obj.logs:
                 raise RuntimeError(f'Attempt to add log {name} twice to the logs')
             step_obj.logs[name] = _log  # type: ignore[assignment]
-            _log.addStdout(text)
+            _ = _log.addStdout(text)
             return defer.succeed(None)
 
         step_obj.addCompleteLog = addCompleteLog  # type: ignore[method-assign, assignment]
