@@ -1,0 +1,1 @@
+Fixed the `Git` step downloading the commit and tree history leading to a missing revision when building a given revision in a partial clone. The check for an existing revision no longer fetches it lazily, so the regular filtered fetch runs instead.

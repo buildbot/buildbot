@@ -112,6 +112,7 @@ class GitMixin:
         self.supports_sparse_checkout = False
         self.supports_lsremote_symref = False
         self.supports_credential_store = False
+        self.supports_no_lazy_fetch = False
 
     def parseGitFeatures(self, version_stdout: str) -> None:
         match = re.match(r"^git version (\d+(\.\d+)*)", version_stdout)
@@ -145,6 +146,8 @@ class GitMixin:
             # avoid handling the incompatible sparse-checkout changes introduced then
             # (no more need for `init`, `--cone` option which is the default for 2.37+).
             self.supports_sparse_checkout = True
+        if version >= parse_version("2.45.0"):
+            self.supports_no_lazy_fetch = True
 
     def adjustCommandParamsForSshPrivateKey(
         self,
