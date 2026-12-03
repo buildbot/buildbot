@@ -337,6 +337,26 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
             'http://localhost:8080/#/builders/80/builds/2/steps/29/logs/stdio',
         )
 
+    async def test_get_details_for_builds_fetches_only_missing_builders(self) -> None:
+        await self.setupDb()
+        buildset = await self.master.data.get(('buildsets', 97))
+        builds = [await self.master.data.get(('builds', _id)) for _id in (18, 19, 22)]
+        builds[2]['builder'] = {'builderid': 81, 'name': 'prefetched'}
+
+        with patch.object(self.master.data, 'get', wraps=self.master.data.get) as data_get:
+            await utils.getDetailsForBuilds(self.master, buildset, builds)
+
+        self.assertEqual(
+            [
+                (c.args[0], [(f.field, f.op, f.values) for f in c.kwargs['filters']])
+                for c in data_get.call_args_list
+            ],
+            [(('builders',), [('builderid', 'eq', [80])])],
+        )
+        self.assertEqual(
+            [build['builder']['name'] for build in builds], ['Builder1', 'Builder1', 'prefetched']
+        )
+
     @parameterized.expand([
         ('properties', 'properties'),
         ('steps', 'steps'),
