@@ -5159,7 +5159,7 @@ class TestGitPush(
         self.expect_outcome(result=SUCCESS)
         return self.run_step()
 
-    def test_raise_no_git(self) -> None:
+    async def test_raise_no_git(self) -> None:
         @defer.inlineCallbacks
         def _checkFeatureSupport(self: Any) -> InlineCallbacksType[bool]:
             yield  # type: ignore[misc]
@@ -5170,7 +5170,7 @@ class TestGitPush(
         self.patch(self.stepClass, "checkFeatureSupport", _checkFeatureSupport)
         self.setup_step(step)
         self.expect_outcome(result=EXCEPTION)
-        self.run_step()
+        await self.run_step()
         self.flushLoggedErrors(WorkerSetupError)
 
     def test_config_fail_no_branch(self) -> None:
@@ -5388,7 +5388,7 @@ class TestGitTag(TestBuildStepMixin, config.ConfigErrorsMixin, TestReactorMixin,
                 self.stepClass(workdir='wkdir', tagName='myTag', annotated=True, messages="msg")  # type: ignore[arg-type]
             )
 
-    def test_raise_no_git(self) -> None:
+    async def test_raise_no_git(self) -> None:
         @defer.inlineCallbacks
         def _checkFeatureSupport(self: Any) -> InlineCallbacksType[bool]:
             yield  # type: ignore[misc]
@@ -5398,7 +5398,7 @@ class TestGitTag(TestBuildStepMixin, config.ConfigErrorsMixin, TestReactorMixin,
         self.patch(self.stepClass, "checkFeatureSupport", _checkFeatureSupport)
         self.setup_step(step)
         self.expect_outcome(result=EXCEPTION)
-        self.run_step()
+        await self.run_step()
         self.flushLoggedErrors(WorkerSetupError)
 
 
@@ -5624,7 +5624,7 @@ class TestGitCommit(
         with self.assertRaisesConfigError("GitCommit: messages must be a list"):
             self.stepClass(workdir='wkdir', paths=self.path_list, messages="my message")  # type: ignore[arg-type]
 
-    def test_raise_no_git(self) -> None:
+    async def test_raise_no_git(self) -> None:
         @defer.inlineCallbacks
         def _checkFeatureSupport(self: Any) -> InlineCallbacksType[bool]:
             yield  # type: ignore[misc]
@@ -5634,5 +5634,5 @@ class TestGitCommit(
         self.patch(self.stepClass, "checkFeatureSupport", _checkFeatureSupport)
         self.setup_step(step)
         self.expect_outcome(result=EXCEPTION)
-        self.run_step()
+        await self.run_step()
         self.flushLoggedErrors(WorkerSetupError)

@@ -595,7 +595,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
 
         # interrupt before the callLater representing the Triggerable
         # schedulers completes
-        self.get_nth_step(0).interrupt(failure.Failure(RuntimeError('oh noes')))
+        _ = self.get_nth_step(0).interrupt(failure.Failure(RuntimeError('oh noes')))
 
         yield d
 
@@ -611,7 +611,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         # interrupt before the callLater representing the Triggerable
         # schedulers completes
         self.build.conn = None  # type: ignore[attr-defined]
-        self.get_nth_step(0).interrupt(failure.Failure(RuntimeError('oh noes')))
+        _ = self.get_nth_step(0).interrupt(failure.Failure(RuntimeError('oh noes')))
 
         yield d
 
