@@ -29,6 +29,8 @@ from buildbot.util.sautils import hash_columns
 from buildbot.warnings import warn_deprecated
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from buildbot.util.twisted import InlineCallbacksType
 
 
@@ -129,7 +131,7 @@ class BuildersConnectorComponent(base.DBConnectorComponent):
 
     @defer.inlineCallbacks
     def getBuilder(self, builderid: int) -> InlineCallbacksType[BuilderModel | None]:
-        bldrs: list[BuilderModel] = yield self.getBuilders(_builderid=builderid)
+        bldrs: list[BuilderModel] = yield self.getBuilders(builderids=[builderid])
         if bldrs:
             return bldrs[0]
         return None
@@ -166,7 +168,7 @@ class BuildersConnectorComponent(base.DBConnectorComponent):
         masterid: int | None = None,
         projectid: int | None = None,
         workerid: int | None = None,
-        _builderid: int | None = None,
+        builderids: Sequence[int] | None = None,
     ) -> defer.Deferred[list[BuilderModel]]:
         def thd(conn: sa.engine.Connection) -> list[BuilderModel]:
             bldr_tbl = self.db.model.builders
@@ -205,13 +207,15 @@ class BuildersConnectorComponent(base.DBConnectorComponent):
                 q = q.where(bldr_tbl.c.projectid == projectid)
             if workerid is not None:
                 q = q.where(configured_workers_tbl.c.workerid == workerid)
-            if _builderid is not None:
-                q = q.where(bldr_tbl.c.id == _builderid)
+            if builderids is not None:
+                q = q.where(bldr_tbl.c.id.in_(builderids))
 
             # build up a intermediate builder id -> tag names map (fixes performance issue #3396)
             bldr_id_to_tags = defaultdict(list)
             bldr_q = sa.select(builders_tags_tbl.c.builderid, tags_tbl.c.name)
             bldr_q = bldr_q.select_from(tags_tbl.join(builders_tags_tbl))
+            if builderids is not None:
+                bldr_q = bldr_q.where(builders_tags_tbl.c.builderid.in_(builderids))
 
             for bldr_id, tag in conn.execute(bldr_q).fetchall():
                 bldr_id_to_tags[bldr_id].append(tag)

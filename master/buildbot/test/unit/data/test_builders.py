@@ -169,6 +169,16 @@ class BuildersEndpoint(endpoint.EndpointMixin, unittest.TestCase):
 
         self.assertEqual(sorted([b['builderid'] for b in builders]), [2])
 
+    async def test_get_builderid_filter(self) -> None:
+        resultSpec = resultspec.ResultSpec(filters=[resultspec.Filter('builderid', 'eq', [3, '5'])])
+        builders = await self.callGet(('builders',), resultSpec=resultSpec)
+
+        for b in builders:
+            self.validateData(b)
+
+        self.assertEqual(sorted([b['builderid'] for b in builders]), [3, 5])
+        self.assertEqual(resultSpec.filters, [])
+
     @defer.inlineCallbacks
     def test_get_masterid_missing(self) -> InlineCallbacksType[None]:
         builders = yield self.callGet(('masters', 14, 'builders'))
