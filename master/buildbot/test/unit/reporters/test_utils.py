@@ -247,6 +247,19 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         )
         self.assertEqual([build['buildid'] for build in res['builds']], [20, 21])
 
+    async def test_get_details_for_builds_fetches_builders_in_one_query(self) -> None:
+        await self.setupDb()
+        buildset = await self.master.data.get(('buildsets', 97))
+        builds = [await self.master.data.get(('builds', _id)) for _id in (18, 19, 22)]
+        queries = self.record_data_queries()
+
+        await utils.getDetailsForBuilds(self.master, buildset, builds)
+
+        self.assertEqual(queries, [(('builders',), [('builderid', 'eq', [80, 81])])])
+        self.assertEqual(
+            [build['builder']['name'] for build in builds], ['Builder1', 'Builder1', 'Builder2']
+        )
+
     @defer.inlineCallbacks
     def test_getDetailsForBuild(self) -> InlineCallbacksType[None]:
         yield self.setupDb()

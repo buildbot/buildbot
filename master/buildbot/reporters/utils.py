@@ -289,12 +289,14 @@ def getDetailsForBuilds(
     add_logs: list[str] | bool | None = None,
     want_logs_content: bool | list[str] = False,
 ) -> InlineCallbacksType[None]:
-    builderids = {build['builderid'] for build in builds}
-
-    builders = yield defer.gatherResults(
-        [master.data.get(("builders", _id)) for _id in builderids], consumeErrors=True
+    builderids = sorted({build['builderid'] for build in builds})
+    builders = (
+        yield master.data.get(
+            ('builders',), filters=[resultspec.Filter('builderid', 'eq', builderids)]
+        )
+        if builderids
+        else []
     )
-
     buildersbyid = {builder['builderid']: builder for builder in builders}
 
     if want_properties:
