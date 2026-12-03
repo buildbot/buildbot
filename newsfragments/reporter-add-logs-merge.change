@@ -1,0 +1,2 @@
+`BuildStatusGenerator`, `BuildStartEndStatusGenerator` and `BuildSetStatusGenerator` now attach the logs selected by the deprecated ``add_logs`` argument in addition to those selected by the message formatter's ``want_logs_content``, instead of replacing them.
+``add_logs`` remain deprecated and will be removed.

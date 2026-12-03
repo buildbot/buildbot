@@ -193,6 +193,26 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         }
         self.assertEqual(utils.should_attach_log(log_config, log), expected)
 
+    @parameterized.expand([
+        ('add_logs_unset', None, ['b'], ['b']),
+        ('add_logs_false', False, True, True),
+        ('add_logs_true', True, False, True),
+        ('formatter_true', ['a'], True, True),
+        ('formatter_false', ['a'], False, ['a']),
+        ('both_lists', ['a'], ['b'], ['a', 'b']),
+        ('add_logs_empty', [], False, []),
+    ])
+    def test_resolve_want_log_content(
+        self,
+        name: str,
+        add_logs: list[str] | bool | None,
+        formatter_want_logs_content: list[str] | bool,
+        expected: list[str] | bool,
+    ) -> None:
+        self.assertEqual(
+            utils._resolve_want_log_content(add_logs, formatter_want_logs_content), expected
+        )
+
     @defer.inlineCallbacks
     def test_getDetailsForBuildset(self) -> InlineCallbacksType[None]:
         yield self.setupDb()
