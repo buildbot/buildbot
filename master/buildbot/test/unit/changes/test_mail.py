@@ -42,7 +42,7 @@ class TestMaildirSource(
         self.maildir = os.path.abspath("maildir")
 
         yield self.setUpChangeSource()
-        yield self.setUpDirs(self.maildir)
+        self.setUpDirs(self.maildir)
 
     def populateMaildir(self) -> None:
         "create a fake maildir with a fake new message ('newmsg') in it"

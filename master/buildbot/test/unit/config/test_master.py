@@ -120,12 +120,12 @@ class FakeMachine:
 
 
 class ConfigLoaderTests(ConfigErrorsMixin, dirs.DirsMixin, unittest.SynchronousTestCase):
-    def setUp(self) -> defer.Deferred[None]:  # type: ignore[override]
+    def setUp(self) -> None:
         self.basedir = os.path.abspath('basedir')
         self.filename = os.path.join(self.basedir, 'test.cfg')
         self.patch(config.master, "get_is_in_unit_tests", lambda: False)
 
-        return self.setUpDirs('basedir')
+        self.setUpDirs('basedir')
 
     def install_config_file(
         self, config_file: str, other_files: dict[str, str] | None = None
@@ -215,10 +215,10 @@ class ConfigLoaderTests(ConfigErrorsMixin, dirs.DirsMixin, unittest.SynchronousT
 class MasterConfigTests(ConfigErrorsMixin, dirs.DirsMixin, unittest.TestCase):
     maxDiff = None
 
-    def setUp(self) -> defer.Deferred[None]:  # type: ignore[override]
+    def setUp(self) -> None:
         self.basedir = os.path.abspath('basedir')
         self.filename = os.path.join(self.basedir, 'test.cfg')
-        return self.setUpDirs('basedir')
+        self.setUpDirs('basedir')
 
     # utils
 

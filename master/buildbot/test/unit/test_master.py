@@ -88,7 +88,7 @@ class StartupAndReconfig(dirs.DirsMixin, logging.LoggingMixin, TestReactorMixin,
         self.setup_test_reactor()
         self.setUpLogging()
         self.basedir = os.path.abspath('basedir')
-        yield self.setUpDirs(self.basedir)
+        self.setUpDirs(self.basedir)
 
         # don't create child services
         self.patch(master.BuildMaster, 'create_child_services', lambda self: None)
