@@ -2485,6 +2485,79 @@ class TestGit(
         )
         return self.run_step()
 
+    @parameterized.expand([
+        (
+            '2_44',
+            '2.44.0',
+            [
+                arg
+                for protocol in ('', 'file.', 'git.', 'http.', 'https.', 'ssh.')
+                for arg in ('-c', f'protocol.{protocol}allow=never')
+            ],
+        ),
+        ('2_45', '2.45.0', ['--no-lazy-fetch']),
+    ])
+    def test_mode_incremental_given_revision_not_exists_filters(
+        self, name: str, version: str, cat_file_options: list[str]
+    ) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='incremental',
+                filters=['blob:none'],
+            ),
+            {"revision": 'abcdef01'},
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout(f'git version {version}')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.promisor'],
+            )
+            .stdout('true')
+            .exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.partialclonefilter'],
+            )
+            .stdout('blob:none')
+            .exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', *cat_file_options, 'cat-file', '-e', 'abcdef01'],
+            ).exit(1),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--filter',
+                    'blob:none',
+                    '--progress',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--local', '--get', '--bool', 'buildbot.sparseCheckout'],
+            ).exit(1),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'abcdef01']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        self.expect_property(
+            'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
+        )
+        return self.run_step()
+
     def test_mode_full_fresh_submodule(self) -> defer.Deferred[None]:
         self.setup_step(
             self.stepClass(

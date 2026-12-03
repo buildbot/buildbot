@@ -111,6 +111,7 @@ class GitMixin:
         self.supportsFilters = False
         self.supports_lsremote_symref = False
         self.supports_credential_store = False
+        self.supports_no_lazy_fetch = False
 
     def parseGitFeatures(self, version_stdout: str) -> None:
         match = re.match(r"^git version (\d+(\.\d+)*)", version_stdout)
@@ -139,6 +140,8 @@ class GitMixin:
             self.supportsSshPrivateKeyAsConfigOption = True
         if version >= parse_version("2.27.0"):
             self.supportsFilters = True
+        if version >= parse_version("2.45.0"):
+            self.supports_no_lazy_fetch = True
 
     def adjustCommandParamsForSshPrivateKey(
         self,
