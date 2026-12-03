@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from collections import UserList
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Literal
@@ -35,7 +34,6 @@ from buildbot.data.steps import StepData
 from buildbot.process.properties import Properties
 from buildbot.process.properties import renderer
 from buildbot.process.results import RETRY
-from buildbot.util import flatten
 from buildbot.util.twisted import async_to_deferred
 from buildbot.warnings import warn_deprecated
 
@@ -152,16 +150,24 @@ def getDetailsForBuildset(
         ),
     ]
     (buildset, breqs) = yield defer.gatherResults(dl, consumeErrors=True)
-    # next, get the bdictlist for each build request
-    dl = [master.data.get(("buildrequests", breq['buildrequestid'], 'builds')) for breq in breqs]
-
-    builds = yield defer.gatherResults(dl, consumeErrors=True)
-    flat_builds: list[ReportBuild] = list(flatten(builds, types=(list, UserList)))
-    if flat_builds:
+    # next, get the builds of all those build requests
+    breqids = [breq['buildrequestid'] for breq in breqs]
+    builds: list[ReportBuild] = []
+    if breqids:
+        builds = list(
+            (
+                yield master.data.get(
+                    ('builds',),
+                    filters=[resultspec.Filter('buildrequestid', 'eq', breqids)],
+                    order=['buildrequestid', 'buildid'],
+                )
+            )
+        )
+    if builds:
         yield getDetailsForBuilds(
             master,
             buildset,
-            flat_builds,
+            builds,
             want_properties=want_properties,
             want_steps=want_steps,
             want_previous_build=want_previous_build,
@@ -170,7 +176,7 @@ def getDetailsForBuildset(
             want_logs_content=want_logs_content,
         )
 
-    return {"buildset": buildset, "builds": flat_builds}
+    return {"buildset": buildset, "builds": builds}
 
 
 @defer.inlineCallbacks

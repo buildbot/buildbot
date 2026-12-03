@@ -223,6 +223,30 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         self.assertEqual(build1['prev_build']['buildid'], 18)
         self.assertEqual(build2['prev_build']['buildid'], 20)
 
+    def record_data_queries(self) -> list[tuple[tuple[Any, ...], list[tuple[str, str, Any]]]]:
+        data_get = self.master.data.get
+        queries: list[tuple[tuple[Any, ...], list[tuple[str, str, Any]]]] = []
+
+        def recording_get(path: tuple[Any, ...], *args: Any, **kwargs: Any) -> defer.Deferred[Any]:
+            filters = kwargs.get('filters') or []
+            queries.append((path, [(f.field, f.op, f.values) for f in filters]))
+            return data_get(path, *args, **kwargs)
+
+        self.patch(self.master.data, 'get', recording_get)
+        return queries
+
+    async def test_get_details_for_buildset_fetches_builds_in_one_query(self) -> None:
+        await self.setupDb()
+        queries = self.record_data_queries()
+
+        res = await utils.getDetailsForBuildset(self.master, 98)
+
+        self.assertEqual(
+            [query for query in queries if 'builds' in query[0]],
+            [(('builds',), [('buildrequestid', 'eq', [11, 12])])],
+        )
+        self.assertEqual([build['buildid'] for build in res['builds']], [20, 21])
+
     @defer.inlineCallbacks
     def test_getDetailsForBuild(self) -> InlineCallbacksType[None]:
         yield self.setupDb()
