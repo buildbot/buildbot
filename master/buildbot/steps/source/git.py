@@ -43,6 +43,12 @@ if TYPE_CHECKING:
 
 GIT_HASH_LENGTH = 40
 COMBINE_FILTER_RESERVED_CHARS = frozenset('~!@#$^&*()[]{}\\;",<>?\'+%')
+# Disallows every transport, including the ones a user allowed per protocol
+DISALLOW_TRANSPORTS_CONFIG = [
+    arg
+    for protocol in ('', 'file.', 'git.', 'http.', 'https.', 'ssh.')
+    for arg in ('-c', f'protocol.{protocol}allow=never')
+]
 
 
 def isTrueOrIsExactlyZero(v: Any) -> bool:
@@ -429,7 +435,15 @@ class Git(Source, GitStepMixin):
         # If the revision already exists in the repo, we don't need to fetch. However, if tags
         # were requested, then fetch still needs to be performed for the tags.
         if not self.tags and self.revision:
-            rc = yield self._dovccmd(['cat-file', '-e', self.revision], abandonOnFailure=False)
+            command = ['cat-file', '-e', self.revision]
+            # In a partial clone, a missing revision would otherwise be fetched lazily
+            # without negotiation, downloading all the history leading to it.
+            if self.supports_no_lazy_fetch:
+                command = ['--no-lazy-fetch', *command]
+            elif self.supportsFilters:
+                # Older Git has no --no-lazy-fetch, so make the lazy fetch fail instead.
+                command = [*DISALLOW_TRANSPORTS_CONFIG, *command]
+            rc = yield self._dovccmd(command, abandonOnFailure=False)
             if rc == RC_SUCCESS:
                 fetch_required = False
 
