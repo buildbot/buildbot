@@ -36,6 +36,8 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import logging
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from buildbot.db.changes import ChangeModel
     from buildbot.util.twisted import InlineCallbacksType
 
@@ -357,6 +359,68 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                 await utils.getDetailsForBuildset(
                     self.master, 98, want_properties=True, want_logs_content=True
                 )
+
+    async def test_get_details_for_buildset_limits_parallel_fetches(self) -> None:
+        await self.setupDb()
+        data_get = self.master.data.get
+        queued: list[tuple[defer.Deferred[Any], Callable[[], defer.Deferred[Any]]]] = []
+        # the buildset and its build requests are fetched once, outside the limiter
+        unlimited_paths = {('buildsets', 98), ('buildrequests',), ('builds',), ('builders',)}
+
+        def queued_get(path: tuple[Any, ...], *args: Any, **kwargs: Any) -> defer.Deferred[Any]:
+            d: defer.Deferred[Any] = defer.Deferred()
+            if path in unlimited_paths:
+                data_get(path, *args, **kwargs).chainDeferred(d)
+            else:
+                queued.append((d, lambda: data_get(path, *args, **kwargs)))
+            return d
+
+        with patch.object(utils, 'REPORT_DETAIL_FETCH_CONCURRENCY', 1):
+            with patch.object(self.master.data, 'get', side_effect=queued_get):
+                details = utils.getDetailsForBuildset(
+                    self.master,
+                    98,
+                    want_properties=True,
+                    want_previous_build=True,
+                    want_logs_content=True,
+                )
+                max_in_flight = 0
+                while queued:
+                    max_in_flight = max(max_in_flight, len(queued))
+                    d, get = queued.pop(0)
+                    get().chainDeferred(d)
+                res = await details
+
+        self.assertEqual(max_in_flight, 1)
+        first_build = min(res['builds'], key=lambda build: build['buildid'])
+        self.assertIn('content', first_build['steps'][0]['logs'][0])
+
+    async def test_get_details_for_buildset_limits_each_call_separately(self) -> None:
+        await self.setupDb()
+        data_get = self.master.data.get
+        queued: list[tuple[defer.Deferred[Any], Callable[[], defer.Deferred[Any]]]] = []
+        unlimited_paths = {('buildsets', 98), ('buildrequests',), ('builds',), ('builders',)}
+
+        def queued_get(path: tuple[Any, ...], *args: Any, **kwargs: Any) -> defer.Deferred[Any]:
+            d: defer.Deferred[Any] = defer.Deferred()
+            if path in unlimited_paths:
+                data_get(path, *args, **kwargs).chainDeferred(d)
+            else:
+                queued.append((d, lambda: data_get(path, *args, **kwargs)))
+            return d
+
+        with patch.object(utils, 'REPORT_DETAIL_FETCH_CONCURRENCY', 1):
+            with patch.object(self.master.data, 'get', side_effect=queued_get):
+                details = [
+                    utils.getDetailsForBuildset(self.master, 98, want_logs_content=True)
+                    for _ in range(2)
+                ]
+                # one held fetch per call: a call doesn't wait for another call's slots
+                self.assertEqual(len(queued), 2)
+                while queued:
+                    d, get = queued.pop(0)
+                    get().chainDeferred(d)
+                await defer.gatherResults(details, consumeErrors=True)
 
     @defer.inlineCallbacks
     def test_get_details_for_buildset_all(self) -> InlineCallbacksType[None]:
