@@ -130,7 +130,8 @@ class ReporterBase(service.BuildbotService):
             for g in self.generators:
                 if self._does_generator_want_key(g, key):
                     try:
-                        report = yield g.generate(self.master, self, key, msg)
+                        # msg is shared by every generator and reporter: keep fetched details local
+                        report = yield g.generate(self.master, self, key, dict(msg))
                         if report is not None:
                             reports.append(report)
                     except Exception as e:

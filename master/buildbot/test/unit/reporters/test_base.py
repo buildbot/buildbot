@@ -106,8 +106,10 @@ class TestReporterBase(
         mn, build, buildset, formatter = yield self.setup_build_message(mode=("failing",))
 
         formatter.format_message_for_build.assert_called_with(
-            self.master, build, is_buildset=False, mode=('failing',), users=['me@foo']
+            self.master, mock.ANY, is_buildset=False, mode=('failing',), users=['me@foo']
         )
+        sent_build = formatter.format_message_for_build.call_args.args[1]
+        self.assertEqual({k: sent_build[k] for k in build}, build)
 
         report = {
             'body': 'body',
@@ -115,7 +117,7 @@ class TestReporterBase(
             'type': 'text',
             "extra_info": None,
             'results': FAILURE,
-            'builds': [build],
+            'builds': [sent_build],
             "buildset": buildset,
             'users': ['me@foo'],
             'patches': [],
@@ -124,6 +126,31 @@ class TestReporterBase(
 
         self.assertEqual(mn.sendMessage.call_count, 1)
         mn.sendMessage.assert_called_with([report])
+
+    async def test_generators_do_not_share_fetched_log_contents(self) -> None:
+        build = await self.insert_build_finished(FAILURE)
+
+        def make_generator(want_logs_content: bool) -> BuildStatusGenerator:
+            formatter = mock.Mock(spec=MessageFormatter)
+            formatter.format_message_for_build.return_value = {
+                "body": "body",
+                "type": "text",
+                "subject": "subject",
+                "extra_info": None,
+            }
+            formatter.want_properties = False
+            formatter.want_steps = True
+            formatter.want_logs = True
+            formatter.want_logs_content = want_logs_content
+            return BuildStatusGenerator(mode=("failing",), message_formatter=formatter)
+
+        mn = await self.setupNotifier(generators=[make_generator(True), make_generator(False)])
+        await mn._got_event(('builds', 20, 'finished'), build)
+
+        reports = mn.sendMessage.call_args.args[0]
+        self.assertEqual(reports[0]['logs'][0]['logid'], 60)
+        self.assertEqual(reports[1]['logs'], [])
+        self.assertNotIn('steps', build)
 
     @defer.inlineCallbacks
     def test_worker_missing_sends_message(self) -> InlineCallbacksType[None]:
@@ -200,7 +227,7 @@ class TestReporterBase(
 
         notifier = yield self.setupNotifier(generators=[gen])
 
-        yield notifier._got_event(('fake1', None, None), None)
+        yield notifier._got_event(('fake1', None, None), {})
 
         self.assertEqual(len(self.flushLoggedErrors(TestException)), 1)
         self.assertLogged('Got exception when handling reporter events')

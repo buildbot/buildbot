@@ -305,9 +305,13 @@ async def getDetailsForBuilds(
         return
 
     limiter = defer.DeferredSemaphore(REPORT_DETAIL_FETCH_CONCURRENCY)
-    builderids = sorted({build['builderid'] for build in builds})
-    builders = await master.data.get(
-        ('builders',), filters=[resultspec.Filter('builderid', 'eq', builderids)]
+    builderids = sorted({build['builderid'] for build in builds if 'builder' not in build})
+    builders = (
+        await master.data.get(
+            ('builders',), filters=[resultspec.Filter('builderid', 'eq', builderids)]
+        )
+        if builderids
+        else []
     )
     buildersbyid = {builder['builderid']: builder for builder in builders}
 
@@ -320,7 +324,8 @@ async def getDetailsForBuilds(
 
     fetches: list[Coroutine[Any, Any, None]] = []
     for build in builds:
-        build['builder'] = buildersbyid[build['builderid']]
+        if 'builder' not in build:
+            build['builder'] = buildersbyid[build['builderid']]
         build['buildset'] = buildset
         build['url'] = getURLForBuild(master, build['builderid'], build['number'])
 
@@ -513,11 +518,12 @@ async def populate_report_log_content(
     master: BuildMaster,
     limiter: defer.DeferredSemaphore,
 ) -> None:
-    log_content: LogChunkData | None = await _limited_data_get(
-        master, limiter, ("logs", log['logid'], 'contents')
-    )
-    if log_content is not None:
-        log['content'] = log_content
+    if 'content' not in log:
+        log_content: LogChunkData | None = await _limited_data_get(
+            master, limiter, ("logs", log['logid'], 'contents')
+        )
+        if log_content is not None:
+            log['content'] = log_content
 
 
 async def populate_report_build_properties(
@@ -525,16 +531,19 @@ async def populate_report_build_properties(
     master: BuildMaster,
     limiter: defer.DeferredSemaphore,
 ) -> None:
-    build['properties'] = await _limited_data_get(
-        master, limiter, ("builds", build['buildid'], 'properties')
-    )
+    # data API builds default to empty properties, so a build without any is fetched again
+    if not build.get('properties'):
+        build['properties'] = await _limited_data_get(
+            master, limiter, ("builds", build['buildid'], 'properties')
+        )
 
 
 async def populate_report_build_prev_build(
     build: ReportBuild, master: BuildMaster, limiter: defer.DeferredSemaphore
 ) -> None:
-    async with limiter:
-        build['prev_build'] = await getPreviousBuild(master, build)
+    if 'prev_build' not in build:
+        async with limiter:
+            build['prev_build'] = await getPreviousBuild(master, build)
 
 
 async def populate_report_build_steps(
@@ -544,12 +553,13 @@ async def populate_report_build_steps(
     want_logs: bool,
     want_logs_content: bool | list[str],
 ) -> None:
-    steps: list[StepData] | None = await _limited_data_get(
-        master, limiter, ("builds", build['buildid'], 'steps')
-    )
-    if steps is None:
-        steps = []
-    build['steps'] = [ReportStep(**step) for step in steps]
+    if 'steps' not in build:
+        steps: list[StepData] | None = await _limited_data_get(
+            master, limiter, ("builds", build['buildid'], 'steps')
+        )
+        if steps is None:
+            steps = []
+        build['steps'] = [ReportStep(**step) for step in steps]
 
     if want_logs:
         await gather(
@@ -573,25 +583,26 @@ async def populate_report_step_logs(
     build_number: int,
     want_logs_content: bool | list[str],
 ) -> None:
-    logs: list[LogData] = await _limited_data_get(
-        master, limiter, ("steps", step['stepid'], 'logs')
-    )
-    step['logs'] = [
-        ReportLog(
-            **log_data,
-            stepname=step['name'],
-            url=get_url_for_log(
-                master,
-                builderid,
-                build_number,
-                step['number'],
-                log_data['slug'],
-            ),
-            url_raw=get_url_for_log_raw(master, log_data['logid'], 'raw'),
-            url_raw_inline=get_url_for_log_raw(master, log_data['logid'], 'raw_inline'),
+    if 'logs' not in step:
+        logs: list[LogData] = await _limited_data_get(
+            master, limiter, ("steps", step['stepid'], 'logs')
         )
-        for log_data in logs
-    ]
+        step['logs'] = [
+            ReportLog(
+                **log_data,
+                stepname=step['name'],
+                url=get_url_for_log(
+                    master,
+                    builderid,
+                    build_number,
+                    step['number'],
+                    log_data['slug'],
+                ),
+                url_raw=get_url_for_log_raw(master, log_data['logid'], 'raw'),
+                url_raw_inline=get_url_for_log_raw(master, log_data['logid'], 'raw_inline'),
+            )
+            for log_data in logs
+        ]
 
     await gather(
         populate_report_log_content(report_log, master, limiter)
