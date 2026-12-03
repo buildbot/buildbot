@@ -296,31 +296,36 @@ class ResultSpec:
         v = self.popFilter(field, op)
         return v[0] if v is not None else None
 
+    def _pop_single_value_filter(self, field: str, op: str) -> tuple[bool, Any]:
+        f = next((f for f in self.filters if f.field == field and f.op == op), None)
+        # not a single value, act as not found
+        if f is None or len(f.values) != 1:
+            return False, None
+        self.filters.remove(f)
+        (value,) = f.values
+        return True, value
+
     def popBooleanFilter(self, field: str) -> bool | None:
-        eqVals = self.popFilter(field, 'eq')
-        if eqVals and len(eqVals) == 1:
-            return eqVals[0]
-        neVals = self.popFilter(field, 'ne')
-        if neVals and len(neVals) == 1:
-            return not neVals[0]
+        found, value = self._pop_single_value_filter(field, 'eq')
+        if found:
+            return value
+        found, value = self._pop_single_value_filter(field, 'ne')
+        if found:
+            return not value
         return None
 
     def popStringFilter(self, field: str) -> str | None:
-        eqVals = self.popFilter(field, 'eq')
-        if eqVals and len(eqVals) == 1:
-            return eqVals[0]
-        return None
+        _, value = self._pop_single_value_filter(field, 'eq')
+        return value
 
     def popIntegerFilter(self, field: str) -> int | None:
-        eqVals = self.popFilter(field, 'eq')
-        if eqVals and len(eqVals) == 1:
-            try:
-                return int(eqVals[0])
-            except ValueError as e:
-                raise ValueError(
-                    f"Filter value for {field} should be integer, but got: {eqVals[0]}"
-                ) from e
-        return None
+        found, value = self._pop_single_value_filter(field, 'eq')
+        if not found:
+            return None
+        try:
+            return int(value)
+        except ValueError as e:
+            raise ValueError(f"Filter value for {field} should be integer, but got: {value}") from e
 
     def removePagination(self) -> None:
         self.limit = self.offset = None
