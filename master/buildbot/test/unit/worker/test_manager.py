@@ -69,7 +69,7 @@ class TestWorkerManager(TestReactorMixin, unittest.TestCase):
         yield self.master.botmaster.setServiceParent(self.master)
 
         self.new_config = mock.Mock()
-        self.workers.startService()
+        yield self.workers.startService()
         self.addCleanup(self.workers.stopService)
 
     @defer.inlineCallbacks
