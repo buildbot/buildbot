@@ -823,7 +823,6 @@ class MasterConfig(util.ComparableMixin):
             'change_hook_auth',
             'change_hook_dialects',
             'cookie_expiration_time',
-            'custom_templates_dir',
             'debug',
             'default_page',
             'json_cache_seconds',
@@ -841,7 +840,12 @@ class MasterConfig(util.ComparableMixin):
             'graphql',
             'theme',
         }
-        unknown = set(list(www_cfg)) - allowed
+        removed = {
+            'custom_templates_dir': "it has had no effect since the React frontend",
+        }
+        for key in sorted(removed.keys() & www_cfg.keys()):
+            error(f"c['www']['{key}'] has been removed: {removed[key]}")
+        unknown = set(list(www_cfg)) - allowed - removed.keys()
 
         if unknown:
             error(f"unknown www configuration parameter(s) {', '.join(unknown)}")

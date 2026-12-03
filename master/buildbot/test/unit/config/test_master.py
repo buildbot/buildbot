@@ -1020,6 +1020,16 @@ class MasterConfig_loaders(ConfigErrorsMixin, unittest.TestCase):
 
         self.assertConfigError(errors, "unknown www configuration parameter(s) foo")
 
+    @parameterized.expand([
+        ('custom_templates_dir', 'custom_templates_dir', "no effect since the React frontend"),
+    ])
+    def test_load_www_removed(self, _name: str, key: str, hint: str) -> None:
+        with capture_config_errors() as errors:
+            self.cfg.load_www(self.filename, {"www": {key: {}}})
+
+        self.assertConfigError(errors, f"c['www']['{key}'] has been removed: ")
+        self.assertConfigError(errors, hint)
+
     def test_load_services_nominal(self) -> None:
         testcase = self
 
