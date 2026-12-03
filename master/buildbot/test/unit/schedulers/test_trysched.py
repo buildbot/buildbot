@@ -107,13 +107,14 @@ class JobdirService(dirs.DirsMixin, unittest.TestCase):
         self.tmpdir = os.path.join(self.jobdir, 'tmp')
         self.setUpDirs(self.jobdir, self.newdir, self.curdir, self.tmpdir)
 
-    def test_messageReceived(self) -> None:
+    async def test_messageReceived(self) -> None:
         # stub out svc.scheduler.handleJobFile and .jobdir
         scheduler = mock.Mock()
 
-        def handleJobFile(filename: str, f: IO[str]) -> None:
+        def handleJobFile(filename: str, f: IO[str]) -> defer.Deferred[None]:
             self.assertEqual(filename, 'jobdata')
             self.assertEqual(f.read(), 'JOBDATA')
+            return defer.succeed(None)
 
         scheduler.handleJobFile = handleJobFile
         scheduler.jobdir = self.jobdir
@@ -126,7 +127,7 @@ class JobdirService(dirs.DirsMixin, unittest.TestCase):
             f.write('JOBDATA')
 
         # run it
-        svc.messageReceived('jobdata')
+        await svc.messageReceived('jobdata')
 
 
 class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
@@ -203,7 +204,7 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         """Same as do_test_startService, but the master wont activate this service"""
         yield self.setup_test_startService('jobdir', os.path.abspath('basedir/jobdir'))
 
-        self.setSchedulerToMaster(self.OTHER_MASTER_ID)
+        yield self.setSchedulerToMaster(self.OTHER_MASTER_ID)
 
         # start it
         self.sched.startService()
@@ -1135,7 +1136,7 @@ class Try_Userpass(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase
             name='tsched', builderNames=['a'], port='tcp:9999', userpass=[('fred', 'derf')]
         )
 
-        self.setSchedulerToMaster(self.OTHER_MASTER_ID)
+        yield self.setSchedulerToMaster(self.OTHER_MASTER_ID)
 
         sched.master.pbmanager = mock.Mock()
 

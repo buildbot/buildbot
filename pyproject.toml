@@ -268,7 +268,6 @@ plugins = "mypy_zope:plugin"
         "buildbot.steps.trigger",
         "buildbot.test.fuzz.test_lru",
         "buildbot.test.steps",
-        "buildbot.test.unit.schedulers.test_trysched",
         "buildbot.test.unit.test_contrib_buildbot_cvs_mail",
         "buildbot.test.unit.test_locks",
         "buildbot.test.unit.test_master",
