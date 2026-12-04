@@ -908,6 +908,7 @@ tls
 Todo
 tokenUri
 tooltip
+tooltips
 topbar
 topicmatch
 trac
