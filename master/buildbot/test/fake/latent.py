@@ -105,7 +105,7 @@ class LatentController(SeverWorkerConnectionMixin):
     def auto_start(self, result: bool) -> None:
         self.auto_start_flag = result
         if self.auto_start_flag and self.state == States.STARTING:
-            self.start_instance(True)
+            _ = self.start_instance(True)
 
     @async_to_deferred
     async def start_instance(self, result: Any) -> None:
@@ -161,7 +161,7 @@ class LatentController(SeverWorkerConnectionMixin):
 
         self.remote_worker, worker = None, self.remote_worker
 
-        disconnect_master_side_worker(self.worker)
+        _ = disconnect_master_side_worker(self.worker)
 
         await worker.disownServiceParent()
 
@@ -224,18 +224,19 @@ class ControllableLatentWorker(AbstractLatentWorker):
         curr_kind = await self._controller.get_started_kind()
         return requested_kind == curr_kind
 
-    def start_instance(self, build: Any) -> defer.Deferred[bool]:
+    @async_to_deferred
+    async def start_instance(self, build: Any) -> bool:
         self._controller.setup_kind(build)
 
         assert self._controller.state == States.STOPPED
         self._controller.state = States.STARTING
 
         if self._controller.auto_start_flag:
-            self._controller.do_start_instance(True)
-            return defer.succeed(True)
+            await self._controller.do_start_instance(True)
+            return True
 
         self._controller._start_deferred = defer.Deferred()
-        return self._controller._start_deferred
+        return await self._controller._start_deferred
 
     @async_to_deferred
     async def stop_instance(self, fast: bool = False) -> bool:

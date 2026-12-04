@@ -41,7 +41,7 @@ class TestCleanShutdown(TestReactorMixin, unittest.TestCase):
         self.master = yield fakemaster.make_master(self, wantData=True)
         self.botmaster = BotMaster()
         yield self.botmaster.setServiceParent(self.master)
-        self.botmaster.startService()
+        yield self.botmaster.startService()
 
     def assertReactorStopped(self, _: None = None) -> None:
         self.assertTrue(self.reactor.stop_called)
@@ -76,44 +76,45 @@ class TestCleanShutdown(TestReactorMixin, unittest.TestCase):
 
     # tests
 
-    def test_shutdown_idle(self) -> None:
+    async def test_shutdown_idle(self) -> None:
         """Test that the master shuts down when it's idle"""
-        self.botmaster.cleanShutdown()
+        await self.botmaster.cleanShutdown()
         self.assertReactorStopped()
 
-    def test_shutdown_busy(self) -> None:
+    async def test_shutdown_busy(self) -> None:
         """Test that the master shuts down after builds finish"""
         self.makeFakeBuild()
 
-        self.botmaster.cleanShutdown()
+        d = self.botmaster.cleanShutdown()
 
         # check that we haven't stopped yet, since there's a running build
         self.assertReactorNotStopped()
 
         # try to shut it down again, just to check that this does not fail
-        self.botmaster.cleanShutdown()
+        await self.botmaster.cleanShutdown()
 
         # Now we cause the build to finish
         self.finishFakeBuild()
+        await d
 
         # And now we should be stopped
         self.assertReactorStopped()
 
-    def test_shutdown_busy_quick(self) -> None:
+    async def test_shutdown_busy_quick(self) -> None:
         """Test that the master shuts down after builds finish"""
         self.makeFakeBuild()
 
-        self.botmaster.cleanShutdown(quickMode=True)
+        await self.botmaster.cleanShutdown(quickMode=True)
 
         # And now we should be stopped
         self.assertReactorStopped()
         self.assertEqual(self.results, RETRY)
 
-    def test_shutdown_busy_quick_cancelled(self) -> None:
+    async def test_shutdown_busy_quick_cancelled(self) -> None:
         """Test that the master shuts down after builds finish"""
         self.makeFakeBuild(waitedFor=True)
 
-        self.botmaster.cleanShutdown(quickMode=True)
+        await self.botmaster.cleanShutdown(quickMode=True)
 
         # And now we should be stopped
         self.assertReactorStopped()
@@ -129,7 +130,7 @@ class TestCleanShutdown(TestReactorMixin, unittest.TestCase):
         """Test that we can cancel a shutdown"""
         self.makeFakeBuild()
 
-        self.botmaster.cleanShutdown()
+        _ = self.botmaster.cleanShutdown()
 
         # Next we check that we haven't stopped yet, since there's a running
         # build.
@@ -166,7 +167,7 @@ class TestBotMaster(TestReactorMixin, unittest.TestCase):
         self.botmaster = BotMaster()
         yield self.botmaster.setServiceParent(self.master)
         self.new_config = mock.Mock()
-        self.botmaster.startService()
+        yield self.botmaster.startService()
         self.addCleanup(self.botmaster.stopService)
 
     @defer.inlineCallbacks

@@ -35,7 +35,7 @@ class SimpleMQ(TestReactorMixin, unittest.TestCase):
         self.setup_test_reactor()
         self.master = yield fakemaster.make_master(self)
         self.mq = simple.SimpleMQ()
-        self.mq.setServiceParent(self.master)
+        yield self.mq.setServiceParent(self.master)
         yield self.mq.startService()
 
         @defer.inlineCallbacks

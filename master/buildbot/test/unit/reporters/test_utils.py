@@ -408,7 +408,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                 while queued:
                     max_in_flight = max(max_in_flight, len(queued))
                     d, get = queued.pop(0)
-                    get().chainDeferred(d)
+                    _ = get().chainDeferred(d)
                 res = await details
 
         self.assertEqual(max_in_flight, 1)
@@ -439,7 +439,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                 self.assertEqual(len(queued), 2)
                 while queued:
                     d, get = queued.pop(0)
-                    get().chainDeferred(d)
+                    _ = get().chainDeferred(d)
                 await defer.gatherResults(details, consumeErrors=True)
 
     @defer.inlineCallbacks

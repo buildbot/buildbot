@@ -117,15 +117,15 @@ class FakeMaster(service.MasterService):
         self.pbmanager = pbmanager.FakePBManager()
         self.basedir = basedir
         self.botmaster = FakeBotMaster()
-        self.botmaster.setServiceParent(self)
+        self.botmaster.setServiceParent(self)  # type: ignore[unused-awaitable]
         self.name = 'fake:/master'
         self.httpservice = None
         self.masterid = master_id
         self.msgmanager = msgmanager.FakeMsgManager()
         self.workers = bworkermanager.FakeWorkerManager()
-        self.workers.setServiceParent(self)
+        self.workers.setServiceParent(self)  # type: ignore[unused-awaitable]
         self.machine_manager = FakeMachineManager()
-        self.machine_manager.setServiceParent(self)
+        self.machine_manager.setServiceParent(self)  # type: ignore[unused-awaitable]
         self.log_rotation = FakeLogRotation()
         self.db = mock.Mock()
         self.next_objectid = 0

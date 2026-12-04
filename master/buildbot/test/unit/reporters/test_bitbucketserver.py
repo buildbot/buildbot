@@ -122,7 +122,7 @@ class TestBitbucketServerStatusPush(
 
     @defer.inlineCallbacks
     def test_basic(self) -> InlineCallbacksType[None]:
-        self.setupReporter()
+        yield self.setupReporter()
         build = yield self.insert_build_finished(SUCCESS)
         yield self._check_start_and_finish_build(build)
 
@@ -133,7 +133,7 @@ class TestBitbucketServerStatusPush(
             end_formatter=MessageFormatterRenderable('Build finished.'),
         )
 
-        self.setupReporter(statusName='Build', generators=[generator])
+        yield self.setupReporter(statusName='Build', generators=[generator])
         build = yield self.insert_build_finished(SUCCESS)
         self._http.expect(
             'post',
@@ -180,7 +180,7 @@ class TestBitbucketServerStatusPush(
 
     @defer.inlineCallbacks
     def test_error(self) -> InlineCallbacksType[None]:
-        self.setupReporter()
+        yield self.setupReporter()
         build = yield self.insert_build_finished(SUCCESS)
         self._http.expect(
             'post',
@@ -430,7 +430,7 @@ class TestBitbucketServerCoreAPIStatusPush(
 
     @defer.inlineCallbacks
     def test_error(self) -> InlineCallbacksType[None]:
-        self.setupReporter()
+        yield self.setupReporter()
         build = yield self.insert_build_finished(SUCCESS)
         self.setUpLogging()
         self._http.expect(

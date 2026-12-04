@@ -88,7 +88,7 @@ class StartupAndReconfig(dirs.DirsMixin, logging.LoggingMixin, TestReactorMixin,
         self.setup_test_reactor()
         self.setUpLogging()
         self.basedir = os.path.abspath('basedir')
-        yield self.setUpDirs(self.basedir)
+        self.setUpDirs(self.basedir)
 
         # don't create child services
         self.patch(master.BuildMaster, 'create_child_services', lambda self: None)
@@ -229,7 +229,7 @@ class StartupAndReconfig(dirs.DirsMixin, logging.LoggingMixin, TestReactorMixin,
         self.master.config_loader = FailingLoader()
         yield self.master.reconfig()
 
-        self.master.stopService()
+        yield self.master.stopService()
 
         self.assertLogged("configuration update aborted without")
         self.assertFalse(self.master.reconfigService.called)  # type: ignore[attr-defined]

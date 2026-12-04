@@ -115,13 +115,12 @@ class Eventually(unittest.TestCase):
         testd = defer.Deferred()  # type: ignore[var-annotated]
 
         def cb() -> None:
-            d = eventual.flushEventualQueue()
-            d.addCallback(testd.callback)
+            _ = eventual.flushEventualQueue().addCallback(testd.callback)
 
         eventual.eventually(cb)
         return testd
 
     def test_fireEventually_call(self) -> defer.Deferred[None]:
         d = eventual.fireEventually(13)
-        d.addCallback(self.cb)
+        _ = d.addCallback(self.cb)
         return self.assertResults([(13,)])

@@ -959,9 +959,9 @@ class Compile(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
 
 
 class Test(TestBuildStepMixin, configmixin.ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
-    def setUp(self) -> None:
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.setup_test_build_step()
+        await self.setup_test_build_step()
 
     def test_setTestResults(self) -> None:
         step = self.setup_step(shell.Test())

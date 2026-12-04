@@ -117,7 +117,7 @@ class Tests(RunFakeMasterTestCase):
         self.master.reactor.advance(1)
 
         # The worker fails to substantiate.
-        controller.start_instance(True)
+        yield controller.start_instance(True)
 
         yield controller.connect_worker()
 

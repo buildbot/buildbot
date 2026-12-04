@@ -34,7 +34,7 @@ class TestConfigLoader(dirs.DirsMixin, unittest.TestCase):
     def setUp(self) -> None:
         # config dir must be unique so that the python runtime does not optimize its list of module
         self.configdir = self.mktemp()
-        return self.setUpDirs(self.configdir)  # type: ignore[return-value]
+        self.setUpDirs(self.configdir)
 
     # tests
 

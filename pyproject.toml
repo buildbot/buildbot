@@ -147,6 +147,9 @@ disallow_untyped_calls = false
 disallow_untyped_defs = true
 warn_unused_ignores = true
 no_implicit_optional = true
+enable_error_code = [
+    "unused-awaitable",
+]
 mypy_path = ["$MYPY_CONFIG_FILE_DIR/master", "$MYPY_CONFIG_FILE_DIR/worker"]
 plugins = "mypy_zope:plugin"
     [[tool.mypy.overrides]]
@@ -214,3 +217,70 @@ plugins = "mypy_zope:plugin"
     ]
     warn_unused_ignores = false
 
+    [[tool.mypy.overrides]]
+    module = [
+        "buildbot_worker.base",
+        "buildbot_worker.commands.base",
+        "buildbot_worker.commands.fs",
+        "buildbot_worker.commands.transfer",
+        "buildbot_worker.msgpack",
+        "buildbot_worker.pb",
+        "buildbot_worker.runprocess",
+        "buildbot_worker.tunnel",
+        "buildbot_worker.util.deferwaiter",
+        "buildbot.changes.base",
+        "buildbot.changes.gerritchangesource",
+        "buildbot.changes.gitpoller",
+        "buildbot.changes.hgpoller",
+        "buildbot.changes.p4poller",
+        "buildbot.clients.tryclient",
+        "buildbot.data.logs",
+        "buildbot.db.connector",
+        "buildbot.machine.base",
+        "buildbot.master",
+        "buildbot.mq.base",
+        "buildbot.mq.wamp",
+        "buildbot.process.botmaster",
+        "buildbot.process.build",
+        "buildbot.process.builder",
+        "buildbot.process.buildstep",
+        "buildbot.process.log",
+        "buildbot.process.metrics",
+        "buildbot.process.properties",
+        "buildbot.process.remotecommand",
+        "buildbot.process.workerforbuilder",
+        "buildbot.reporters.gerrit",
+        "buildbot.reporters.irc",
+        "buildbot.reporters.telegram",
+        "buildbot.reporters.words",
+        "buildbot.schedulers.base",
+        "buildbot.schedulers.basic",
+        "buildbot.schedulers.trysched",
+        "buildbot.scripts.start",
+        "buildbot.steps.configurable",
+        "buildbot.steps.source.bzr",
+        "buildbot.steps.source.cvs",
+        "buildbot.steps.source.darcs",
+        "buildbot.steps.source.git",
+        "buildbot.steps.source.mercurial",
+        "buildbot.steps.source.mtn",
+        "buildbot.steps.source.svn",
+        "buildbot.steps.trigger",
+        "buildbot.util.debounce",
+        "buildbot.util.deferwaiter",
+        "buildbot.util.lru",
+        "buildbot.util.maildir",
+        "buildbot.util.queue",
+        "buildbot.util.service",
+        "buildbot.util.subscription",
+        "buildbot.util.test_result_submitter",
+        "buildbot.wamp.connector",
+        "buildbot.worker.base",
+        "buildbot.worker.latent",
+        "buildbot.worker.protocols.manager.msgpack",
+        "buildbot.www.change_hook",
+        "buildbot.www.ws",
+    ]
+    disable_error_code = [
+        "unused-awaitable",
+    ]

@@ -436,7 +436,7 @@ class TestBuildStep(
         self.assertTrue(_is_lock_owned_by_step(stepb, real_lock))
         self.assertFalse(_is_lock_available_for_step(stepc, real_lock))
 
-        stepb.interrupt("cancelling")
+        _ = stepb.interrupt("cancelling")
         yield b_d
         stepb.releaseLocks()
 
@@ -475,7 +475,7 @@ class TestBuildStep(
         self.assertFalse(_is_lock_available_for_step(stepb, real_lock))
         self.assertFalse(_is_lock_available_for_step(stepc, real_lock))
 
-        stepb.interrupt("cancelling")
+        _ = stepb.interrupt("cancelling")
         yield b_d
 
         stepa.releaseLocks()
@@ -512,8 +512,8 @@ class TestBuildStep(
         step = self.setup_step(CustomActionBuildStep())
 
         def double_interrupt() -> int:
-            step.interrupt('reason1')
-            step.interrupt('reason2')
+            _ = step.interrupt('reason1')
+            _ = step.interrupt('reason2')
             return CANCELLED
 
         step.action = double_interrupt  # type: ignore[attr-defined]
@@ -555,7 +555,7 @@ class TestBuildStep(
 
         @defer.inlineCallbacks
         def interrupt_and_run_command() -> InlineCallbacksType[None]:
-            step.interrupt('reason1')
+            _ = step.interrupt('reason1')
             res = yield step.runCommand(cmd)
             return res
 

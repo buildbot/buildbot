@@ -685,7 +685,7 @@ class TestMessageFormatterMissingWorker(MessageFormatterTestBase):
     @defer.inlineCallbacks
     def test_basic(self) -> InlineCallbacksType[None]:
         formatter = message.MessageFormatterMissingWorker()
-        self.setup_db(SUCCESS, SUCCESS)
+        yield self.setup_db(SUCCESS, SUCCESS)
         workers = yield self.master.data.get(('workers',))
         worker = workers[0]
         worker['notify'] = ['e@mail']

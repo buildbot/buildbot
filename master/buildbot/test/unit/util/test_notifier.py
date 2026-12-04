@@ -83,7 +83,7 @@ class Tests(unittest.TestCase):
         def add_new_waiter(_: object) -> None:
             box.append(n.wait())
 
-        n.wait().addCallback(add_new_waiter)
+        _ = n.wait().addCallback(add_new_waiter)
         n.notify(object())
         self.assertNoResult(box[0])
         n.notify(value)
@@ -109,7 +109,7 @@ class Tests(unittest.TestCase):
         If there are waiters, ``Notifier`` evaluates as `True`.
         """
         n: Notifier[object] = Notifier()
-        n.wait()
+        _ = n.wait()
         self.assertTrue(n)
 
     def test_nonzero_no_waiters(self) -> None:
@@ -124,6 +124,6 @@ class Tests(unittest.TestCase):
         After notifying waiters, ``Notifier`` evaluates as `False`.
         """
         n: Notifier[object] = Notifier()
-        n.wait()
+        _ = n.wait()
         n.notify(object())
         self.assertFalse(n)

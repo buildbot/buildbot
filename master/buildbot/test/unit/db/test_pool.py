@@ -198,7 +198,7 @@ class Stress(unittest.TestCase):
             trans.commit()
 
         d2: Deferred[None] = defer.Deferred()
-        d2.addCallback(lambda _: self.pool.do(write2))
+        _ = d2.addCallback(lambda _: self.pool.do(write2))
         cast("IReactorTime", reactor).callLater(0.1, d2.callback, None)
 
         yield defer.DeferredList([d1, d2], consumeErrors=True)

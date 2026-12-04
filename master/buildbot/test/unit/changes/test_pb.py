@@ -84,7 +84,7 @@ class TestPBChangeSource(
         yield self.attachChangeSource(
             pb.PBChangeSource(name=self.DEFAULT_NAME, **self.DEFAULT_CONFIG)
         )
-        self.startChangeSource()
+        yield self.startChangeSource()
         self.assertNotRegistered()
 
         # other master goes away
@@ -108,9 +108,9 @@ class TestPBChangeSource(
     ) -> InlineCallbacksType[None]:
         cfg = mock.Mock()
         cfg.protocols = {'pb': {'port': workerPort}}
-        self.attachChangeSource(pb.PBChangeSource(name=self.DEFAULT_NAME, **constr_kwargs))
+        yield self.attachChangeSource(pb.PBChangeSource(name=self.DEFAULT_NAME, **constr_kwargs))
 
-        self.startChangeSource()
+        yield self.startChangeSource()
         if exp_ConfigErrors:
             # if it's not registered, it should raise a ConfigError.
             try:
@@ -168,7 +168,7 @@ class TestPBChangeSource(
         config = mock.Mock()
         yield self.attachChangeSource(pb.PBChangeSource(name=self.DEFAULT_NAME, port='9876'))
 
-        self.startChangeSource()
+        yield self.startChangeSource()
         yield self.changesource.reconfigServiceWithBuildbotConfig(config)
 
         self.assertRegistered('9876', 'change', 'changepw')
@@ -183,7 +183,7 @@ class TestPBChangeSource(
         config.protocols = {'pb': {'port': '9876'}}
         yield self.attachChangeSource(pb.PBChangeSource(name=self.DEFAULT_NAME))
 
-        self.startChangeSource()
+        yield self.startChangeSource()
         yield self.changesource.reconfigServiceWithBuildbotConfig(config)
 
         self.assertRegistered('9876', 'change', 'changepw')
@@ -207,7 +207,7 @@ class TestPBChangeSource(
         yield self.attachChangeSource(pb.PBChangeSource(name=self.DEFAULT_NAME))
         yield self.setChangeSourceToMaster(self.OTHER_MASTER_ID)
 
-        self.startChangeSource()
+        yield self.startChangeSource()
         yield self.changesource.reconfigServiceWithBuildbotConfig(config)
 
         self.assertNotRegistered()
