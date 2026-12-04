@@ -27,7 +27,7 @@ Build data connector
         :param integer buildid: build id to attach data to
         :param unicode name: the name of the data
         :param bytestr value: the value of the data as ``bytes``.
-        :parma unicode source: the source of the data
+        :param unicode source: the source of the data
         :returns: Deferred
 
         Adds or replaces build data attached to the build.

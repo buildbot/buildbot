@@ -8,7 +8,7 @@ ChangeFilter
 This class is used to filter changes.
 It is conceptually very similar to ``SourceStampFilter`` except that it operates on changes.
 The class accepts a set of conditions.
-A change is considered *acepted* if all conditions are satisfied.
+A change is considered *accepted* if all conditions are satisfied.
 The conditions are specified via the constructor arguments.
 
 The following parameters are supported by the :py:class:`ChangeFilter`:

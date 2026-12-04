@@ -116,7 +116,7 @@ Postgres
 
     c['db_url'] = "postgresql://username:password@hostname/dbname"
 
-PosgreSQL requires no special configuration.
+PostgreSQL requires no special configuration.
 
 .. bb:cfg:: mq
 
