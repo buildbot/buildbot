@@ -374,10 +374,10 @@ object. For example:
         def run(self):
             if self.getProperty("os") == "win":
                 # windows-only command
-                cmd = yield self.makeRemoteShellCommand(commad=[ ... ])
+                cmd = yield self.makeRemoteShellCommand(command=[ ... ])
             else:
                 # equivalent for other systems
-                cmd = yield self.makeRemoteShellCommand(commad=[ ... ])
+                cmd = yield self.makeRemoteShellCommand(command=[ ... ])
             yield self.runCommand(cmd)
             return cmd.results()
 
