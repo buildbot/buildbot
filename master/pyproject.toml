@@ -1,6 +1,6 @@
 [build-system]
 requires = [
-    "setuptools>=80",
+    "setuptools>=84.1.0",
     "setuptools-scm>=9",
     "packaging",
 ]
