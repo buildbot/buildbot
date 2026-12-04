@@ -46,7 +46,7 @@ types.
         :param sourcestamps: the SourceStamp dictionary that will be passed to the build; some
             parameters modify sourcestamps rather than properties
         :param collector: a :py:class:`buildbot.schedulers.forcesched.ValidationErrorCollector`
-            object, which is used by nestedParameter to collect errors from its childs
+            object, which is used by nestedParameter to collect errors from its children
         :param kwargs: a dictionary of the posted values
 
         This method updates ``properties``, ``changes``, and/or ``sourcestamps`` according to the
