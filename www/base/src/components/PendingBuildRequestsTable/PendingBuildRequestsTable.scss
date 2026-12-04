@@ -1,5 +1,3 @@
-@use 'bootstrap/scss/bootstrap';
-
 .bb-pending-build-request-table-line {
   &.bb-anchor-target {
     td {
@@ -24,6 +22,6 @@
 
 .bb-pending-build-request-table-line:hover {
   .bb-pending-build-request-anchor-link {
-    color: bootstrap.$gray-500;
+    color: var(--bs-gray-500);
   }
 }

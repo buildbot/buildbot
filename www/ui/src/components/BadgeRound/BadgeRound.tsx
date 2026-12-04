@@ -25,7 +25,7 @@ type BadgeRoundProps = {
 
 export const BadgeRound = ({className, children, title, ...props}: BadgeRoundProps) => {
   return (
-    <span {...props} title={title} className={'bb-badge-round ' + className}>
+    <span {...props} title={title} className={'bb-badge-round small lh-1 fw-bold ' + className}>
       {children}
     </span>
   );
