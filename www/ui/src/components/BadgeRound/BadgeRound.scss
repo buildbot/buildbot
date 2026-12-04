@@ -1,13 +1,9 @@
-@use 'bootstrap/scss/bootstrap';
 @use '../../styles/colors.scss';
 
 .bb-badge-round {
   display: inline-block;
   min-width: 10px;
   padding: 3px 7px;
-  font-size: bootstrap.$font-size-sm;
-  font-weight: bootstrap.$badge-font-weight;
-  line-height: bootstrap.$font-size-sm;
   vertical-align: baseline;
   white-space: nowrap;
   text-align: center;

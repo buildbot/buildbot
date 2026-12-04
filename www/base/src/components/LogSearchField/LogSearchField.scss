@@ -1,4 +1,3 @@
-@use 'bootstrap/scss/bootstrap';
 @use '../../styles/colors.scss';
 
 .bb-log-search-field {
@@ -12,7 +11,7 @@
   position: absolute;
   top: 0.7rem;
   margin-left: 0.5rem;
-  color: bootstrap.$body-color;
+  color: var(--bs-body-color);
 }
 
 .bb-log-search-field-nav {
@@ -21,7 +20,7 @@
   top: 0;
   display: flex;
   flex-wrap: nowrap;
-  color: bootstrap.$body-color;
+  color: var(--bs-body-color);
 }
 
 .bb-log-search-field-result-count {
@@ -31,7 +30,7 @@
 .bb-log-search-field-options {
   position: absolute;
   top: 0.4rem;
-  color: bootstrap.$body-color;
+  color: var(--bs-body-color);
   padding: 0;
   border: none;
   background: none;
