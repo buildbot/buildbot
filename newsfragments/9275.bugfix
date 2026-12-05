@@ -1,0 +1,1 @@
+﻿Fixed ``Properties.setBuildProperties()`` to redact registered secret values before persisting or emitting build property updates (:issue:`9275`).
