@@ -55,6 +55,7 @@ class TestGitHub(test_source_git.TestGit):
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'refs/pull/1234/merge',
                 ],

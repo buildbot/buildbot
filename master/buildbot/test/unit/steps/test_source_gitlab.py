@@ -88,6 +88,7 @@ class TestGitLab(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'ssh://git@gitlab.example.com:22/build/awesome_project.git',
                     'ms-viewport',
                 ],
