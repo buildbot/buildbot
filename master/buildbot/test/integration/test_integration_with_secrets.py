@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from twisted.internet import defer
 
 from buildbot.process.properties import Interpolate
+from buildbot.process.properties import Secret
 from buildbot.test.fake.secrets import FakeSecretStorage
 from buildbot.test.util.integration import RunMasterBase
 
@@ -67,3 +68,22 @@ class SecretsConfig(RunMasterBase):
         self.assertEqual(build['buildid'], 1)
         res = yield self.checkBuildStepLogExist(build, "<foo>")
         self.assertTrue(res)
+
+    @defer.inlineCallbacks
+    def test_setproperties_secret_redacted(self) -> InlineCallbacksType[None]:
+        c = {}
+        from buildbot.config import BuilderConfig  # noqa: PLC0415
+        from buildbot.plugins import schedulers  # noqa: PLC0415
+        from buildbot.plugins import steps  # noqa: PLC0415
+        from buildbot.process.factory import BuildFactory  # noqa: PLC0415
+
+        c['schedulers'] = [schedulers.ForceScheduler(name="force", builderNames=["testy"])]
+        c['secretsProviders'] = [FakeSecretStorage(secretdict={"foo": "bar"})]
+        f = BuildFactory()
+        f.addStep(steps.SetProperties(properties={"my_secret_prop": Secret("foo")}))
+        c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
+        yield self.setup_master(c)
+
+        build = yield self.doForceBuild(wantProperties=True)
+        self.assertEqual(build['buildid'], 1)
+        self.assertEqual(build['properties']['my_secret_prop'], ('<foo>', 'SetProperties'))
