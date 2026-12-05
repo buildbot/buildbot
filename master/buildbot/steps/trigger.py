@@ -26,6 +26,7 @@ from buildbot.interfaces import IRenderable
 from buildbot.interfaces import ITriggerableScheduler
 from buildbot.process.buildstep import CANCELLED
 from buildbot.process.buildstep import EXCEPTION
+from buildbot.process.buildstep import FAILURE
 from buildbot.process.buildstep import SUCCESS
 from buildbot.process.buildstep import BuildStep
 from buildbot.process.properties import Properties
@@ -37,6 +38,8 @@ from buildbot.reporters.utils import getURLForBuild
 from buildbot.reporters.utils import getURLForBuildrequest
 
 if TYPE_CHECKING:
+    from twisted.internet.interfaces import IDelayedCall
+
     from buildbot.interfaces import IMaybeRenderableType
     from buildbot.util.twisted import InlineCallbacksType
 
@@ -52,6 +55,7 @@ class Trigger(BuildStep):
         'sourceStamps',
         'updateSourceStamp',
         'waitForFinish',
+        'waitForWorkerTimeout',
     ]
 
     flunkOnFailure = True
@@ -68,6 +72,7 @@ class Trigger(BuildStep):
         copy_properties: list[str] | None = None,
         parent_relationship: str = "Triggered from",
         unimportantSchedulerNames: list[str] | None = None,
+        waitForWorkerTimeout: IMaybeRenderableType[int | float | None] | None = None,
         **kwargs: Any,
     ) -> None:
         if schedulerNames is None:
@@ -92,6 +97,13 @@ class Trigger(BuildStep):
         if not hasRenderable(schedulerNames) and not hasRenderable(unimportantSchedulerNames):
             if not set(schedulerNames).issuperset(set(unimportantSchedulerNames)):
                 config.error("unimportantSchedulerNames must be a subset of schedulerNames")
+        if waitForWorkerTimeout is not None and not IRenderable.providedBy(waitForWorkerTimeout):
+            if (
+                isinstance(waitForWorkerTimeout, bool)
+                or not isinstance(waitForWorkerTimeout, (int, float))
+                or waitForWorkerTimeout <= 0
+            ):
+                config.error("waitForWorkerTimeout must be a positive number or None")
 
         self.schedulerNames = schedulerNames
         self.unimportantSchedulerNames = unimportantSchedulerNames
@@ -106,6 +118,7 @@ class Trigger(BuildStep):
             self.updateSourceStamp = not (alwaysUseLatest or self.sourceStamps)
         self.alwaysUseLatest = alwaysUseLatest
         self.waitForFinish = waitForFinish
+        self.waitForWorkerTimeout = waitForWorkerTimeout
 
         if set_properties is None:
             set_properties = {}
@@ -123,8 +136,54 @@ class Trigger(BuildStep):
         self.brids: list[int] = []
         self.triggeredNames: list[str] | None = None
         self.waitForFinishDeferred: defer.Deferred[Any] | None = None
+        self._wait_for_worker_timer: IDelayedCall | None = None
+        self._timed_out_brids: set[int] = set()
         self._result_list: list[int] = []
         super().__init__(**kwargs)
+
+    def _cancel_wait_for_worker_timer(self) -> None:
+        if self._wait_for_worker_timer is not None and self._wait_for_worker_timer.active():
+            self._wait_for_worker_timer.cancel()
+        self._wait_for_worker_timer = None
+
+    def _on_wait_for_worker_timeout(self) -> None:
+        self._wait_for_worker_timer = None
+        if self.ended or not self.running:
+            return
+        d = self._handle_wait_for_worker_timeout()
+        d.addErrback(log.err, 'while handling waitForWorkerTimeout in Trigger step:')
+
+    @defer.inlineCallbacks
+    def _handle_wait_for_worker_timeout(self) -> InlineCallbacksType[None]:
+        brids_to_cancel: list[int] = []
+        for brid in self.brids:
+            br = yield self.master.db.buildrequests.getBuildRequest(brid)  # type: ignore[union-attr]
+            if br is None or br.complete or br.claimed:
+                continue
+            builds = yield self.master.db.builds.getBuilds(buildrequestid=brid)  # type: ignore[union-attr]
+            if builds:
+                continue
+            brids_to_cancel.append(brid)
+
+        if not brids_to_cancel or self.ended:
+            return
+
+        self._timed_out_brids.update(brids_to_cancel)
+        yield self.addCompleteLog(
+            'wait_for_worker_timeout',
+            f"Triggered buildrequest(s) {brids_to_cancel} timed out waiting for a worker "
+            f"after {self.waitForWorkerTimeout}s\n",
+        )
+        if self.ended:
+            return
+
+        reason = f'triggered buildrequest timed out waiting for a worker after {self.waitForWorkerTimeout}s'
+        for brid in brids_to_cancel:
+            self.master.data.control(  # type: ignore[union-attr]
+                "cancel",
+                {'reason': reason},
+                ("buildrequests", brid),
+            )
 
     def interrupt(self, reason: Any) -> None:  # type: ignore[override]
         # We cancel the buildrequests, as the data api handles
@@ -133,6 +192,7 @@ class Trigger(BuildStep):
         # - build not created yet: related buildrequests are set to CANCELLED.
         # Note that there is an identified race condition though (more details
         # are available at buildbot.data.buildrequests).
+        self._cancel_wait_for_worker_timer()
         for brid in self.brids:
             self.master.data.control(  # type: ignore[union-attr]
                 "cancel", {'reason': 'parent build was interrupted'}, ("buildrequests", brid)
@@ -225,6 +285,9 @@ class Trigger(BuildStep):
                 if set(unimportant_brids).issuperset(set(brids_dict.values())):
                     continue
 
+                if results == CANCELLED and self._timed_out_brids.intersection(brids_dict.values()):
+                    results = FAILURE
+
             if not was_cb:
                 yield self.addLogWithFailure(results)
                 results = EXCEPTION
@@ -299,6 +362,14 @@ class Trigger(BuildStep):
             for entry_dict in schedulers_and_props_list
         ]
 
+        if self.waitForFinish and self.waitForWorkerTimeout is not None:
+            if (
+                isinstance(self.waitForWorkerTimeout, bool)
+                or not isinstance(self.waitForWorkerTimeout, (int, float))
+                or self.waitForWorkerTimeout <= 0
+            ):
+                raise ValueError("waitForWorkerTimeout must be a positive number or None")
+
         ss_for_trigger = self.prepareSourcestampListForTrigger()
 
         dl: list[defer.Deferred[Any]] = []
@@ -347,11 +418,18 @@ class Trigger(BuildStep):
         self.triggeredNames = triggeredNames
 
         if self.waitForFinish:
+            if self.waitForWorkerTimeout is not None and self.brids:
+                self._wait_for_worker_timer = self.master.reactor.callLater(  # type: ignore[union-attr]
+                    self.waitForWorkerTimeout,
+                    self._on_wait_for_worker_timeout,
+                )
             self.waitForFinishDeferred = defer.DeferredList(dl, consumeErrors=True)
             try:
                 rclist = yield self.waitForFinishDeferred
             except defer.CancelledError:
                 pass
+            finally:
+                self._cancel_wait_for_worker_timer()
             # we were interrupted, don't bother update status
             if self.ended:
                 return CANCELLED

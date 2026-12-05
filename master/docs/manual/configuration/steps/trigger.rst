@@ -42,6 +42,11 @@ Hyperlinks are added to the build detail web pages for each triggered build.
 
     If ``False`` (the default) or not given, then the buildstep succeeds immediately after triggering the schedulers.
 
+``waitForWorkerTimeout``
+    (optional) Maximum time in seconds to wait for a worker to claim each triggered build request when ``waitForFinish`` is ``True``.
+    If a triggered build request has not started on a worker before this timeout elapses, it is cancelled and the step fails (unless its scheduler is in ``unimportantSchedulerNames``).
+    Defaults to ``None`` (no timeout).
+
 ``updateSourceStamp``
     If ``True`` (the default), then the step updates the source stamps given to the :bb:sched:`Triggerable` schedulers to include ``got_revision`` (the revision actually used in this build) as ``revision`` (the revision to use in the triggered builds).
     This is useful to ensure that all of the builds use exactly the same source stamps, even if other :class:`Change`\s have occurred while the build was running.
