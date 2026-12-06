@@ -148,8 +148,6 @@ exclude = [
 "buildbot.scripts" = ["sample.cfg", "buildbot_tac.tmpl"]
 "buildbot.spec" = ["*.raml"]
 "buildbot.spec.types" = ["*.raml"]
-"buildbot.test.unit.test_templates_dir" = ["*.html"]
-"buildbot.test.unit.test_templates_dir.plugin" = ["*.*"]
 "buildbot.test.integration.pki" = ["*.*"]
 "buildbot.test.integration.pki.ca" = ["*.*"]
 

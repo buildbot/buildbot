@@ -74,9 +74,6 @@ def get_www_frontend_config_dict(master: BuildMaster, www_config: dict[str, Any]
     # delete things that may contain secrets
     config.pop('change_hook_dialects', None)
 
-    # delete things that may contain information about the serving host
-    config.pop('custom_templates_dir', None)
-
     return config
 
 
