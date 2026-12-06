@@ -36,7 +36,9 @@ from buildbot.test.util.logging import LoggingMixin
 from buildbot.test.util.reporter import ReporterTestMixin
 
 if TYPE_CHECKING:
+    from buildbot.interfaces import IReportGenerator
     from buildbot.master import BuildMaster
+    from buildbot.reporters.utils import Report
     from buildbot.util.twisted import InlineCallbacksType
 
 
@@ -214,6 +216,66 @@ class TestReporterBase(
         yield notifier.reconfigService(generators=[gen2])
         self.assertEqual(len(self.master.mq.qrefs), 1)
         self.assertEqual(self.master.mq.qrefs[0].filter, ('fake2', None, None))
+
+    @defer.inlineCallbacks
+    def test_reporter_waits_for_subclass_reconfiguration(self) -> InlineCallbacksType[None]:
+        configured: defer.Deferred[None] = defer.Deferred()
+        in_flight: defer.Deferred[str] = defer.Deferred()
+        self.master.mq.verifyMessages = False
+
+        class TestReporter(ReporterBase):
+            def checkConfig(
+                self, generators: list[IReportGenerator], destination: str = ""
+            ) -> None:
+                super().checkConfig(generators)
+
+            @defer.inlineCallbacks
+            def reconfigService(
+                self, generators: list[IReportGenerator], destination: str = ""
+            ) -> InlineCallbacksType[None]:
+                yield super().reconfigService(generators)
+                if destination == "new":
+                    yield configured
+                self.destination = destination
+
+            def sendMessage(self, reports: list[Report]) -> None:
+                destinations.extend((self.destination, report) for report in reports)
+
+        destinations: list[tuple[str, Report]] = []
+        gen = self.setup_mock_generator([('builds', None, None)])
+        gen.generate.side_effect = lambda master, reporter, key, msg: (
+            in_flight if key[2] == 'in-flight' else key[2]
+        )
+        notifier = TestReporter(generators=[gen], destination="old")
+        yield notifier.setServiceParent(self.master)
+        yield notifier.startService()
+
+        new_gen = self.setup_mock_generator([('builds', None, None)])
+        new_gen.generate.side_effect = gen.generate.side_effect
+        new_config = TestReporter(generators=[new_gen], destination="new")
+        self.master.mq.callConsumer(('builds', '20', 'in-flight'), {'buildrequestid': 1})
+        self.master.mq.callConsumer(('builds', '21', 'independent'), {'buildrequestid': 2})
+        self.assertEqual(destinations, [("old", "independent")])
+
+        reload = notifier.reconfigServiceWithSibling(new_config)
+        self.assertNoResult(reload)
+
+        # An existing subscription remains active while the previous report drains.
+        self.master.mq.callConsumer(('builds', '20', 'new'), {'buildrequestid': 1})
+        in_flight.callback('in-flight')
+
+        # The base has switched generators but the subclass has yet to switch transport.
+        self.master.mq.callConsumer(('builds', '20', 'finished'), {'buildrequestid': 1})
+        destinations_during_reload = list(destinations)
+        configured.callback(None)
+
+        yield reload
+        yield self.master.mq.wait_consumed()
+        self.assertEqual(destinations_during_reload, [("old", "independent"), ("old", "in-flight")])
+        self.assertEqual(
+            destinations,
+            [("old", "independent"), ("old", "in-flight"), ("new", "new"), ("new", "finished")],
+        )
 
     @defer.inlineCallbacks
     def test_generator_throw_exception_on_generate(self) -> InlineCallbacksType[None]:
