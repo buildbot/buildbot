@@ -1,0 +1,1 @@
+Corrected the ``Interpolate`` examples in the Renderable Comparison documentation to use valid dictionary-style ``worker`` interpolation syntax (:issue:`5615`).
