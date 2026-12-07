@@ -49,7 +49,8 @@ export default defineConfig({
         },
       },
     },
-    target: ['es2020'],
+    // keep in sync with base/public/browser-warning-list.js
+    target: ['es2022'],
     outDir: outDir,
     emptyOutDir: true,
   },

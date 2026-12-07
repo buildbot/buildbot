@@ -1,11 +1,12 @@
 {
   "compilerOptions": {
     "experimentalDecorators": true,
-    "target": "es2020",
+    "target": "es2022",
+    "useDefineForClassFields": false,
     "lib": [
       "dom",
       "dom.iterable",
-      "esnext"
+      "es2022"
     ],
     "allowJs": true,
     "skipLibCheck": true,
