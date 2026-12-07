@@ -96,7 +96,8 @@ export default defineConfig({
   // path prefix, like my-domain.com/custom-buildbot-path/
   base: './',
   build: {
-    target: ['es2020'],
+    // keep in sync with base/public/browser-warning-list.js
+    target: ['es2022'],
     outDir: outDir,
     emptyOutDir: true,
   },
