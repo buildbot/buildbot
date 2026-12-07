@@ -2,7 +2,6 @@ import {resolve} from 'path';
 import {defineConfig} from 'vite';
 import react from '@vitejs/plugin-react';
 import checker from 'vite-plugin-checker';
-import {ModuleFormat} from 'rollup';
 
 const outDir = 'buildbot_wsgi_dashboards/static';
 
