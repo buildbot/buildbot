@@ -9,5 +9,4 @@ exclude tsconfig.json
 exclude vite.config.ts
 exclude vitest.setup.tsx
 exclude src/**
-exclude config/jest/**
 exclude public/**
