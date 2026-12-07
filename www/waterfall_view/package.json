@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "@types/d3": "^7.4.3",
+    "@types/react": "^18.0.0",
     "@vitejs/plugin-react": "^6.2.1",
     "axios": "~1.21.0",
     "axios-mock-adapter": "~2.0.0",
