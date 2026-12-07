@@ -59,6 +59,10 @@ class Tests(unittest.TestCase):
         self.assertTrue(isinstance(exp, str))
         self.assertEqual(got, exp)
 
+    def test_forceIdentifier_not_a_string(self) -> None:
+        with self.assertRaisesRegex(TypeError, r"^123 cannot be coerced to an identifier$"):
+            identifiers.forceIdentifier(10, 123)  # type: ignore[arg-type]
+
     def test_forceIdentifier_already_is(self) -> None:
         self.assertEqualUnicode(identifiers.forceIdentifier(10, 'abc'), 'abc')
 
