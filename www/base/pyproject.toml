@@ -1,9 +1,10 @@
 [build-system]
 requires = [
-    "setuptools>=80",
-    "setuptools-scm>=9",
+    "hatchling>=1.27",
+    "hatch-vcs>=0.5",
+    "hatch-jupyter-builder>=0.9.1",
 ]
-build-backend = "setuptools.build_meta"
+build-backend = "hatchling.build"
 
 [project]
 name = "buildbot-www"
@@ -12,6 +13,7 @@ authors = [
 ]
 description = "Buildbot UI"
 license = {text = "GPL-2.0-or-later"}
+requires-python = ">=3.9"
 
 dependencies = [
     "buildbot",
@@ -26,19 +28,40 @@ base = "buildbot_www:ep"
 [project.urls]
 Homepage = "http://buildbot.net/"
 
-[tool.setuptools]
-include-package-data = false
-packages = [
-    "buildbot_www",
+[tool.hatch.version]
+source = "vcs"
+raw-options = { root = "../..", local_scheme = "no-local-version" }
+
+[tool.hatch.build.hooks.vcs]
+version-file = "buildbot_www/_version.py"
+
+[tool.hatch.build.hooks.jupyter-builder]
+build-function = "hatch_jupyter_builder.npm_builder"
+ensured-targets = ["buildbot_www/static/index.html"]
+skip-if-exists = ["buildbot_www/static/index.html"]
+optional-editable-build = "true"
+
+[tool.hatch.build.hooks.jupyter-builder.build-kwargs]
+path = ".."
+build_cmd = "build:base"
+
+[tool.hatch.build.hooks.jupyter-builder.editable-build-kwargs]
+path = ".."
+build_cmd = "build-dev:base"
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "src/**" },
+    { file = "../plugin_support/src/**" },
+    { file = "../data-module/src/**" },
+    { file = "../ui/src/**" },
 ]
 
-[tool.setuptools.package-data]
-"buildbot_www" = [
-    "static/*",
-    "static/assets/*",
-]
+[tool.hatch.build.targets.sdist]
+only-include = ["buildbot_www"]
+artifacts = ["buildbot_www/static/**"]
 
-[tool.setuptools_scm]
-root = "../.."
-version_file = "buildbot_www/_version.py"
-local_scheme = "no-local-version"
+[tool.hatch.build.targets.wheel]
+packages = ["buildbot_www"]
+artifacts = ["buildbot_www/static/**"]

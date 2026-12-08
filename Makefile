@@ -21,13 +21,9 @@ check_for_npm:
 WWW_PKGS := www/base www/console_view www/grid_view www/waterfall_view www/wsgi_dashboards www/badges
 WWW_EX_PKGS := www/nestedexample
 WWW_DEP_PKGS := www/plugin_support www/data-module www/ui
-ALL_PKGS := master worker $(WWW_PKGS)
 
 WWW_PKGS_FOR_UNIT_TESTS := $(filter-out www/badges www/plugin_support www/wsgi_dashboards, $(WWW_DEP_PKGS) $(WWW_PKGS))
 WWW_PKGS_FOR_PRETTIER := $(filter-out www/plugin_support www/badges, $(WWW_DEP_PKGS) $(WWW_PKGS))
-WWW_PKGS_FOR_NPM_BUILD := $(filter-out www/badges, $(WWW_PKGS))
-ALL_PKGS_TARGETS := $(addsuffix _pkg,$(ALL_PKGS))
-.PHONY: $(ALL_PKGS_TARGETS)
 
 # build rst documentation
 docs:
@@ -56,26 +52,9 @@ docs-release-spelling: docs-towncrier
 frontend_npm_install: check_for_npm
 	cd www && $(NPM) ci
 
-frontend_deps: frontend_npm_install check_for_npm
-	for i in $(WWW_DEP_PKGS); \
-		do (cd $$i; $(NPM) run build); done
-
-frontend_tests: frontend_deps check_for_npm
+frontend_tests: frontend_npm_install check_for_npm
 	for i in $(WWW_PKGS_FOR_UNIT_TESTS); \
 		do (cd $$i; $(NPM) run build-dev || exit 1; $(NPM) run test || exit 1) || exit 1; done
-
-frontend_build: frontend_deps
-	for i in $(WWW_PKGS_FOR_NPM_BUILD); \
-		do (cd $$i; $(NPM) run build); done
-
-# rebuild front-end from source
-frontend: virtualenv frontend_build
-	for i in $(WWW_PKGS); do $(UV) pip install -e $$i || exit 1; done
-
-# build frontend wheels for installation elsewhere
-frontend_wheels: frontend_build
-	for i in $(WWW_PKGS); \
-		do (cd $$i; $(UV) build --wheel || exit 1) || exit 1; done
 
 # upgrade FE dependencies
 frontend_npm_upgrade: check_for_npm
@@ -143,15 +122,10 @@ release_notes: virtualenv
 	$(UV_RUN) towncrier build --yes  --version $(VERSION) --date `date -u  +%F`
 	git commit -m "Release notes for $(VERSION)"
 
-$(ALL_PKGS_TARGETS): cleanup_for_tarballs frontend_build
-	./common/maketarball.sh $(patsubst %_pkg,%,$@)
-
-cleanup_for_tarballs:
-	find master worker www -name VERSION -exec rm {} \;
+tarballs: check_for_npm
 	rm -rf dist
-	mkdir dist
-.PHONY: cleanup_for_tarballs
-tarballs: $(ALL_PKGS_TARGETS)
+	$(UV) build --all-packages --out-dir dist
+	$(UV) build --out-dir dist worker
 .PHONY: tarballs
 
 # helper for release creation

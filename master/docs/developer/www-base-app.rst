@@ -60,10 +60,10 @@ for a plugin to work. Unofficial plugins are possible and encouraged.
 
 Typical plugin source code layout is:
 
-``setup.py``
-    Standard setup script.
-    Most plugins should use the same boilerplate, which implements building the BuildBot plugin app
-    as part of the package setup.
+``pyproject.toml``
+    Python package metadata and build configuration.
+    Buildbot's own plugins use ``hatchling`` with the ``hatch-jupyter-builder`` hook, which runs the
+    npm build when ``<pluginname>/static`` is missing and fails the build if it is still missing.
     Minimal adaptation is needed.
 
 ``<pluginname>/__init__.py``
@@ -91,10 +91,6 @@ Typical plugin source code layout is:
 ``tsconfig.json``
     TypeScript configuration.
     Defines compiler options and includes/excludes.
-
-``MANIFEST.in``
-    Needed by setup.py for sdist generation.
-    You need to adapt this file to match the name of your plugin.
 
 
 Plugins are packaged as python entry-points for the ``buildbot.www`` namespace.

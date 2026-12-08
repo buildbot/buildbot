@@ -1,9 +1,10 @@
 [build-system]
 requires = [
-    "setuptools>=80",
-    "setuptools-scm>=9",
+    "hatchling>=1.27",
+    "hatch-vcs>=0.5",
+    "hatch-jupyter-builder>=0.9.1",
 ]
-build-backend = "setuptools.build_meta"
+build-backend = "hatchling.build"
 
 [project]
 name = "buildbot-grid-view"
@@ -12,6 +13,7 @@ authors = [
 ]
 description = "Buildbot Grid View plugin"
 license = {text = "GPL-2.0-or-later"}
+requires-python = ">=3.9"
 
 dynamic = [
     "version",
@@ -23,19 +25,40 @@ grid_view = "buildbot_grid_view:ep"
 [project.urls]
 Homepage = "http://buildbot.net/"
 
-[tool.setuptools]
-include-package-data = false
-packages = [
-    "buildbot_grid_view",
+[tool.hatch.version]
+source = "vcs"
+raw-options = { root = "../..", local_scheme = "no-local-version" }
+
+[tool.hatch.build.hooks.vcs]
+version-file = "buildbot_grid_view/_version.py"
+
+[tool.hatch.build.hooks.jupyter-builder]
+build-function = "hatch_jupyter_builder.npm_builder"
+ensured-targets = ["buildbot_grid_view/static/scripts.js"]
+skip-if-exists = ["buildbot_grid_view/static/scripts.js"]
+optional-editable-build = "true"
+
+[tool.hatch.build.hooks.jupyter-builder.build-kwargs]
+path = ".."
+build_cmd = "build:grid_view"
+
+[tool.hatch.build.hooks.jupyter-builder.editable-build-kwargs]
+path = ".."
+build_cmd = "build-dev:grid_view"
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "src/**" },
+    { file = "../plugin_support/src/**" },
+    { file = "../data-module/src/**" },
+    { file = "../ui/src/**" },
 ]
 
-[tool.setuptools.package-data]
-"buildbot_grid_view" = [
-    "static/*",
-    "static/assets/*",
-]
+[tool.hatch.build.targets.sdist]
+only-include = ["buildbot_grid_view"]
+artifacts = ["buildbot_grid_view/static/**"]
 
-[tool.setuptools_scm]
-root = "../.."
-version_file = "buildbot_grid_view/_version.py"
-local_scheme = "no-local-version"
+[tool.hatch.build.targets.wheel]
+packages = ["buildbot_grid_view"]
+artifacts = ["buildbot_grid_view/static/**"]
