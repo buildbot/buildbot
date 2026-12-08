@@ -1,0 +1,1 @@
+A worker whose connection is lost while it is being attached no longer fails to attach every later connection (:issue:`4678`).

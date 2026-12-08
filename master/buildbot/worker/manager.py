@@ -186,7 +186,9 @@ class WorkerManager(MeasuredBuildbotServiceManager):
         self.connections[workerName] = conn
 
         def remove() -> None:
-            del self.connections[workerName]
+            # a newer connection from the worker may have replaced this one
+            if self.connections.get(workerName) is conn:
+                del self.connections[workerName]
 
         conn.notifyOnDisconnect(remove)
 

@@ -449,6 +449,8 @@ class AbstractWorker(service.BuildbotService):
         """This is called when the worker connects."""
 
         if self.conn is not None:
+            # probably a lost connection: make the worker connect again
+            conn.loseConnection()
             raise AssertionError(
                 f"{self.name}: {conn.get_peer()} connecting, "
                 f"but we are already connected to: {self.conn.get_peer()}"
