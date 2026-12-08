@@ -13,5 +13,18 @@
     "wsgi_dashboards"
   ],
   "packageManager": "npm@12.2.2+sha512.2a09606d9c9a71fee31fe147b8d46a56e0b3422f15848d9aec9f3b231e3716c3d3b99a065a62175c6759b4150e03bf6fc0bf8825112a511573ba903b3ec41370",
+  "scripts": {
+    "build:deps": "npm run build -w ui",
+    "build:base": "npm run build:deps && npm run build -w base",
+    "build-dev:base": "npm run build:deps && npm run build-dev -w base",
+    "build:console_view": "npm run build -w console_view",
+    "build-dev:console_view": "npm run build-dev -w console_view",
+    "build:grid_view": "npm run build -w grid_view",
+    "build-dev:grid_view": "npm run build-dev -w grid_view",
+    "build:waterfall_view": "npm run build -w waterfall_view",
+    "build-dev:waterfall_view": "npm run build-dev -w waterfall_view",
+    "build:wsgi_dashboards": "npm run build -w wsgi_dashboards",
+    "build-dev:wsgi_dashboards": "npm run build-dev -w wsgi_dashboards"
+  },
   "license": "GPL-2.0"
 }

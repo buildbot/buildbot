@@ -2,6 +2,7 @@
 requires = [
     "hatchling>=1.27",
     "hatch-vcs>=0.5",
+    "hatch-jupyter-builder>=0.9.1",
 ]
 build-backend = "hatchling.build"
 
@@ -30,6 +31,29 @@ raw-options = { root = "../..", local_scheme = "no-local-version" }
 
 [tool.hatch.build.hooks.vcs]
 version-file = "buildbot_grid_view/_version.py"
+
+[tool.hatch.build.hooks.jupyter-builder]
+build-function = "hatch_jupyter_builder.npm_builder"
+ensured-targets = ["buildbot_grid_view/static/scripts.js"]
+skip-if-exists = ["buildbot_grid_view/static/scripts.js"]
+optional-editable-build = "true"
+
+[tool.hatch.build.hooks.jupyter-builder.build-kwargs]
+path = ".."
+build_cmd = "build:grid_view"
+
+[tool.hatch.build.hooks.jupyter-builder.editable-build-kwargs]
+path = ".."
+build_cmd = "build-dev:grid_view"
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "src/**" },
+    { file = "../plugin_support/src/**" },
+    { file = "../data-module/src/**" },
+    { file = "../ui/src/**" },
+]
 
 [tool.hatch.build.targets.sdist]
 only-include = ["buildbot_grid_view"]

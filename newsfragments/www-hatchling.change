@@ -1,2 +1,4 @@
 Port ``buildbot-www``, ``buildbot-console-view``, ``buildbot-grid-view``, ``buildbot-waterfall-view``, ``buildbot-wsgi-dashboards`` and ``buildbot-badges`` packages to ``hatchling`` build-backend (from ``setuptools``).
+This allows using ``hatch-jupyter-builder`` to build the frontend packages.
 ``hatch-vcs`` replaces ``setuptools-scm``.
+``HATCH_JUPYTER_BUILDER_SKIP_NPM=1`` can be used to skip npm build.

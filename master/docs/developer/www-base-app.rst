@@ -62,7 +62,8 @@ Typical plugin source code layout is:
 
 ``pyproject.toml``
     Python package metadata and build configuration.
-    Buildbot's own plugins use ``hatchling``.
+    Buildbot's own plugins use ``hatchling`` with the ``hatch-jupyter-builder`` hook, which runs the
+    npm build when ``<pluginname>/static`` is missing and fails the build if it is still missing.
     Minimal adaptation is needed.
 
 ``<pluginname>/__init__.py``
