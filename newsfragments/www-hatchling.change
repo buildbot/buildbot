@@ -1,0 +1,2 @@
+Port ``buildbot-www``, ``buildbot-console-view``, ``buildbot-grid-view``, ``buildbot-waterfall-view``, ``buildbot-wsgi-dashboards`` and ``buildbot-badges`` packages to ``hatchling`` build-backend (from ``setuptools``).
+``hatch-vcs`` replaces ``setuptools-scm``.

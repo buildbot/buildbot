@@ -1,9 +1,9 @@
 [build-system]
 requires = [
-    "setuptools>=80",
-    "setuptools-scm>=9",
+    "hatchling>=1.27",
+    "hatch-vcs>=0.5",
 ]
-build-backend = "setuptools.build_meta"
+build-backend = "hatchling.build"
 
 [project]
 name = "buildbot-wsgi-dashboards"
@@ -12,6 +12,7 @@ authors = [
 ]
 description = "Buildbot plugin to integrate flask or bottle dashboards to buildbot UI (React)"
 license = {text = "GPL-2.0-or-later"}
+requires-python = ">=3.9"
 
 dynamic = [
     "version",
@@ -23,18 +24,17 @@ wsgi_dashboards = "buildbot_wsgi_dashboards:ep"
 [project.urls]
 Homepage = "http://buildbot.net/"
 
-[tool.setuptools]
-include-package-data = false
-packages = [
-    "buildbot_wsgi_dashboards",
-]
+[tool.hatch.version]
+source = "vcs"
+raw-options = { root = "../..", local_scheme = "no-local-version" }
 
-[tool.setuptools.package-data]
-"buildbot_wsgi_dashboards" = [
-    "static/*",
-]
+[tool.hatch.build.hooks.vcs]
+version-file = "buildbot_wsgi_dashboards/_version.py"
 
-[tool.setuptools_scm]
-root = "../.."
-version_file = "buildbot_wsgi_dashboards/_version.py"
-local_scheme = "no-local-version"
+[tool.hatch.build.targets.sdist]
+only-include = ["buildbot_wsgi_dashboards"]
+artifacts = ["buildbot_wsgi_dashboards/static/**"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["buildbot_wsgi_dashboards"]
+artifacts = ["buildbot_wsgi_dashboards/static/**"]
