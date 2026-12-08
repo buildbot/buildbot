@@ -756,8 +756,10 @@ class AbstractWorker(service.BuildbotService):
 class Worker(AbstractWorker):
     @defer.inlineCallbacks
     def detached(self) -> InlineCallbacksType[None]:
-        yield super().detached()
+        d = super().detached()
+        # so that a connection attached meanwhile keeps the builders
         self.botmaster.workerLost(self)  # type: ignore[union-attr]
+        yield d
         self.startMissingTimer()
 
     @defer.inlineCallbacks

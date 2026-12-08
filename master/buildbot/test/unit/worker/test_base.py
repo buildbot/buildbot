@@ -685,6 +685,23 @@ class TestAbstractWorker(logging.LoggingMixin, TestReactorMixin, unittest.TestCa
             yield worker.attached(conn)
 
     @defer.inlineCallbacks
+    def test_detached_workerLost_before_workerDisconnected(self) -> InlineCallbacksType[None]:
+        worker = base.Worker('bot', 'pass')
+        yield worker.setServiceParent(self.workers)
+        yield worker.startService()
+        conn = fakeprotocol.FakeConnection(worker)
+        yield worker.attached(conn)
+
+        workerDisconnected: defer.Deferred[None] = defer.Deferred()
+        self.patch(
+            self.master.data.updates, 'workerDisconnected', lambda **kwargs: workerDisconnected
+        )
+        self.patch(self.botmaster, 'workerLost', mock.Mock())
+        conn.loseConnection()
+        self.botmaster.workerLost.assert_called_once_with(worker)
+        workerDisconnected.callback(None)
+
+    @defer.inlineCallbacks
     def test_worker_shutdown(self) -> InlineCallbacksType[None]:
         worker = yield self.createWorker(attached=True)
         yield worker.startService()
