@@ -55,11 +55,7 @@ docs-release-spelling: docs-towncrier
 frontend_npm_install: check_for_npm
 	cd www && $(NPM) ci
 
-frontend_deps: frontend_npm_install check_for_npm
-	for i in $(WWW_DEP_PKGS); \
-		do (cd $$i; $(NPM) run build); done
-
-frontend_tests: frontend_deps check_for_npm
+frontend_tests: frontend_npm_install check_for_npm
 	for i in $(WWW_PKGS_FOR_UNIT_TESTS); \
 		do (cd $$i; $(NPM) run build-dev || exit 1; $(NPM) run test || exit 1) || exit 1; done
 
