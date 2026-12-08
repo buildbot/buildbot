@@ -466,6 +466,8 @@ class AbstractWorker(service.BuildbotService):
         self._graceful = False
 
         self.conn = conn
+        # The _detach_sub member is only ever used from tests.
+        self._detached_sub = self.conn.notifyOnDisconnect(self.detached)
         self._old_builder_list = None  # clear builder list before proceed
 
         self._applyWorkerInfo(conn.info)  # type: ignore[attr-defined]
@@ -473,9 +475,6 @@ class AbstractWorker(service.BuildbotService):
         self.worker_environ = conn.info.get("environ", {})  # type: ignore[attr-defined]
         self.worker_basedir = conn.info.get("basedir", None)  # type: ignore[attr-defined]
         self.worker_system = conn.info.get("system", None)  # type: ignore[attr-defined]
-
-        # The _detach_sub member is only ever used from tests.
-        self._detached_sub = self.conn.notifyOnDisconnect(self.detached)
 
         workerinfo = {
             'admin': conn.info.get('admin'),  # type: ignore[attr-defined]
