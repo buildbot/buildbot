@@ -716,6 +716,31 @@ class TestAbstractWorker(logging.LoggingMixin, TestReactorMixin, unittest.TestCa
         workerDisconnected.callback(None)
 
     @defer.inlineCallbacks
+    def test_slow_workerDisconnected_keeps_new_connection_connected(
+        self,
+    ) -> InlineCallbacksType[None]:
+        worker = yield self.createWorker()
+        yield worker.startService()
+        conn = fakeprotocol.FakeConnection(worker)
+        yield worker.attached(conn)
+
+        # workerDisconnected finishes after the worker connects again
+        workerDisconnected = self.master.data.updates.workerDisconnected
+        release: defer.Deferred[None] = defer.Deferred()
+        self.patch(
+            self.master.data.updates,
+            'workerDisconnected',
+            lambda **kwargs: release.addCallback(lambda _: workerDisconnected(**kwargs)),
+        )
+        conn.loseConnection()
+        d = worker.attached(fakeprotocol.FakeConnection(worker))
+        release.callback(None)
+        yield d
+
+        db_worker = yield self.master.db.workers.getWorker(name='bot')
+        self.assertEqual(db_worker.connected_to, [self.master.masterid])
+
+    @defer.inlineCallbacks
     def test_worker_shutdown(self) -> InlineCallbacksType[None]:
         worker = yield self.createWorker(attached=True)
         yield worker.startService()

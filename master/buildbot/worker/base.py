@@ -75,6 +75,8 @@ class AbstractWorker(service.BuildbotService):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._deferwaiter: deferwaiter.DeferWaiter = deferwaiter.DeferWaiter()
+        # keeps the connection updates of the worker in order
+        self._db_connection_lock = defer.DeferredLock()
 
         self.PathCls: type[PurePath] | None = None
 
@@ -483,8 +485,11 @@ class AbstractWorker(service.BuildbotService):
             'version': conn.info.get('version'),  # type: ignore[attr-defined]
         }
 
-        yield self.master.data.updates.workerConnected(
-            workerid=self.workerid, masterid=self.master.masterid, workerinfo=workerinfo
+        yield self._db_connection_lock.run(
+            self.master.data.updates.workerConnected,
+            workerid=self.workerid,
+            masterid=self.master.masterid,
+            workerinfo=workerinfo,
         )
 
         if self.worker_system == "nt":
@@ -538,7 +543,8 @@ class AbstractWorker(service.BuildbotService):
         self._old_builder_list = []
         log.msg(f"Worker.detached({self.name})")
         self.releaseLocks()
-        yield self.master.data.updates.workerDisconnected(
+        yield self._db_connection_lock.run(
+            self.master.data.updates.workerDisconnected,
             workerid=self.workerid,
             masterid=self.master.masterid,
         )
