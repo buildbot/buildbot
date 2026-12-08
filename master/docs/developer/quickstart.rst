@@ -35,6 +35,7 @@ Following is a quick shell session to put you on the right track, including runn
     # Virtualenv allows to install python packages without affecting
     # other parts of the system.
     # Without make (e.g. on Windows), run `uv sync` instead.
+    # This also builds the www packages with npm, if available.
     make virtualenv
 
     # activate the virtualenv (you should now see (.venv) in your shell prompt)
@@ -102,15 +103,15 @@ To effectively develop Buildbot JavaScript, you'll need a running Buildmaster co
 As a prerequisite, follow :ref:`PythonDevQuickStart`.
 With that, you should have created and enabled a virtualenv Python environment.
 
-Next, you need to install the ``buildbot`` and ``buildbot-www`` python packages in ``--editable`` mode, which means their source directories will be directly used.
+``make virtualenv`` installed the ``buildbot`` and ``buildbot-www`` python packages in ``--editable`` mode, which means their source directories will be directly used.
+Next, build the frontend in production mode:
 
 .. code-block:: none
 
     make frontend
 
-This will fetch a number of Python dependencies from PyPI, the Python package repository, and also a number of Node.js dependencies that are used for building the web application.
+This will fetch a number of Node.js dependencies that are used for building the web application.
 Then the actual frontend code will be built with artifacts stored in the source directory, e.g. ``www/base/buildbot_www/static``.
-Finally, the built python packages will be installed to virtualenv environment as ``--editable`` packages.
 This means that the webserver will load resources from ``www/base/buildbot_www/static``.
 
 Now you need to create a master instance.
