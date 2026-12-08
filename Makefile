@@ -68,10 +68,6 @@ frontend_build: frontend_deps
 	for i in $(WWW_PKGS_FOR_NPM_BUILD); \
 		do (cd $$i; $(NPM) run build); done
 
-# rebuild front-end from source
-frontend: virtualenv frontend_build
-	for i in $(WWW_PKGS); do $(UV) pip install -e $$i || exit 1; done
-
 # build frontend wheels for installation elsewhere
 frontend_wheels: frontend_build
 	for i in $(WWW_PKGS); \

@@ -104,14 +104,7 @@ As a prerequisite, follow :ref:`PythonDevQuickStart`.
 With that, you should have created and enabled a virtualenv Python environment.
 
 ``make virtualenv`` installed the ``buildbot`` and ``buildbot-www`` python packages in ``--editable`` mode, which means their source directories will be directly used.
-Next, build the frontend in production mode:
-
-.. code-block:: none
-
-    make frontend
-
-This will fetch a number of Node.js dependencies that are used for building the web application.
-Then the actual frontend code will be built with artifacts stored in the source directory, e.g. ``www/base/buildbot_www/static``.
+It also built the frontend, with artifacts stored in the source directory, e.g. ``www/base/buildbot_www/static``.
 This means that the webserver will load resources from ``www/base/buildbot_www/static``.
 
 Now you need to create a master instance.
@@ -125,10 +118,8 @@ For more details, see the Buildbot :ref:`first-run-label` tutorial.
     buildbot start test-master
 
 If all goes well, the master will start up and run in the background.
-During ``make frontend``, the www frontend was built using production mode, so everything is minified and hard to debug.
-However, the frontend was installed as an editable python package, so all changes in the artifacts (e.g. ``www/base/buildbot_www/static``) in the source directories will be observed in the browser.
-Thus, we can manually rebuild the JavaScript resources using development settings, so they are not minified and easier to debug.
-This can be done by running the following in e.g. ``www/base`` directory:
+The frontend was installed as an editable python package, so all changes in the artifacts (e.g. ``www/base/buildbot_www/static``) in the source directories will be observed in the browser.
+After changing the JavaScript sources, rebuild the resources by running the following in e.g. ``www/base`` directory:
 
 .. code-block:: none
 
