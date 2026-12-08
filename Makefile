@@ -68,11 +68,6 @@ frontend_build: frontend_deps
 	for i in $(WWW_PKGS_FOR_NPM_BUILD); \
 		do (cd $$i; $(NPM) run build); done
 
-# build frontend wheels for installation elsewhere
-frontend_wheels: frontend_build
-	for i in $(WWW_PKGS); \
-		do (cd $$i; $(UV) build --wheel || exit 1) || exit 1; done
-
 # upgrade FE dependencies
 frontend_npm_upgrade: check_for_npm
 	cd www && rm -f package-lock.json && $(NPM) install
