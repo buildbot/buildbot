@@ -25,7 +25,6 @@ ALL_PKGS := master worker $(WWW_PKGS)
 
 WWW_PKGS_FOR_UNIT_TESTS := $(filter-out www/badges www/plugin_support www/wsgi_dashboards, $(WWW_DEP_PKGS) $(WWW_PKGS))
 WWW_PKGS_FOR_PRETTIER := $(filter-out www/plugin_support www/badges, $(WWW_DEP_PKGS) $(WWW_PKGS))
-WWW_PKGS_FOR_NPM_BUILD := $(filter-out www/badges, $(WWW_PKGS))
 ALL_PKGS_TARGETS := $(addsuffix _pkg,$(ALL_PKGS))
 .PHONY: $(ALL_PKGS_TARGETS)
 
@@ -63,10 +62,6 @@ frontend_deps: frontend_npm_install check_for_npm
 frontend_tests: frontend_deps check_for_npm
 	for i in $(WWW_PKGS_FOR_UNIT_TESTS); \
 		do (cd $$i; $(NPM) run build-dev || exit 1; $(NPM) run test || exit 1) || exit 1; done
-
-frontend_build: frontend_deps
-	for i in $(WWW_PKGS_FOR_NPM_BUILD); \
-		do (cd $$i; $(NPM) run build); done
 
 # upgrade FE dependencies
 frontend_npm_upgrade: check_for_npm
@@ -134,7 +129,7 @@ release_notes: virtualenv
 	$(UV_RUN) towncrier build --yes  --version $(VERSION) --date `date -u  +%F`
 	git commit -m "Release notes for $(VERSION)"
 
-$(ALL_PKGS_TARGETS): cleanup_for_tarballs frontend_build
+$(ALL_PKGS_TARGETS): cleanup_for_tarballs check_for_npm
 	./common/maketarball.sh $(patsubst %_pkg,%,$@)
 
 cleanup_for_tarballs:
