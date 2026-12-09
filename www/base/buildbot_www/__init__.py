@@ -13,8 +13,20 @@
 #
 # Copyright Buildbot Team Members
 
+from packaging.version import Version
+
+import buildbot
 from buildbot.www.plugin import Application
 from buildbot_www._version import version
+
+_master_version = Version(buildbot.version)
+_plugin_version = Version(version)
+# a master newer than the plugin may have changed the APIs the plugin uses
+if Version(_master_version.base_version) > Version(_plugin_version.base_version):
+    raise RuntimeError(
+        f"buildbot-www {version} does not support the newer buildbot {buildbot.version}: "
+        f"upgrade buildbot-www to {_master_version.base_version} or newer"
+    )
 
 # create the interface for the setuptools entry point
 ep = Application(__package__, "Buildbot UI (React)")

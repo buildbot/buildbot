@@ -1,0 +1,2 @@
+The www plugins now refuse to load on a master newer than them.
+As every installed www plugin is loaded at startup, an outdated plugin stops the master from starting even when ``master.cfg`` does not enable it: upgrade or uninstall it.
