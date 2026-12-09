@@ -77,9 +77,6 @@ test = [
     'lz4',
 ]
 
-# NOTE: in release builds, packages in the 'bundle' extra are pinned to
-#       Buildbot's exact version
-# see setup.py
 'bundle' = [
     "buildbot-www",
     "buildbot-worker",

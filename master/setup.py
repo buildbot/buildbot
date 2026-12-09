@@ -23,27 +23,8 @@ from __future__ import annotations
 
 import os
 
-from packaging.version import Version
 from setuptools import setup
-from setuptools.command.egg_info import egg_info
 from setuptools.command.sdist import sdist
-
-
-class our_egg_info(egg_info):
-    def run(self) -> None:
-        version = self.distribution.get_version()
-
-        # Pin bundle version, except for dev builds whose version is not published
-
-        if not Version(version).is_devrelease:
-            # has to recreate the dict as it's immutable
-            metadata = self.distribution.metadata
-            metadata.extras_require = dict(metadata.extras_require)
-
-            metadata.extras_require['bundle'] = [
-                f"{package}=={version}" for package in metadata.extras_require['bundle']
-            ]
-        super().run()
 
 
 class our_sdist(sdist):
@@ -95,7 +76,7 @@ def define_plugin_entries(groups):
 
 
 setup_args = {
-    'cmdclass': {'egg_info': our_egg_info, 'sdist': our_sdist},
+    'cmdclass': {'sdist': our_sdist},
     'entry_points': concat_dicts(
         define_plugin_entries([
             (

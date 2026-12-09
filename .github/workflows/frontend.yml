@@ -35,6 +35,9 @@ jobs:
 
     steps:
       - uses: "actions/checkout@v7"
+        with:
+          # tags let setuptools-scm version the packages above the www packages' buildbot pin
+          fetch-depth: 0
       - uses: "actions/setup-node@v7"
         with:
           node-version: 24
