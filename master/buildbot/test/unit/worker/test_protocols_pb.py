@@ -146,8 +146,7 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         self.assertEqual(conn.mind, None)
         yield conn.waitShutdown()
 
-    @defer.inlineCallbacks
-    def test_attached_connection_lost(self) -> InlineCallbacksType[None]:
+    async def test_attached_connection_lost(self) -> None:
         conn = pb.Connection(self.master, self.worker, self.mind)
         on_disconnect = mock.Mock()
         conn.notifyOnDisconnect(on_disconnect)
@@ -156,28 +155,27 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
             self.mind.broker.disconnected = True
 
         self.worker.attached.side_effect = lose_connection
-        yield self.assertFailure(conn.attached(self.mind), twisted_pb.Error)
+        await self.assertFailure(conn.attached(self.mind), twisted_pb.Error)
         on_disconnect.assert_not_called()
 
         self.reactor.advance(0)
         self.assertEqual(conn.mind, None)
         on_disconnect.assert_called_once_with()
-        yield conn.waitShutdown()
+        await conn.waitShutdown()
 
-    @defer.inlineCallbacks
-    def test_attached_failed(self) -> InlineCallbacksType[None]:
+    async def test_attached_failed(self) -> None:
         conn = pb.Connection(self.master, self.worker, self.mind)
         on_disconnect = mock.Mock()
         conn.notifyOnDisconnect(on_disconnect)
         self.worker.attached.side_effect = RuntimeError("rejected")
 
-        yield self.assertFailure(conn.attached(self.mind), RuntimeError)
+        await self.assertFailure(conn.attached(self.mind), RuntimeError)
         on_disconnect.assert_not_called()
 
         (lost,), _ = self.mind.broker.notifyOnDisconnect.call_args
         lost()
         on_disconnect.assert_called_once_with()
-        yield conn.waitShutdown()
+        await conn.waitShutdown()
 
     def test_loseConnection(self) -> None:
         conn = pb.Connection(self.master, self.worker, self.mind)

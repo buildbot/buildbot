@@ -684,27 +684,25 @@ class TestAbstractWorker(logging.LoggingMixin, TestReactorMixin, unittest.TestCa
         ):
             yield worker.attached(conn)
 
-    @defer.inlineCallbacks
-    def test_attached_failed_detached_on_disconnect(self) -> InlineCallbacksType[None]:
-        worker = yield self.createWorker()
-        yield worker.startService()
+    async def test_attached_failed_detached_on_disconnect(self) -> None:
+        worker = await self.createWorker()
+        await worker.startService()
 
         conn = fakeprotocol.FakeConnection(worker)
         info: dict[str, Any] = {'unserializable': {1}}
         conn.info = info
         with self.assertRaises(TypeError):
-            yield worker.attached(conn)
+            await worker.attached(conn)
 
         conn.loseConnection()
         self.assertIsNone(worker.conn)
 
-    @defer.inlineCallbacks
-    def test_detached_workerLost_before_workerDisconnected(self) -> InlineCallbacksType[None]:
+    async def test_detached_workerLost_before_workerDisconnected(self) -> None:
         worker = base.Worker('bot', 'pass')
-        yield worker.setServiceParent(self.workers)
-        yield worker.startService()
+        await worker.setServiceParent(self.workers)
+        await worker.startService()
         conn = fakeprotocol.FakeConnection(worker)
-        yield worker.attached(conn)
+        await worker.attached(conn)
 
         workerDisconnected: defer.Deferred[None] = defer.Deferred()
         self.patch(
@@ -715,14 +713,13 @@ class TestAbstractWorker(logging.LoggingMixin, TestReactorMixin, unittest.TestCa
         self.botmaster.workerLost.assert_called_once_with(worker)
         workerDisconnected.callback(None)
 
-    @defer.inlineCallbacks
-    def test_slow_workerDisconnected_keeps_new_connection_connected(
+    async def test_slow_workerDisconnected_keeps_new_connection_connected(
         self,
-    ) -> InlineCallbacksType[None]:
-        worker = yield self.createWorker()
-        yield worker.startService()
+    ) -> None:
+        worker = await self.createWorker()
+        await worker.startService()
         conn = fakeprotocol.FakeConnection(worker)
-        yield worker.attached(conn)
+        await worker.attached(conn)
 
         # workerDisconnected finishes after the worker connects again
         workerDisconnected = self.master.data.updates.workerDisconnected
@@ -735,9 +732,9 @@ class TestAbstractWorker(logging.LoggingMixin, TestReactorMixin, unittest.TestCa
         conn.loseConnection()
         d = worker.attached(fakeprotocol.FakeConnection(worker))
         release.callback(None)
-        yield d
+        await d
 
-        db_worker = yield self.master.db.workers.getWorker(name='bot')
+        db_worker = await self.master.db.workers.getWorker(name='bot')
         self.assertEqual(db_worker.connected_to, [self.master.masterid])
 
     @defer.inlineCallbacks

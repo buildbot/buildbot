@@ -306,10 +306,7 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
         """Disconnect from the worker side"""
         worker.master_persp.broker.transport.loseConnection()  # type: ignore[union-attr]
 
-    @defer.inlineCallbacks
-    def connectWorkerLostWhileAttaching(
-        self, release: defer.Deferred[None]
-    ) -> InlineCallbacksType[None]:
+    async def connectWorkerLostWhileAttaching(self, release: defer.Deferred[None]) -> None:
         """
         Connect a worker, and lose the connection while the master attaches
         it, held in its database update as by a slow database
@@ -334,16 +331,16 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
         endpoint = clientFromString(
             reactor, self.client_connection_string_tpl.format(port=self.port)
         )
-        broker = yield endpoint.connect(client_factory)
-        yield held
+        broker = await endpoint.connect(client_factory)
+        await held
 
         lost: defer.Deferred[None] = defer.Deferred()
         self.buildworker.conn.mind.broker.notifyOnDisconnect(lambda: lost.callback(None))  # type: ignore[attr-defined]
         broker.transport.loseConnection()
-        yield lost
+        await lost
         # let the master finish handling the lost connection
-        yield task.deferLater(reactor, 0, lambda: None)  # type: ignore[arg-type]
-        yield self.assertFailure(login_d, pb.PBConnectionLost)
+        await task.deferLater(reactor, 0, lambda: None)  # type: ignore[arg-type]
+        await self.assertFailure(login_d, pb.PBConnectionLost)
 
     @defer.inlineCallbacks
     def test_connect_disconnect(self) -> InlineCallbacksType[None]:
@@ -421,28 +418,27 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
         self.workerSideDisconnect(worker)
         yield worker.waitForDetach()
 
-    @defer.inlineCallbacks
-    def test_connect_while_lost_connection_attaching(self) -> InlineCallbacksType[None]:
+    async def test_connect_while_lost_connection_attaching(self) -> None:
         """A worker that connects while the master still attaches its lost
         connection is disconnected, and attaches when it connects again. Over
         TLS, where aborting the lost connection would fail."""
         self.useTls()
-        yield self.addWorker()
+        await self.addWorker()
         release: defer.Deferred[None] = defer.Deferred()
-        yield self.connectWorkerLostWhileAttaching(release)
+        await self.connectWorkerLostWhileAttaching(release)
         detached_d = self.buildworker.conn.wait_shutdown_started()  # type: ignore[attr-defined]
 
         # the master cannot attach this connection yet
         d = self.connectWorker(waitForBuilderList=False)
-        yield self.assertFailure(d, defer.FirstError)
+        await self.assertFailure(d, defer.FirstError)
         self.assertEqual(len(self.flushLoggedErrors(AssertionError)), 1)
 
         release.callback(None)
-        yield detached_d
+        await detached_d
 
-        worker = yield self.connectWorker()
+        worker = await self.connectWorker()
         self.workerSideDisconnect(worker)
-        yield worker.waitForDetach()
+        await worker.waitForDetach()
 
         self.assertEqual(len(self.flushLoggedErrors(pb.DeadReferenceError)), 1)
         if parse_version(twisted.__version__) < parse_version("24.10.0"):

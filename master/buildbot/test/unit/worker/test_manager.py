@@ -128,10 +128,9 @@ class TestWorkerManager(TestReactorMixin, unittest.TestCase):
         with self.assertRaises(Error):
             yield self.workers.newConnection(conn, "worker")
 
-    @defer.inlineCallbacks
-    def test_newConnection_arbitrates_connection_accepted_meanwhile(
+    async def test_newConnection_arbitrates_connection_accepted_meanwhile(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         workerInfo: defer.Deferred[dict[str, str]] = defer.Deferred()
         first = mock.Mock()
         first.remoteGetWorkerInfo = mock.Mock(return_value=workerInfo)
@@ -140,12 +139,12 @@ class TestWorkerManager(TestReactorMixin, unittest.TestCase):
         second = mock.Mock()
         second.remotePrint = mock.Mock(return_value=defer.succeed(None))
         second.remoteGetWorkerInfo = mock.Mock(return_value=defer.succeed({}))
-        yield self.workers.newConnection(second, "worker")
+        await self.workers.newConnection(second, "worker")
 
         # the second connection answers the ping: reject the first one
         workerInfo.callback({})
         with self.assertRaisesRegex(RuntimeError, "rejecting duplicate worker"):
-            yield d
+            await d
         self.assertIs(self.workers.connections["worker"], second)
 
     async def test_newConnection_lost_connection_keeps_its_replacement(self) -> None:

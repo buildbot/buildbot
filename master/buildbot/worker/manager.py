@@ -126,15 +126,14 @@ class WorkerManager(MeasuredBuildbotServiceManager):
     def _unregister(self, registration: WorkerRegistration) -> None:
         del self.registrations[registration.worker.workername]  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def _arbitrate(
+    async def _arbitrate(
         self, workerName: str, lost: Connection | None = None
-    ) -> InlineCallbacksType[Connection | None]:
+    ) -> Connection | None:
         """
         Make sure that the worker is not connected through another connection
 
         @param lost: a connection of the worker already found lost
-        @returns: the last connection of the worker found lost; via deferred
+        @returns: the last connection of the worker found lost
         @raises RuntimeError: if the worker is still connected
         """
         while True:
@@ -145,7 +144,7 @@ class WorkerManager(MeasuredBuildbotServiceManager):
                 f"Got duplication connection from '{workerName}' starting arbitration procedure"
             )
             try:
-                yield misc.cancelAfter(
+                await misc.cancelAfter(
                     self.PING_TIMEOUT,
                     old_conn.remotePrint("master got a duplicate connection"),
                     self.master.reactor,
