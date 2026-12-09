@@ -147,3 +147,20 @@ class TestWorkerManager(TestReactorMixin, unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "rejecting duplicate worker"):
             yield d
         self.assertIs(self.workers.connections["worker"], second)
+
+    async def test_newConnection_lost_connection_keeps_its_replacement(self) -> None:
+        first = mock.Mock()
+        first.remotePrint = mock.Mock(return_value=defer.succeed(None))
+        first.remoteGetWorkerInfo = mock.Mock(return_value=defer.succeed({}))
+        await self.workers.newConnection(first, "worker")
+        (removeFirst,) = first.notifyOnDisconnect.call_args.args
+
+        # the first connection is lost: it fails the ping of the second one
+        first.remotePrint = mock.Mock(return_value=defer.fail(ConnectionError("lost")))
+        second = mock.Mock()
+        second.remotePrint = mock.Mock(return_value=defer.succeed(None))
+        second.remoteGetWorkerInfo = mock.Mock(return_value=defer.succeed({}))
+        await self.workers.newConnection(second, "worker")
+
+        removeFirst()
+        self.assertIs(self.workers.connections["worker"], second)
