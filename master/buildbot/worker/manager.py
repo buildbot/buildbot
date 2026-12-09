@@ -126,15 +126,25 @@ class WorkerManager(MeasuredBuildbotServiceManager):
     def _unregister(self, registration: WorkerRegistration) -> None:
         del self.registrations[registration.worker.workername]  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def newConnection(self, conn: Connection, workerName: str) -> InlineCallbacksType[bool]:
-        if workerName in self.connections:
+    async def _arbitrate(
+        self, workerName: str, lost: Connection | None = None
+    ) -> Connection | None:
+        """
+        Make sure that the worker is not connected through another connection
+
+        @param lost: a connection of the worker already found lost
+        @returns: the last connection of the worker found lost
+        @raises RuntimeError: if the worker is still connected
+        """
+        while True:
+            old_conn = self.connections.get(workerName)
+            if old_conn is None or old_conn is lost:
+                return lost
             log.msg(
                 f"Got duplication connection from '{workerName}' starting arbitration procedure"
             )
-            old_conn = self.connections[workerName]
             try:
-                yield misc.cancelAfter(
+                await misc.cancelAfter(
                     self.PING_TIMEOUT,
                     old_conn.remotePrint("master got a duplicate connection"),
                     self.master.reactor,
@@ -154,6 +164,11 @@ class WorkerManager(MeasuredBuildbotServiceManager):
                 old_conn.loseConnection()
                 log.msg(f"Got error while trying to ping connected worker {workerName}:{e}")
             log.msg(f"Old connection for '{workerName}' was lost, accepting new")
+            lost = old_conn
+
+    @defer.inlineCallbacks
+    def newConnection(self, conn: Connection, workerName: str) -> InlineCallbacksType[bool]:
+        lost = yield self._arbitrate(workerName)
 
         try:
             yield conn.remotePrint(message="attached")
@@ -163,11 +178,16 @@ class WorkerManager(MeasuredBuildbotServiceManager):
             log.msg(f"Failed to communicate with worker '{workerName}'\n{e}".format(workerName, e))
             raise
 
+        # another connection from the worker may have been accepted meanwhile
+        yield self._arbitrate(workerName, lost)
+
         conn.info = info  # type: ignore[attr-defined]
         self.connections[workerName] = conn
 
         def remove() -> None:
-            del self.connections[workerName]
+            # a newer connection from the worker may have replaced this one
+            if self.connections.get(workerName) is conn:
+                del self.connections[workerName]
 
         conn.notifyOnDisconnect(remove)
 

@@ -127,3 +127,39 @@ class TestWorkerManager(TestReactorMixin, unittest.TestCase):
         conn.remoteGetWorkerInfo = mock.Mock(return_value=defer.fail(Error()))
         with self.assertRaises(Error):
             yield self.workers.newConnection(conn, "worker")
+
+    async def test_newConnection_arbitrates_connection_accepted_meanwhile(
+        self,
+    ) -> None:
+        workerInfo: defer.Deferred[dict[str, str]] = defer.Deferred()
+        first = mock.Mock()
+        first.remoteGetWorkerInfo = mock.Mock(return_value=workerInfo)
+        d = self.workers.newConnection(first, "worker")
+
+        second = mock.Mock()
+        second.remotePrint = mock.Mock(return_value=defer.succeed(None))
+        second.remoteGetWorkerInfo = mock.Mock(return_value=defer.succeed({}))
+        await self.workers.newConnection(second, "worker")
+
+        # the second connection answers the ping: reject the first one
+        workerInfo.callback({})
+        with self.assertRaisesRegex(RuntimeError, "rejecting duplicate worker"):
+            await d
+        self.assertIs(self.workers.connections["worker"], second)
+
+    async def test_newConnection_lost_connection_keeps_its_replacement(self) -> None:
+        first = mock.Mock()
+        first.remotePrint = mock.Mock(return_value=defer.succeed(None))
+        first.remoteGetWorkerInfo = mock.Mock(return_value=defer.succeed({}))
+        await self.workers.newConnection(first, "worker")
+        (removeFirst,) = first.notifyOnDisconnect.call_args.args
+
+        # the first connection is lost: it fails the ping of the second one
+        first.remotePrint = mock.Mock(return_value=defer.fail(ConnectionError("lost")))
+        second = mock.Mock()
+        second.remotePrint = mock.Mock(return_value=defer.succeed(None))
+        second.remoteGetWorkerInfo = mock.Mock(return_value=defer.succeed({}))
+        await self.workers.newConnection(second, "worker")
+
+        removeFirst()
+        self.assertIs(self.workers.connections["worker"], second)

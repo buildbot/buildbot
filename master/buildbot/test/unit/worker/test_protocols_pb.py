@@ -109,7 +109,7 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         self.master = yield fakemaster.make_master(self)
         self.mind = mock.Mock(spec=RemoteReference)
         self.mind.callRemote.return_value = defer.succeed(None)
-        self.mind.broker = mock.Mock()
+        self.mind.broker = mock.Mock(disconnected=False)
         self.worker = mock.Mock()
 
     def test_constructor(self) -> None:
@@ -146,6 +146,37 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         self.assertEqual(conn.mind, None)
         yield conn.waitShutdown()
 
+    async def test_attached_connection_lost(self) -> None:
+        conn = pb.Connection(self.master, self.worker, self.mind)
+        on_disconnect = mock.Mock()
+        conn.notifyOnDisconnect(on_disconnect)
+
+        def lose_connection(conn: pb.Connection) -> None:
+            self.mind.broker.disconnected = True
+
+        self.worker.attached.side_effect = lose_connection
+        await self.assertFailure(conn.attached(self.mind), twisted_pb.Error)
+        on_disconnect.assert_not_called()
+
+        self.reactor.advance(0)
+        self.assertEqual(conn.mind, None)
+        on_disconnect.assert_called_once_with()
+        await conn.waitShutdown()
+
+    async def test_attached_failed(self) -> None:
+        conn = pb.Connection(self.master, self.worker, self.mind)
+        on_disconnect = mock.Mock()
+        conn.notifyOnDisconnect(on_disconnect)
+        self.worker.attached.side_effect = RuntimeError("rejected")
+
+        await self.assertFailure(conn.attached(self.mind), RuntimeError)
+        on_disconnect.assert_not_called()
+
+        (lost,), _ = self.mind.broker.notifyOnDisconnect.call_args
+        lost()
+        on_disconnect.assert_called_once_with()
+        await conn.waitShutdown()
+
     def test_loseConnection(self) -> None:
         conn = pb.Connection(self.master, self.worker, self.mind)
         conn.loseConnection()
@@ -153,6 +184,13 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         self.assertEqual(conn.keepalive_timer, None)
         assert conn.mind is not None
         conn.mind.broker.transport.abortConnection.assert_called_with()
+
+    def test_loseConnection_lost(self) -> None:
+        conn = pb.Connection(self.master, self.worker, self.mind)
+        self.mind.broker.disconnected = True
+        conn.loseConnection()
+
+        self.mind.broker.transport.abortConnection.assert_not_called()
 
     async def test_remotePrint(self) -> None:
         conn = pb.Connection(self.master, self.worker, self.mind)
