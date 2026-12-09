@@ -20,18 +20,22 @@ from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
+from packaging.version import Version
+from parameterized import parameterized
 from twisted.internet import defer
 from twisted.trial import unittest
 
+import buildbot
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
+from buildbot.test.util.config import ConfigErrorsMixin
 from buildbot.worker import local
 
 if TYPE_CHECKING:
     from buildbot.util.twisted import InlineCallbacksType
 
 
-class TestLocalWorker(TestReactorMixin, unittest.TestCase):
+class TestLocalWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
     try:
         from buildbot_worker.bot import LocalWorker as _  # noqa: PLC0415
     except ImportError:
@@ -40,6 +44,10 @@ class TestLocalWorker(TestReactorMixin, unittest.TestCase):
     @defer.inlineCallbacks
     def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
         self.setup_test_reactor()
+        import buildbot_worker  # noqa: PLC0415
+
+        # installed master and worker versions may differ in a dev environment
+        self.patch(buildbot_worker, "version", buildbot.version)
         self.master = yield fakemaster.make_master(self, wantDb=True, wantData=True)
         self.botmaster = self.master.botmaster
         self.workers = self.master.workers
@@ -100,3 +108,43 @@ class TestLocalWorker(TestReactorMixin, unittest.TestCase):
         info = yield wrk.conn.remoteGetWorkerInfo()  # type: ignore[union-attr]
         self.assertIn("worker_commands", info)
         yield wrk.stopService()
+
+    @parameterized.expand([
+        ("same_release", "4.4.0", "4.4.0"),
+        ("rc_master", "4.4.1rc1", "4.4.1"),
+        ("post_master", "4.4.0.post1", "4.4.0"),
+        ("same_dev", "4.4.1.dev3", "4.4.1.dev3"),
+    ])
+    def test_worker_version_accepted(
+        self, name: str, master_version: str, worker_version: str
+    ) -> None:
+        import buildbot_worker  # noqa: PLC0415
+
+        self.patch(buildbot, "version", master_version)
+        self.patch(buildbot_worker, "version", worker_version)
+        self.createWorker('bot', configured=False)
+
+    @parameterized.expand([
+        ("older_minor_worker", "4.5.0", "4.4.0", "4.5.0"),
+        ("newer_minor_worker", "4.4.0", "4.5.0", "4.4.0"),
+        ("newer_major_worker", "4.4.0", "5.4.0", "4.4.0"),
+        ("older_patch_worker", "4.4.1", "4.4.0", "4.4.1"),
+        ("rc_master", "4.5.0rc1", "4.4.0", "4.5.0"),
+        ("post_master", "4.5.0.post1", "4.4.0", "4.5.0"),
+        ("dev_master", "4.4.1.dev5", "4.4.0", "4.4.1"),
+    ])
+    def test_worker_version_mismatch(
+        self, name: str, master_version: str, worker_version: str, install_version: str
+    ) -> None:
+        import buildbot_worker  # noqa: PLC0415
+
+        master_base_version = Version(master_version).base_version
+
+        self.patch(buildbot, "version", master_version)
+        self.patch(buildbot_worker, "version", worker_version)
+        with self.assertRaisesConfigError(
+            f"LocalWorker needs buildbot-worker {master_base_version} to match the master "
+            f"{master_version}, but buildbot-worker {worker_version} is installed "
+            f"(pip install 'buildbot-worker~={install_version}')"
+        ):
+            self.createWorker('bot', configured=False)
