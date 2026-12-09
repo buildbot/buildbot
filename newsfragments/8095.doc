@@ -1,0 +1,1 @@
+The ``GerritStatusPush`` documentation, upgrade notes and the ``git_gerrit.cfg`` and ``repo_gerrit.cfg`` examples now use report generators instead of the removed ``reviewCB``, ``startCB`` and ``summaryCB`` arguments (:issue:`8095`).
