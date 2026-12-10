@@ -19,12 +19,23 @@ import cairocffi as cairo
 import cairosvg
 import jinja2
 from klein import Klein
+from packaging.version import Version
 from twisted.internet import defer
 
+import buildbot
 from buildbot.process.results import Results
 from buildbot.util import bytes2unicode
 from buildbot.www.plugin import Application
 from buildbot_badges._version import version
+
+_master_version = Version(buildbot.version)
+_plugin_version = Version(version)
+# a master newer than the plugin may have changed the APIs the plugin uses
+if Version(_master_version.base_version) > Version(_plugin_version.base_version):
+    raise RuntimeError(
+        f"buildbot-badges {version} does not support the newer buildbot {buildbot.version}: "
+        f"upgrade buildbot-badges to {_master_version.base_version} or newer"
+    )
 
 __version__ = version
 

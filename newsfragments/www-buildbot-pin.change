@@ -1,0 +1,2 @@
+``buildbot[bundle]`` no longer pins the packages to Buildbot's exact version.
+Instead the www packages require a minimum ``buildbot`` version.

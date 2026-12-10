@@ -1,0 +1,1 @@
+`LocalWorker` now reports a configuration error when the installed ``buildbot-worker`` version number (X.Y.Z) differs from the master's

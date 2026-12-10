@@ -13,13 +13,24 @@
 #
 # Copyright Buildbot Team Members
 
+from packaging.version import Version
 from twisted.internet import reactor
 from twisted.internet.threads import blockingCallFromThread
 from twisted.web.wsgi import WSGIResource
 
+import buildbot
 from buildbot.util import unicode2bytes
 from buildbot.www.plugin import Application
 from buildbot_wsgi_dashboards._version import version
+
+_master_version = Version(buildbot.version)
+_plugin_version = Version(version)
+# a master newer than the plugin may have changed the APIs the plugin uses
+if Version(_master_version.base_version) > Version(_plugin_version.base_version):
+    raise RuntimeError(
+        f"buildbot-wsgi-dashboards {version} does not support the newer buildbot {buildbot.version}: "
+        f"upgrade buildbot-wsgi-dashboards to {_master_version.base_version} or newer"
+    )
 
 __version__ = version
 

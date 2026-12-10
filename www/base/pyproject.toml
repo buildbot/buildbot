@@ -16,7 +16,7 @@ license = {text = "GPL-2.0-or-later"}
 requires-python = ">=3.9"
 
 dependencies = [
-    "buildbot",
+    "buildbot>=4.4.0a1",
 ]
 dynamic = [
     "version",

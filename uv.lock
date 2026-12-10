@@ -536,14 +536,32 @@ provides-extras = ["test", "bundle", "tls", "docs", "brotli", "zstd", "configura
 [[package]]
 name = "buildbot-console-view"
 source = { editable = "www/console_view" }
+dependencies = [
+    { name = "buildbot" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "buildbot", editable = "master" }]
 
 [[package]]
 name = "buildbot-grid-view"
 source = { editable = "www/grid_view" }
+dependencies = [
+    { name = "buildbot" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "buildbot", editable = "master" }]
 
 [[package]]
 name = "buildbot-waterfall-view"
 source = { editable = "www/waterfall_view" }
+dependencies = [
+    { name = "buildbot" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "buildbot", editable = "master" }]
 
 [[package]]
 name = "buildbot-worker"
@@ -582,6 +600,12 @@ provides-extras = ["test"]
 [[package]]
 name = "buildbot-wsgi-dashboards"
 source = { editable = "www/wsgi_dashboards" }
+dependencies = [
+    { name = "buildbot" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "buildbot", editable = "master" }]
 
 [[package]]
 name = "buildbot-www"
