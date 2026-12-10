@@ -716,6 +716,7 @@ class TestAbstractWorker(logging.LoggingMixin, TestReactorMixin, unittest.TestCa
     async def test_slow_workerDisconnected_keeps_new_connection_connected(
         self,
     ) -> None:
+        await self.master.db.insert_test_data([fakedb.Master(id=self.master.masterid)])
         worker = await self.createWorker()
         await worker.startService()
         conn = fakeprotocol.FakeConnection(worker)
