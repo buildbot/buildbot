@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import calendar
 import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
@@ -79,6 +80,7 @@ class Test(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         w.update(kwargs)
         new_config = mock.Mock()
         new_config.www = w
+        new_config.www_basedir = Path('/unused')
         new_config.buildbotURL = 'h:/'
         self.master.config = new_config
         return new_config
@@ -89,6 +91,17 @@ class Test(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         yield self.svc.reconfigServiceWithBuildbotConfig(new_config)
 
         self.assertEqual(self.svc.site, None)
+
+    async def test_reconfigService_reconfigures_configured_plugins(self) -> None:
+        extra = mock.Mock()
+        extra.get_frontend_config.return_value = {}
+        self.patch(self.svc, 'apps', {'base': self.svc.apps.get('base'), 'extra': extra})
+        self.patch(self.svc, 'configPlugins', lambda root, new_config: None)
+        new_config = self.makeConfig(port=8080, plugins={'extra': {}})
+
+        await self.svc.reconfigServiceWithBuildbotConfig(new_config)
+
+        extra.reconfig.assert_called_once_with(new_config.www, new_config.www_basedir)
 
     @defer.inlineCallbacks
     def test_reconfigService_reconfigResources(self) -> InlineCallbacksType[None]:
@@ -103,6 +116,24 @@ class Test(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         # and the next time, setupSite isn't called, but reconfigResource is
         yield self.svc.reconfigServiceWithBuildbotConfig(new_config)
         self.assertEqual(NeedsReconfigResource.reconfigs, 2)
+
+    async def test_reconfigService_reconfigures_plugins_before_resources(self) -> None:
+        calls: list[str] = []
+        self.patch(
+            self.svc.apps.get('base'),
+            'reconfig',
+            lambda www_cfg, basedir: calls.append('plugin'),
+        )
+        self.patch(
+            NeedsReconfigResource,
+            'reconfigResource',
+            lambda _self, new_config: calls.append('resource'),
+        )
+        self.patch(rest, 'RestRootResource', NeedsReconfigResource)
+
+        await self.svc.reconfigServiceWithBuildbotConfig(self.makeConfig(port=8080))
+
+        self.assertEqual(calls, ['plugin', 'resource'])
 
     @defer.inlineCallbacks
     def test_reconfigService_port(self) -> InlineCallbacksType[None]:

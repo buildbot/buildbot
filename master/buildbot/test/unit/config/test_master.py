@@ -20,6 +20,7 @@ import os
 import re
 import textwrap
 from importlib.util import find_spec
+from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
@@ -1029,6 +1030,26 @@ class MasterConfig_loaders(ConfigErrorsMixin, unittest.TestCase):
 
         self.assertConfigError(errors, f"c['www']['{key}'] has been removed: ")
         self.assertConfigError(errors, hint)
+
+    def test_load_www_checks_configured_plugins(self) -> None:
+        apps = {name: mock.Mock(name=name) for name in ('base', 'extra', 'unused')}
+        www_cfg: dict[str, Any] = {'plugins': {'extra': {}, 'not_installed': {}}}
+
+        with mock.patch('buildbot.config.master.get_plugins', return_value=apps):
+            self.cfg.load_www(self.filename, {'www': www_cfg})
+
+        for name in ('base', 'extra'):
+            apps[name].check_config.assert_called_once_with(self.cfg.www, self.cfg.www_basedir)
+        apps['unused'].check_config.assert_not_called()
+
+    @parameterized.expand([
+        ('with_www', {'www': {}}),
+        ('without_www', {}),
+    ])
+    def test_load_www_basedir(self, _name: str, config_dict: dict[str, Any]) -> None:
+        self.cfg.load_www(os.path.join('cfg', 'master.cfg'), config_dict)
+
+        self.assertEqual(self.cfg.www_basedir, Path('cfg').absolute())
 
     def test_load_services_nominal(self) -> None:
         testcase = self

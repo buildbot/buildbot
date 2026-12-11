@@ -17,10 +17,15 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.resources
+from typing import TYPE_CHECKING
+from typing import Any
 
 from twisted.web import static
 
 from buildbot.util import bytes2unicode
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class Application:
@@ -42,6 +47,16 @@ class Application:
 
     def setConfiguration(self, config: object) -> None:
         self.config = config
+
+    def check_config(self, www_cfg: dict[str, Any], basedir: Path) -> None:
+        """Validates c['www'] at config load, reporting with config.error."""
+
+    def reconfig(self, www_cfg: dict[str, Any], basedir: Path) -> None:
+        """Applies c['www'] at startup and on reconfig, with the arguments check_config got."""
+
+    def get_frontend_config(self) -> dict[str, Any]:
+        """Entries added to the config served by '/config'."""
+        return {}
 
     def __repr__(self) -> str:
         return (

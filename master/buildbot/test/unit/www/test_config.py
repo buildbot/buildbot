@@ -114,6 +114,21 @@ class TestConfigResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         }
         self.assertEqual(res_json, exp)
 
+    async def test_render_configured_plugins_frontend_config(self) -> None:
+        master = await self.make_master(plugins={'extra': {}})
+        apps = {'base': mock.Mock(), 'extra': mock.Mock()}
+        apps['base'].get_frontend_config.return_value = {'from_base': 1}
+        apps['extra'].get_frontend_config.return_value = {'from_extra': 2}
+        master.www.base_plugin_name = 'base'
+        master.www.apps = apps
+        rsrc = config.ConfigResource(master)  # type: ignore[arg-type]
+        rsrc.reconfigResource(master.config)
+
+        res = await self.render_resource(rsrc, b'/config')
+        res_json = json.loads(bytes2unicode(res))
+
+        self.assertEqual((res_json['from_base'], res_json['from_extra']), (1, 2))
+
     @defer.inlineCallbacks
     def test_render_with_default_page(self) -> InlineCallbacksType[None]:
         _auth = auth.NoAuth()
