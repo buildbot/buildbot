@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import re
 import stat
+import urllib.parse
 from pathlib import Path
 from pathlib import PurePath
 from typing import TYPE_CHECKING
@@ -52,6 +53,14 @@ if TYPE_CHECKING:
 
 
 RC_SUCCESS = 0
+OBFUSCATED_VALUE = 'XXXXXX'
+# the schemes Git maps to its ssh transport, whose URLs have no password field
+USERNAME_ONLY_URL_SCHEMES = frozenset({'ssh', 'git+ssh', 'ssh+git'})
+# [<helper>::]<scheme>://<authority>; like Git, the authority ends at '/', '?' or '#'.
+# Not urlsplit: it rejects '[' or ']' in a password, which Git accepts.
+URL_AUTHORITY_RE = re.compile(
+    r'(?:[A-Za-z0-9+.-]+::)?(?P<scheme>[A-Za-z0-9+.-]+)://(?P<authority>[^/?#]*)'
+)
 
 
 def getSshArgsForKeys(keyPath: str | None, knownHostsPath: str | None) -> list[str]:
@@ -81,6 +90,29 @@ def scp_style_to_url_syntax(address: str, port: int = 22, scheme: str = 'ssh') -
         return address
     host, path = address.split(':')
     return f'{scheme}://{host}:{port}/{path}'
+
+
+def obfuscate_url_userinfo(argument: str) -> str | tuple[str, str, str]:
+    # renderables such as GitTag's tagName may render to a non-string
+    if not isinstance(argument, str):
+        return argument
+    match = URL_AUTHORITY_RE.match(argument)
+    if match is None or '@' not in match['authority']:
+        return argument
+
+    userinfo, hostinfo = match['authority'].rsplit('@', 1)
+    if (
+        ':' not in urllib.parse.unquote(userinfo)
+        and match['scheme'].lower() in USERNAME_ONLY_URL_SCHEMES
+    ):
+        return argument
+
+    obfuscated_url = (
+        argument[: match.start('authority')]
+        + f'{OBFUSCATED_VALUE}@{hostinfo}'
+        + argument[match.end('authority') :]
+    )
+    return ('obfuscated', argument, obfuscated_url)
 
 
 def check_ssh_config(
@@ -262,7 +294,13 @@ class GitStepMixin(GitMixin):
                 self,
             )
 
-        full_command.extend(command)
+        # kept separate: the auth helpers above require a plain list[str]
+        final_command: list[str | tuple[str, str, str]] = list(full_command)
+        # workers before shell 2.16 do not understand obfuscated arguments
+        if self.workerVersionIsOlderThan('shell', '2.16'):
+            final_command.extend(command)
+        else:
+            final_command.extend(obfuscate_url_userinfo(argument) for argument in command)
 
         # check for the interruptSignal flag
         sigtermTime = None
@@ -291,7 +329,7 @@ class GitStepMixin(GitMixin):
 
         cmd = remotecommand.RemoteShellCommand(
             self.workdir,
-            full_command,
+            final_command,
             env=full_env,
             logEnviron=self.logEnviron,
             timeout=self.timeout,

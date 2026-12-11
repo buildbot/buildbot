@@ -2445,6 +2445,51 @@ class TestGit(
         )
         return self.run_step()
 
+    @parameterized.expand([
+        (
+            'worker_2_16',
+            '2.16',
+            (
+                'obfuscated',
+                'https://user:secret@example.com/repo.git',
+                'https://XXXXXX@example.com/repo.git',
+            ),
+        ),
+        ('worker_2_15', '2.15', 'https://user:secret@example.com/repo.git'),
+    ])
+    def test_mode_incremental_obfuscates_url_userinfo(
+        self, name: str, worker_version: str, url_argument: str | tuple[str, str, str]
+    ) -> defer.Deferred[None]:
+        self.setup_build(worker_version={'*': '99.99', 'shell': worker_version})
+        self.setup_step(
+            self.stepClass(repourl='https://user:secret@example.com/repo.git', mode='incremental')
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--progress',
+                    '--',
+                    url_argument,  # type: ignore[list-item]
+                    'HEAD',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'FETCH_HEAD']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        return self.run_step()
+
     def test_version_format(self) -> defer.Deferred[None]:
         self.setup_step(
             self.stepClass(repourl='http://github.com/buildbot/buildbot.git', mode='incremental')
