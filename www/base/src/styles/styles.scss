@@ -233,9 +233,7 @@ span:hover > .mouse-over-only {
   }
 
   .navbar .nav-link {
-    // In light mode, falls back to Bootstrap's original rgba(0,0,0,.5).
-    // In dark mode, ThemeManager sets --bb-navbar-link-color to a readable value.
-    color: var(--bb-navbar-link-color, rgba(0, 0, 0, 0.5));
+    color: var(--bb-navbar-link-color);
   }
 
   .breadcrumb {

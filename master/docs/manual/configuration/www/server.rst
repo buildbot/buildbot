@@ -154,7 +154,7 @@ This server is configured with the ``www`` configuration key, which specifies a 
 
         c['www']['ui_default_config'] = {
             'Builders.buildFetchLimit': 500,
-            'Appearance.theme': 'Dark',
+            'Appearance.theme': 'dark',
         }
 
 ``ws_ping_interval``
@@ -163,55 +163,28 @@ This server is configured with the ``www`` configuration key, which specifies a 
     This is useful to avoid websocket timeouts when using reverse proxies or CDNs.
     If the value is 0 (the default), pings are disabled.
 
-``theme``
+``custom_themes_dir``
 
-    Allows configuring certain properties of the web frontend, such as colors.
-    The configuration value is a dictionary.
-    The keys correspond to certain CSS variable names that are used throughout web frontend and made configurable.
-    The values correspond to CSS values of these variables.
+    Path (a ``str`` or :py:class:`pathlib.Path`) of a directory containing additional color themes for the web frontend.
+    A relative path is resolved from the directory of the configuration file.
+    The directory is read at startup and on every reconfig.
 
-    The keys and values are not sanitized, so using data derived from user-supplied information is a security risk.
+    Each ``<name>.css`` file in the directory is a theme that users can select as ``<name>`` in the ``Appearance`` settings.
+    ``<name>`` may only contain letters, digits, ``-`` and ``_``.
+    Names must not differ only by case, from each other or from a built-in theme.
+    A file named ``light.css`` or ``dark.css`` replaces the built-in theme of the same name.
+    The default theme can be set with ``ui_default_config``, e.g. ``'Appearance.theme': 'mytheme'``.
 
-    The default is the following:
+    A theme must declare ``color-scheme: light`` or ``color-scheme: dark``, which selects the light or dark variant of the Bootstrap styles.
+    The value must be ``light`` or ``dark`` alone, ended by ``;`` or ``}``: other ``color-scheme`` values such as ``only dark``, ``light dark`` or ``dark !important`` are rejected.
+    Declarations inside CSS comments are ignored.
+    The built-in theme of the same ``color-scheme`` is always loaded first, so a theme can override any of its CSS variables and the variables it does not declare keep their built-in light or dark theme value.
+    The built-in light theme is the following:
 
-    .. code-block:: python
+    .. literalinclude:: ../../../../../www/base/src/styles/themes/light.css
+        :language: css
 
-        c["www"]["theme"] = {
-            "bb-avatar-bg-color": "#ccc",
-            "bb-background-color": "#fff",
-            "bb-border-color": "#ddd",
-            "bb-btn-background-color": "#fff",
-            "bb-btn-border-color": "#ccc",
-            "bb-btn-hover-background-color": "#e6e6e6",
-            "bb-btn-hover-border-color": "#adadad",
-            "bb-card-bg-color": "#f5f5f5",
-            "bb-card-border-color": "#ddd",
-            "bb-card-header-text-color": "#333",
-            "bb-dropdown-bg-color": "#f7f7f7",
-            "bb-dropdown-border-color": "#ebebeb",
-            "bb-dropdown-hover-bg-color": "#f5f5f5",
-            "bb-highlight-border-color": "#ffff00",
-            "bb-home-card-header-bg-color": "#337ab7",
-            "bb-link-color": "#337ab7",
-            "bb-muted-text-color": "#555",
-            "bb-navbar-separator-color": "#ccc",
-            "bb-panel-separator-bg-color": "#ddd",
-            "bb-sidebar-background-color": "#30426a",
-            "bb-sidebar-button-current-background-color": "#273759",
-            "bb-sidebar-button-current-text-color": "#b2bfdc",
-            "bb-sidebar-button-hover-background-color": "#1b263d",
-            "bb-sidebar-button-hover-text-color": "#fff",
-            "bb-sidebar-button-text-color": "#b2bfdc",
-            "bb-sidebar-footer-background-color": "#273759",
-            "bb-sidebar-header-background-color": "#273759",
-            "bb-sidebar-header-text-color": "#fff",
-            "bb-sidebar-stripe-current-color": "#8c5e10",
-            "bb-sidebar-stripe-hover-color": "#e99d1a",
-            "bb-sidebar-title-text-color": "#627cb7",
-            "bb-tag-active-bg-color": "#5cb85c",
-            "bb-tag-bg-color": "#777",
-            "bb-text-color": "#333",
-        }
+    The files are served as-is, so using data derived from user-supplied information is a security risk.
 
 .. note::
 
