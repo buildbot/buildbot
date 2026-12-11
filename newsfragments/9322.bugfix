@@ -1,0 +1,1 @@
+The waterfall view keeps rotated builder names visible and scrolls horizontally only when the columns and their labels need more space (:issue:`9322`).
