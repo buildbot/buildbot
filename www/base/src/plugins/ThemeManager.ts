@@ -20,65 +20,6 @@ import {Config, ThemeConfig} from 'buildbot-ui';
 import {globalSettings} from './GlobalSettings';
 import {autorun} from 'mobx';
 
-// Portal overrides for elements rendered outside #root (tooltips, popovers, modals).
-// Injected as a runtime <style> tag appended to <head> so it loads after all other
-// stylesheets (including the ui package's bundled Bootstrap CSS).
-const portalOverrides = `
-.tooltip .tooltip-inner {
-  background-color: var(--bb-background-color) !important;
-  color: var(--bb-text-color) !important;
-}
-.tooltip .arrow::before {
-  border-top-color: var(--bb-background-color) !important;
-}
-.tooltip.bs-tooltip-bottom .arrow::before {
-  border-bottom-color: var(--bb-background-color) !important;
-}
-.tooltip.bs-tooltip-left .arrow::before {
-  border-left-color: var(--bb-background-color) !important;
-}
-.tooltip.bs-tooltip-right .arrow::before {
-  border-right-color: var(--bb-background-color) !important;
-}
-.tooltip .card {
-  background-color: var(--bb-background-color) !important;
-  border-color: var(--bb-card-border-color) !important;
-  color: var(--bb-text-color) !important;
-}
-.tooltip .card-header {
-  background-color: var(--bb-card-bg-color) !important;
-  border-bottom-color: var(--bb-card-border-color) !important;
-  color: var(--bb-text-color) !important;
-}
-.tooltip .list-group-item {
-  background-color: var(--bb-background-color) !important;
-  border-color: var(--bb-card-border-color) !important;
-  color: var(--bb-text-color) !important;
-}
-.popover {
-  background-color: var(--bb-background-color) !important;
-  border-color: var(--bb-border-color) !important;
-  color: var(--bb-text-color) !important;
-}
-.popover-header {
-  background-color: var(--bb-card-bg-color) !important;
-  border-bottom-color: var(--bb-border-color) !important;
-  color: var(--bb-text-color) !important;
-}
-.popover-body {
-  color: var(--bb-text-color) !important;
-}
-`;
-
-let portalStyleElement: HTMLStyleElement | null = null;
-
-function ensurePortalOverrides() {
-  if (portalStyleElement) return;
-  portalStyleElement = document.createElement('style');
-  portalStyleElement.textContent = portalOverrides;
-  document.head.appendChild(portalStyleElement);
-}
-
 const defaultTheme: ThemeConfig = {name: 'light', color_scheme: 'light'};
 
 export function resolveTheme(themes: ThemeConfig[], name: string) {
@@ -111,7 +52,6 @@ function applyTheme(theme: ThemeConfig) {
     setStylesheet('bb-theme-base', `themes/builtin/${theme.color_scheme}.css`),
     setStylesheet('bb-theme', `themes/${theme.name}.css`),
   ]);
-  ensurePortalOverrides();
 }
 
 buildbotSetupPlugin((reg, config: Config) => {
