@@ -1,0 +1,1 @@
+Obfuscated command arguments, such as :bb:step:`SVN` and :bb:step:`P4` passwords, are now passed correctly to workers connected with MessagePack.
