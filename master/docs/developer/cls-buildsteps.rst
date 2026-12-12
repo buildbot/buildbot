@@ -529,10 +529,11 @@ This class can only be used in new-style steps.
         This uses Python's ``glob`` module.
         If the ``runGlob`` method fails, it aborts the step.
 
-    .. py:method:: getFileContentFromWorker(path, abandonOnFailure=False)
+    .. py:method:: getFileContentFromWorker(path, abandonOnFailure=False, maxsize=None)
 
         :param path: path of the file to download from worker
-        :returns: string via deferred (content of the file)
+        :param maxsize: if set, a positive integer. The transfer fails for a file larger than ``maxsize`` bytes.
+        :returns: string via deferred (content of the file), or ``None`` if the transfer failed and ``abandonOnFailure`` is false
 
         Get the content of a file on the worker.
 

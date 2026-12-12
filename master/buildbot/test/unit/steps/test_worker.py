@@ -352,10 +352,16 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.expect_outcome(result=SUCCESS)
         return self.run_step()
 
-    def test_getFileContentFromWorker(self) -> defer.Deferred[None]:
+    @parameterized.expand([
+        ('no_maxsize', None, None),
+        ('maxsize', 123, 124),
+    ])
+    def test_getFileContentFromWorker(
+        self, name: str, maxsize: int | None, worker_maxsize: int | None
+    ) -> defer.Deferred[None]:
         @defer.inlineCallbacks
         def testFunc(x: Any) -> InlineCallbacksType[None]:
-            res = yield x.getFileContentFromWorker("file.txt")
+            res = yield x.getFileContentFromWorker("file.txt", maxsize=maxsize)
             self.assertEqual(res, "Hello world!")
 
         self.setup_step(CompositeUser(testFunc))
@@ -364,7 +370,7 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.Test
                 workersrc="file.txt",
                 workdir='wkdir',
                 blocksize=32 * 1024,
-                maxsize=None,
+                maxsize=worker_maxsize,
                 writer=ExpectRemoteRef(remotetransfer.StringFileWriter),
             )
             .upload_string("Hello world!")
@@ -393,6 +399,35 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.Test
             .exit(0)
         )
         self.expect_outcome(result=SUCCESS)
+        return self.run_step()
+
+    @parameterized.expand([
+        ('overflow', False),
+        ('overflow_abandon', True),
+    ])
+    def test_getFileContentFromWorkerTooLarge(
+        self, name: str, abandonOnFailure: bool
+    ) -> defer.Deferred[None]:
+        @defer.inlineCallbacks
+        def testFunc(x: Any) -> InlineCallbacksType[None]:
+            res = yield x.getFileContentFromWorker(
+                "file.txt", abandonOnFailure=abandonOnFailure, maxsize=10
+            )
+            self.assertIsNone(res)
+
+        self.setup_step(CompositeUser(testFunc))
+        self.expect_commands(
+            ExpectUploadFile(
+                workersrc="file.txt",
+                workdir='wkdir',
+                blocksize=32 * 1024,
+                maxsize=11,
+                writer=ExpectRemoteRef(remotetransfer.StringFileWriter),
+            )
+            .upload_string('x' * 20)
+            .exit(0)
+        )
+        self.expect_outcome(result=FAILURE if abandonOnFailure else SUCCESS)
         return self.run_step()
 
     def test_downloadFileContentToWorker(self) -> defer.Deferred[None]:
