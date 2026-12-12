@@ -3644,6 +3644,38 @@ class TestGit(
         )
         return self.run_step()
 
+    def test_mode_full_clobber_submodule_revision_checkout_fails(self) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='clobber',
+                submodules=True,
+            ),
+            {"revision": 'abcdef01'},
+        )
+
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'abcdef01']).exit(1),
+        )
+        self.expect_outcome(result=FAILURE)
+        return self.run_step()
+
     def test_mode_full_clobber_submodule_shallow(self) -> defer.Deferred[None]:
         self.setup_step(
             self.stepClass(

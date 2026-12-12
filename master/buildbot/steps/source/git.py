@@ -643,6 +643,9 @@ class Git(Source, GitStepMixin):
         # Skip when sparse checkout already checked out the revision in _clone.
         if self.revision and not self._should_sparse_checkout():
             res = yield self._dovccmd(['checkout', '-f', self.revision], shallowClone)  # type: ignore[arg-type]
+            # the submodule update below would otherwise overwrite the failure
+            if res != RC_SUCCESS:
+                return res
 
         # init and update submodules, recursively. If there's not recursion
         # it will not do it.
@@ -670,11 +673,8 @@ class Git(Source, GitStepMixin):
         return res
 
     @defer.inlineCallbacks
-    def _doClobber(self) -> InlineCallbacksType[int]:
-        rc = yield self.runRmdir(self.workdir, timeout=self.timeout)
-        if rc != RC_SUCCESS:
-            raise RuntimeError("Failed to delete directory")
-        return rc
+    def _doClobber(self) -> InlineCallbacksType[None]:
+        yield self.runRmdir(self.workdir, timeout=self.timeout)
 
     def computeSourceRevision(self, changes: list[TempChange] | None) -> Any:
         if not changes:
