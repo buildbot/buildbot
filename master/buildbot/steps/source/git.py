@@ -30,6 +30,7 @@ from buildbot.process import buildstep
 from buildbot.process import remotecommand
 from buildbot.steps.source.base import Source
 from buildbot.steps.worker import CompositeStepMixin
+from buildbot.util.git import GIT_REVISION_RE
 from buildbot.util.git import RC_SUCCESS
 from buildbot.util.git import GitStepMixin
 from buildbot.util.git_credential import GitCredentialOptions
@@ -44,7 +45,6 @@ if TYPE_CHECKING:
 twlog = Logger()
 
 
-GIT_HASH_LENGTH = 40
 COMBINE_FILTER_RESERVED_CHARS = frozenset('~!@#$^&*()[]{}\\;",<>?\'+%')
 SPARSE_CHECKOUT_MARKER = 'buildbot.sparseCheckout'
 # Disallows every transport, including the ones a user allowed per protocol
@@ -350,7 +350,7 @@ class Git(Source, GitStepMixin):
     def parseGotRevision(self, _: Any = None) -> InlineCallbacksType[int]:
         stdout = yield self._dovccmd(['rev-parse', 'HEAD'], collectStdout=True)
         revision = stdout.strip()
-        if len(revision) != GIT_HASH_LENGTH:
+        if GIT_REVISION_RE.fullmatch(revision) is None:
             raise buildstep.BuildStepFailed()
         log.msg(f"Got Git revision {revision}")
         self.updateSourceProperty('got_revision', revision)
@@ -643,6 +643,8 @@ class Git(Source, GitStepMixin):
         # Skip when sparse checkout already checked out the revision in _clone.
         if self.revision and not self._should_sparse_checkout():
             res = yield self._dovccmd(['checkout', '-f', self.revision], shallowClone)  # type: ignore[arg-type]
+            if res != RC_SUCCESS:
+                return res
 
         # init and update submodules, recursively. If there's not recursion
         # it will not do it.
