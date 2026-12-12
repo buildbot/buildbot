@@ -673,11 +673,8 @@ class Git(Source, GitStepMixin):
         return res
 
     @defer.inlineCallbacks
-    def _doClobber(self) -> InlineCallbacksType[int]:
-        rc = yield self.runRmdir(self.workdir, timeout=self.timeout)
-        if rc != RC_SUCCESS:
-            raise RuntimeError("Failed to delete directory")
-        return rc
+    def _doClobber(self) -> InlineCallbacksType[None]:
+        yield self.runRmdir(self.workdir, timeout=self.timeout)
 
     def computeSourceRevision(self, changes: list[TempChange] | None) -> Any:
         if not changes:
