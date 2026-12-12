@@ -1969,6 +1969,77 @@ class TestGitPollerWithCodebase(TestGitPollerBase):
             ],
         )
 
+    @defer.inlineCallbacks
+    def test_poll_root_commit_with_codebase(self) -> InlineCallbacksType[None]:
+        old_rev = 'fa3ae8ed68e664d4db24798611b352e3c6509930'
+        root_rev = '4423cdbcbb89c14e50dd5f4152415afd686c5241'
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
+            ExpectMasterShell(['git', 'init', '--bare', self.POLLER_WORKDIR]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/master',
+            ]).stdout(f'{root_rev}\trefs/heads/master\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/master:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/master',
+                '--',
+            ]).workdir(self.POLLER_WORKDIR),
+            ExpectMasterShell([
+                'git',
+                'rev-parse',
+                'refs/buildbot/' + self.REPOURL_QUOTED + '/heads/master',
+            ])
+            .workdir(self.POLLER_WORKDIR)
+            .stdout(f'{root_rev}\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'log',
+                '--ignore-missing',
+                '--first-parent',
+                '--format=%H',
+                root_rev,
+                f'^{old_rev}',
+                '--',
+            ])
+            .workdir(self.POLLER_WORKDIR)
+            .stdout(f'{root_rev}\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'log',
+                '--no-walk',
+                '--format=%P',
+                root_rev,
+                '--',
+            ])
+            .workdir(self.POLLER_WORKDIR)
+            .stdout(b''),
+        )
+
+        self.patch_poller_get_commit_info(self.poller, timestamp=1273258009)
+        yield self.set_last_rev({'master': old_rev})
+        self.poller.doPoll.running = True
+        yield self.poller.poll()
+
+        self.assert_all_commands_ran()
+        yield self.assert_last_rev({'master': root_rev})
+        self.assertEqual(len(self.master.data.updates.changesAdded), 1)
+        self.assertEqual(self.master.data.updates.changesAdded[0]['revision'], root_rev)
+        commits = yield self.master.data.get(('codebases', 1, 'commits'))
+        self.assertEqual(
+            [
+                {k: v for k, v in c.items() if k in ['commitid', 'revision', 'parent_commitid']}
+                for c in commits
+            ],
+            [{'commitid': 1, 'parent_commitid': None, 'revision': root_rev}],
+        )
+
 
 class TestGitPollerWithSshPrivateKey(TestGitPollerBase):
     def createPoller(self) -> gitpoller.GitPoller:
