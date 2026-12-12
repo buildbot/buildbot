@@ -22,6 +22,7 @@ from typing import Any
 from typing import Callable
 
 from twisted.internet import defer
+from twisted.python import log
 
 from buildbot.process import buildstep
 from buildbot.process import remotecommand
@@ -314,14 +315,21 @@ class CompositeStepMixin:
             **kwargs,
         )
 
-    def getFileContentFromWorker(self, filename: str, abandonOnFailure: bool = False) -> Any:
+    def getFileContentFromWorker(
+        self,
+        filename: str,
+        abandonOnFailure: bool = False,
+        maxsize: int | None = None,
+    ) -> Any:
         self.checkWorkerHasCommand("uploadFile")  # type: ignore[attr-defined]
-        fileWriter = remotetransfer.StringFileWriter()
+        # we use maxsize to limit the amount of data on both sides
+        fileWriter = remotetransfer.StringFileWriter(maxsize)
         # default arguments
         args: dict[str, Any] = {
             'workdir': self.workdir,  # type: ignore[attr-defined]
             'writer': fileWriter,
-            'maxsize': None,
+            # the worker fails a file of exactly maxsize bytes, so allow it one more byte
+            'maxsize': None if maxsize is None else maxsize + 1,
             'blocksize': 32 * 1024,
         }
 
@@ -332,6 +340,11 @@ class CompositeStepMixin:
 
         def commandComplete(cmd: Any) -> Any:
             if cmd.didFail():
+                return None
+            if fileWriter.truncated:
+                log.msg(f"worker sent more than maxsize={maxsize} bytes of {filename!r}")
+                if abandonOnFailure:
+                    raise buildstep.BuildStepFailed()
                 return None
             return fileWriter.buffer
 
