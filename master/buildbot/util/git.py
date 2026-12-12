@@ -115,6 +115,7 @@ class GitMixin:
         self.supports_no_lazy_fetch = False
 
     def parseGitFeatures(self, version_stdout: str) -> None:
+        self.setupGit()
         match = re.match(r"^git version (\d+(\.\d+)*)", version_stdout)
         if not match:
             return
