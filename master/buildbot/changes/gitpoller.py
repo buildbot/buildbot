@@ -599,15 +599,17 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         if self._codebase_id is not None and change_count:
             rev = revList[0]
             parent_hashes = yield self._get_commit_parent_hashes(rev)
-            parent_hash = parent_hashes.split()[0]
-            last_commit = yield self.master.data.get((
-                'codebases',
-                self._codebase_id,
-                'commits_by_revision',
-                parent_hash,
-            ))
-            if last_commit is not None:
-                last_commit_id = last_commit['commitid']
+            parents = parent_hashes.split()
+            if parents:
+                parent_hash = parents[0]
+                last_commit = yield self.master.data.get((
+                    'codebases',
+                    self._codebase_id,
+                    'commits_by_revision',
+                    parent_hash,
+                ))
+                if last_commit is not None:
+                    last_commit_id = last_commit['commitid']
 
         for rev in revList:
             dl: defer.Deferred[Any] = defer.DeferredList(
