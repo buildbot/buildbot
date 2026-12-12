@@ -1106,8 +1106,11 @@ It accepts the following arguments:
     Specifying this option requires Git 2.29 or later on the master.
     Pollers using different object formats must use separate working directories (the default
     ``workdir`` switches automatically between ``gitpoller-work`` and ``gitpoller-work-sha256``).
-    When an explicit ``workdir`` is configured, switching to a different repository object format
-    requires a new or empty working directory.
+    Switching object formats requires a separate or empty working directory.
+    Leaving ``object_format=None`` lets Git choose the format (SHA-256 by default on Git 3.0 or
+    with ``init.defaultObjectFormat=sha256``); polling a SHA-1 remote then fails until
+    ``object_format='sha1'`` is pinned with a separate or empty working directory (for example
+    ``workdir='gitpoller-work-sha1'``).
     When a poller encounters stored revisions from a different Git object format, it establishes a
     new baseline from the current remote references without generating changes for commits already
     present; subsequent commits are processed normally.

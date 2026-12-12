@@ -3099,13 +3099,241 @@ class TestGitPollerObjectFormat(TestGitPollerBase):
             .workdir(sha1_workdir)
             .stderr(b'fatal: mismatched algorithms\n')
             .exit(128),
+            ExpectMasterShell(['git', 'rev-parse', '--show-object-format'])
+            .workdir(sha1_workdir)
+            .stdout(b'sha1\n'),
         )
 
         poller.doPoll.running = True
         yield poller.poll()
 
         self.assert_all_commands_ran()
-        self.assertLogged("configure object_format='sha256' with a separate or empty workdir")
+        self.assertLogged(
+            "uses object format 'sha1', but remote .* advertises 'sha256' object IDs; "
+            "configure object_format='sha256' with a separate or empty workdir"
+        )
+        self.assertLogged('mismatched algorithms')
+
+    @defer.inlineCallbacks
+    def test_poll_fetch_failure_logs_sha1_hint_when_object_format_none_on_sha256_workdir(
+        self,
+    ) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        poller = yield self.attachChangeSource(
+            gitpoller.GitPoller(self.REPOURL, name='none-sha1-fetch', branches=['main'])
+        )
+        default_workdir = os.path.join('basedir', 'gitpoller-work')
+        sha1_rev = 'd' * 40
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 3.0.0\n'),
+            ExpectMasterShell(['git', 'init', '--bare', default_workdir]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/main',
+            ]).stdout(f'{sha1_rev}\trefs/heads/main\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/main:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+                '--',
+            ])
+            .workdir(default_workdir)
+            .stderr(b'fatal: mismatched algorithms: client sha256; server sha1\n')
+            .exit(128),
+            ExpectMasterShell(['git', 'rev-parse', '--show-object-format'])
+            .workdir(default_workdir)
+            .stdout(b'sha256\n'),
+        )
+
+        poller.doPoll.running = True
+        yield poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertLogged(
+            "uses object format 'sha256', but remote .* advertises 'sha1' object IDs; "
+            "configure object_format='sha1' with a separate or empty workdir"
+        )
+        self.assertLogged('mismatched algorithms')
+
+    @defer.inlineCallbacks
+    def test_poll_fetch_failure_no_mismatch_hint_when_formats_match(
+        self,
+    ) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        poller = yield self.attachChangeSource(
+            gitpoller.GitPoller(self.REPOURL, name='none-sha256-match', branches=['main'])
+        )
+        default_workdir = os.path.join('basedir', 'gitpoller-work')
+        sha256_rev = 'c' * 64
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 3.0.0\n'),
+            ExpectMasterShell(['git', 'init', '--bare', default_workdir]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/main',
+            ]).stdout(f'{sha256_rev}\trefs/heads/main\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/main:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+                '--',
+            ])
+            .workdir(default_workdir)
+            .stderr(b'fatal: Could not read from remote repository\n')
+            .exit(128),
+            ExpectMasterShell(['git', 'rev-parse', '--show-object-format'])
+            .workdir(default_workdir)
+            .stdout(b'sha256\n'),
+        )
+
+        poller.doPoll.running = True
+        yield poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertLogged('Could not read from remote repository')
+        self.assertNotLogged('uses object format')
+
+    @defer.inlineCallbacks
+    def test_poll_fetch_failure_when_show_object_format_also_fails(
+        self,
+    ) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        poller = yield self.attachChangeSource(
+            gitpoller.GitPoller(self.REPOURL, name='none-probe-fail', branches=['main'])
+        )
+        default_workdir = os.path.join('basedir', 'gitpoller-work')
+        sha256_rev = 'c' * 64
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 2.45.0\n'),
+            ExpectMasterShell(['git', 'init', '--bare', default_workdir]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/main',
+            ]).stdout(f'{sha256_rev}\trefs/heads/main\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/main:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+                '--',
+            ])
+            .workdir(default_workdir)
+            .stderr(b'fatal: mismatched algorithms\n')
+            .exit(128),
+            ExpectMasterShell(['git', 'rev-parse', '--show-object-format'])
+            .workdir(default_workdir)
+            .exit(128),
+        )
+
+        poller.doPoll.running = True
+        yield poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertLogged('mismatched algorithms')
+        self.assertNotLogged('uses object format')
+
+    @defer.inlineCallbacks
+    def test_poll_fetch_failure_pre_229_logs_upgrade_hint_for_sha256_remote(
+        self,
+    ) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        poller = yield self.attachChangeSource(
+            gitpoller.GitPoller(self.REPOURL, name='pre-229-sha256', branches=['main'])
+        )
+        default_workdir = os.path.join('basedir', 'gitpoller-work')
+        sha256_rev = 'c' * 64
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 2.28.0\n'),
+            ExpectMasterShell(['git', 'init', '--bare', default_workdir]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/main',
+            ]).stdout(f'{sha256_rev}\trefs/heads/main\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/main:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+                '--',
+            ])
+            .workdir(default_workdir)
+            .stderr(b'fatal: remote error\n')
+            .exit(128),
+        )
+
+        poller.doPoll.running = True
+        yield poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertLogged(
+            "uses object format 'sha1', but remote .* advertises 'sha256' object IDs; "
+            r"upgrade to Git 2\.29\.0 or newer and configure object_format='sha256' "
+            "with a separate or empty workdir"
+        )
+        self.assertLogged('remote error')
+
+    @defer.inlineCallbacks
+    def test_poll_fetch_failure_explicit_object_format_logs_hint_without_probing(
+        self,
+    ) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        sha1_rev = 'd' * 40
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 2.45.0\n'),
+            ExpectMasterShell([
+                'git',
+                'init',
+                '--bare',
+                '--object-format=sha256',
+                self.POLLER_WORKDIR,
+            ]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/main',
+            ]).stdout(f'{sha1_rev}\trefs/heads/main\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/main:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+                '--',
+            ])
+            .workdir(self.POLLER_WORKDIR)
+            .stderr(b'fatal: mismatched algorithms: client sha256; server sha1\n')
+            .exit(128),
+        )
+
+        self.poller.doPoll.running = True
+        yield self.poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertLogged(
+            "uses object format 'sha256', but remote .* advertises 'sha1' object IDs; "
+            "configure object_format='sha1' with a separate or empty workdir"
+        )
+        self.assertLogged('mismatched algorithms')
 
     @defer.inlineCallbacks
     def test_poll_conflicting_workdir_logs_actionable_hint(self) -> InlineCallbacksType[None]:

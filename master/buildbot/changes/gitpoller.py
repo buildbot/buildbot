@@ -435,6 +435,20 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         # reconfiguration, so we try to exit early.
         return not self.doPoll.running
 
+    @async_to_deferred
+    async def _detect_workdir_object_format(self) -> Literal['sha1', 'sha256'] | None:
+        if not self.supports_object_format:
+            return 'sha1'
+        try:
+            detected = await self._dovccmd('rev-parse', ['--show-object-format'], path=self.workdir)
+        except (GitError, OSError):
+            return None
+        if detected == 'sha1':
+            return 'sha1'
+        if detected == 'sha256':
+            return 'sha256'
+        return None
+
     @defer.inlineCallbacks
     def poll(self) -> InlineCallbacksType[None]:  # type: ignore[override]
         self._last_remote_object_format = None
@@ -449,12 +463,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
             yield self._dovccmd('init', init_args)
         except GitError as e:
             if self.object_format is not None:
-                try:
-                    existing_format = yield self._dovccmd(
-                        'rev-parse', ['--show-object-format'], path=self.workdir
-                    )
-                except (GitError, OSError):
-                    existing_format = None
+                existing_format = yield self._detect_workdir_object_format()
                 if existing_format is not None and existing_format != self.object_format:
                     log.msg(
                         f"gitpoller: workdir '{self.workdir}' uses object format "
@@ -493,15 +502,26 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                 )
             except GitError as e:
                 remote_fmt = self._last_remote_object_format
-                if remote_fmt is not None and (
-                    (self.object_format is not None and remote_fmt != self.object_format)
-                    or (self.object_format is None and remote_fmt == 'sha256')
-                ):
-                    log.msg(
-                        f"gitpoller: remote '{self.repourl}' advertises '{remote_fmt}' object IDs; "
-                        f"if workdir '{self.workdir}' uses a different object format, configure "
-                        f"object_format='{remote_fmt}' with a separate or empty workdir"
-                    )
+                if remote_fmt is not None:
+                    workdir_fmt = self.object_format
+                    if workdir_fmt is None:
+                        workdir_fmt = yield self._detect_workdir_object_format()
+                    if workdir_fmt is not None and remote_fmt != workdir_fmt:
+                        if not self.supports_object_format:
+                            log.msg(
+                                f"gitpoller: workdir '{self.workdir}' uses object format "
+                                f"'{workdir_fmt}', but remote '{self.repourl}' advertises "
+                                f"'{remote_fmt}' object IDs; upgrade to Git 2.29.0 or newer "
+                                f"and configure object_format='{remote_fmt}' with a separate "
+                                f"or empty workdir"
+                            )
+                        else:
+                            log.msg(
+                                f"gitpoller: workdir '{self.workdir}' uses object format "
+                                f"'{workdir_fmt}', but remote '{self.repourl}' advertises "
+                                f"'{remote_fmt}' object IDs; configure "
+                                f"object_format='{remote_fmt}' with a separate or empty workdir"
+                            )
                 log.msg(e.args[0])
                 return
 
