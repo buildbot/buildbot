@@ -1,0 +1,1 @@
+Fixed :bb:chsrc:`GitPoller` overwriting a non-empty persisted ``lastRev`` state with ``{}`` when a poll is interrupted or fails before resolving any branch references.

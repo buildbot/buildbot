@@ -420,6 +420,83 @@ class TestGitPoller(TestGitPollerBase):
         yield self.assert_last_rev({})
 
     @defer.inlineCallbacks
+    def test_poll_failRevParse_preserves_existing_lastRev(self) -> InlineCallbacksType[None]:
+        old_state = {'master': 'fa3ae8ed68e664d4db24798611b352e3c6509930'}
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
+            ExpectMasterShell(['git', 'init', '--bare', self.POLLER_WORKDIR]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/master',
+            ]).stdout(b'4423cdbcbb89c14e50dd5f4152415afd686c5241\trefs/heads/master\n'),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/master:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/master',
+                '--',
+            ]).workdir(self.POLLER_WORKDIR),
+            ExpectMasterShell([
+                'git',
+                'rev-parse',
+                'refs/buildbot/' + self.REPOURL_QUOTED + '/heads/master',
+            ])
+            .workdir(self.POLLER_WORKDIR)
+            .exit(1),
+        )
+
+        yield self.set_last_rev(dict(old_state))
+        self.poller.doPoll.running = True
+        yield self.poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertEqual(len(self.flushLoggedErrors()), 1)
+        yield self.assert_last_rev(old_state)
+
+    @defer.inlineCallbacks
+    def test_poll_stopped_before_first_ref_preserves_existing_lastRev(
+        self,
+    ) -> InlineCallbacksType[None]:
+        old_state = {'master': 'fa3ae8ed68e664d4db24798611b352e3c6509930'}
+        calls = 0
+
+        def stop_before_first() -> bool:
+            nonlocal calls
+            calls += 1
+            return calls >= 2
+
+        self.patch(self.poller, 'poll_should_exit', stop_before_first)
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
+            ExpectMasterShell(['git', 'init', '--bare', self.POLLER_WORKDIR]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/master',
+            ]).stdout(b'4423cdbcbb89c14e50dd5f4152415afd686c5241\trefs/heads/master\n'),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/master:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/master',
+                '--',
+            ]).workdir(self.POLLER_WORKDIR),
+        )
+
+        yield self.set_last_rev(dict(old_state))
+        yield self.poller.poll()
+
+        self.assert_all_commands_ran()
+        yield self.assert_last_rev(old_state)
+
+    @defer.inlineCallbacks
     def test_poll_failLog(self) -> InlineCallbacksType[None]:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),

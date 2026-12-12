@@ -436,7 +436,9 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         if self.lastRev is None:
             self.lastRev = yield self.getState('lastRev', {})
 
+        previous_last_rev = dict(self.lastRev)
         revs = {}
+        all_refs_resolved = True
         log.msg(f'gitpoller: processing changes from "{self.repourl}"')
         for ref in refs:
             branch = ref if not trim_ref_head else self._trim_prefix(ref, 'refs/heads/')
@@ -444,6 +446,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                 if self.poll_should_exit():  # pragma: no cover
                     # Note that we still want to update the last known revisions for the branches
                     # we did process
+                    all_refs_resolved = False
                     break
 
                 rev = yield self._dovccmd(
@@ -452,7 +455,12 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                 revs[branch] = rev
                 yield self._process_changes(rev, branch)
             except Exception:
+                all_refs_resolved = False
                 log.err(_why=f"trying to poll branch {branch} of {self.repourl}")
+
+        if previous_last_rev and not revs and not all_refs_resolved:
+            self.lastRev = previous_last_rev
+            return
 
         self.lastRev = revs
         yield self.setState('lastRev', self.lastRev)
