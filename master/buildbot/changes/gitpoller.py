@@ -35,6 +35,7 @@ from buildbot.util import giturlparse
 from buildbot.util import private_tempdir
 from buildbot.util import runprocess
 from buildbot.util import unicode2bytes
+from buildbot.util.git import GIT_REVISION_RE
 from buildbot.util.git import GitMixin
 from buildbot.util.git import GitServiceAuth
 from buildbot.util.git import check_ssh_config
@@ -56,6 +57,26 @@ class GitError(Exception):
     """Raised when git exits with code 128."""
 
 
+def _oid_object_format(oid: str) -> Literal['sha1', 'sha256'] | None:
+    if GIT_REVISION_RE.fullmatch(oid) is None:
+        return None
+    return 'sha256' if len(oid) == 64 else 'sha1'
+
+
+def _has_incompatible_object_format(rev: str, last_rev: dict[str, str]) -> bool:
+    """Return True if *rev* is a full Git object ID whose hash length disagrees
+    with any full Git object ID persisted in *last_rev*."""
+    if GIT_REVISION_RE.fullmatch(rev) is None:
+        return False
+    expected_len = len(rev)
+    return any(
+        isinstance(saved, str)
+        and GIT_REVISION_RE.fullmatch(saved) is not None
+        and len(saved) != expected_len
+        for saved in last_rev.values()
+    )
+
+
 class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
     """This source will poll a remote git repo for changes and submit
     them to the change master."""
@@ -74,6 +95,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         "buildPushesWithNoCommits",
         "pollRandomDelayMin",
         "pollRandomDelayMax",
+        "object_format",
         "_git_auth",
     )
 
@@ -81,6 +103,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         self._git_auth = GitServiceAuth(self)
 
         self.lastRev: dict[str, str] | None = None
+        self._last_remote_object_format: Literal['sha1', 'sha256'] | None = None
 
         name = kwargs.get("name", None)
         if name is None:
@@ -112,6 +135,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         pollRandomDelayMax: int = 0,
         auth_credentials: tuple[IRenderable | str, IRenderable | str] | None = None,
         git_credentials: GitCredentialOptions | None = None,
+        object_format: Literal['sha1', 'sha256'] | None = None,
     ) -> None:
         if only_tags and (branch or branches):
             config.error("GitPoller: can't specify only_tags and branch/branches")
@@ -144,6 +168,9 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
             config.error(
                 f'{self.__class__.__name__}: codebase must be None or instance of Codebase'
             )
+
+        if object_format not in (None, 'sha1', 'sha256'):
+            config.error("GitPoller: 'object_format' argument must be None, 'sha1', or 'sha256'")
 
         super().checkConfig(
             name=name,
@@ -179,6 +206,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         pollRandomDelayMax: int = 0,
         auth_credentials: tuple[IRenderable | str, IRenderable | str] | None = None,
         git_credentials: GitCredentialOptions | None = None,
+        object_format: Literal['sha1', 'sha256'] | None = None,
     ) -> InlineCallbacksType[None]:
         if name is None:
             name = repourl
@@ -199,6 +227,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         self.encoding = encoding
         self.buildPushesWithNoCommits = buildPushesWithNoCommits
         self.gitbin = gitbin
+        self.object_format = object_format
         self.workdir = workdir
         self.usetimestamps = usetimestamps
         self.category = (
@@ -236,7 +265,9 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         )
 
         if self.workdir is None:
-            self.workdir = 'gitpoller-work'
+            self.workdir = (
+                'gitpoller-work-sha256' if self.object_format == 'sha256' else 'gitpoller-work'
+            )
 
         # make our workdir absolute, relative to the master's basedir
 
@@ -266,6 +297,9 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
             ) is not None
             if has_ssh_private_key:
                 raise OSError('SSH private keys require Git 2.3.0 or newer')
+
+        if self.object_format is not None and not self.supports_object_format:
+            raise OSError('object_format requires Git 2.29.0 or newer')
 
     def activate(self) -> defer.Deferred[None]:
         try:
@@ -304,6 +338,12 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
             # ref: refs/heads/{branch}	HEAD
             # {hash}	HEAD
             parts = rows.split(maxsplit=3)
+            for row in rows.splitlines():
+                if '\t' in row:
+                    oid, _ = row.split('\t', 1)
+                    fmt = _oid_object_format(oid)
+                    if fmt is not None:
+                        self._last_remote_object_format = fmt
             # sanity just in case
             if len(parts) >= 3 and parts[0] == 'ref:' and parts[2] == 'HEAD':
                 return parts[1]
@@ -316,6 +356,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         head_hash = next((hash for hash, ref in refs if ref == 'HEAD'), None)
         if head_hash is None:
             return None
+        self._last_remote_object_format = _oid_object_format(head_hash)
 
         # get refs that points to the same hash as HEAD
         candidates = [ref for hash, ref in refs if ref != 'HEAD' and hash == head_hash]
@@ -342,7 +383,10 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
             if '\t' not in row:
                 # Not a useful line
                 continue
-            _, ref = row.split("\t")
+            oid, ref = row.split("\t")
+            fmt = _oid_object_format(oid)
+            if fmt is not None:
+                self._last_remote_object_format = fmt
             branches.append(ref)
 
         return branches
@@ -393,12 +437,30 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
 
     @defer.inlineCallbacks
     def poll(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+        self._last_remote_object_format = None
         yield self._checkGitFeatures()
 
         try:
             assert self.workdir is not None
-            yield self._dovccmd('init', ['--bare', self.workdir])
+            init_args = ['--bare']
+            if self.object_format is not None:
+                init_args.append(f'--object-format={self.object_format}')
+            init_args.append(self.workdir)
+            yield self._dovccmd('init', init_args)
         except GitError as e:
+            if self.object_format is not None:
+                try:
+                    existing_format = yield self._dovccmd(
+                        'rev-parse', ['--show-object-format'], path=self.workdir
+                    )
+                except (GitError, OSError):
+                    existing_format = None
+                if existing_format is not None and existing_format != self.object_format:
+                    log.msg(
+                        f"gitpoller: workdir '{self.workdir}' uses object format "
+                        f"'{existing_format}', not '{self.object_format}'; "
+                        f"configure a separate or empty workdir"
+                    )
             log.msg(e.args[0])
             return
 
@@ -430,12 +492,25 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                     auth_files_path=tmp_path,
                 )
             except GitError as e:
+                remote_fmt = self._last_remote_object_format
+                if remote_fmt is not None and (
+                    (self.object_format is not None and remote_fmt != self.object_format)
+                    or (self.object_format is None and remote_fmt == 'sha256')
+                ):
+                    log.msg(
+                        f"gitpoller: remote '{self.repourl}' advertises '{remote_fmt}' object IDs; "
+                        f"if workdir '{self.workdir}' uses a different object format, configure "
+                        f"object_format='{remote_fmt}' with a separate or empty workdir"
+                    )
                 log.msg(e.args[0])
                 return
 
         if self.lastRev is None:
             self.lastRev = yield self.getState('lastRev', {})
 
+        previous_last_rev = dict(self.lastRev)
+        resetting_baseline = False
+        all_refs_resolved = True
         revs = {}
         log.msg(f'gitpoller: processing changes from "{self.repourl}"')
         for ref in refs:
@@ -444,15 +519,42 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                 if self.poll_should_exit():  # pragma: no cover
                     # Note that we still want to update the last known revisions for the branches
                     # we did process
+                    all_refs_resolved = False
                     break
 
                 rev = yield self._dovccmd(
                     'rev-parse', [self._tracker_ref(self.repourl, ref)], path=self.workdir
                 )
+                if self.lastRev and _has_incompatible_object_format(rev, self.lastRev):
+                    log.msg(
+                        f'gitpoller: persisted revisions for "{self.repourl}" use an incompatible '
+                        f'Git object format; resetting baseline'
+                    )
+                    resetting_baseline = True
+                    self.lastRev = {}
                 revs[branch] = rev
                 yield self._process_changes(rev, branch)
             except Exception:
+                all_refs_resolved = False
                 log.err(_why=f"trying to poll branch {branch} of {self.repourl}")
+
+        if (resetting_baseline and not all_refs_resolved) or (
+            previous_last_rev and not revs and not all_refs_resolved
+        ):
+            # Keep the previous baseline intact when a format transition does not
+            # resolve every ref, or when no refs resolved at all during an
+            # interrupted/failing poll, so the next poll retries cleanly.
+            self.lastRev = previous_last_rev
+            return
+
+        if resetting_baseline:
+            try:
+                yield self.setState('lastRev', revs)
+            except Exception:
+                self.lastRev = previous_last_rev
+                raise
+            self.lastRev = revs
+            return
 
         self.lastRev = revs
         yield self.setState('lastRev', self.lastRev)
@@ -599,15 +701,17 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         if self._codebase_id is not None and change_count:
             rev = revList[0]
             parent_hashes = yield self._get_commit_parent_hashes(rev)
-            parent_hash = parent_hashes.split()[0]
-            last_commit = yield self.master.data.get((
-                'codebases',
-                self._codebase_id,
-                'commits_by_revision',
-                parent_hash,
-            ))
-            if last_commit is not None:
-                last_commit_id = last_commit['commitid']
+            parents = parent_hashes.split()
+            if parents:
+                parent_hash = parents[0]
+                last_commit = yield self.master.data.get((
+                    'codebases',
+                    self._codebase_id,
+                    'commits_by_revision',
+                    parent_hash,
+                ))
+                if last_commit is not None:
+                    last_commit_id = last_commit['commitid']
 
         for rev in revList:
             dl: defer.Deferred[Any] = defer.DeferredList(

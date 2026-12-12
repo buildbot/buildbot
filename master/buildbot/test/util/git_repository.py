@@ -20,10 +20,19 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import Literal
 
 
 class TestGitRepository:
-    def __init__(self, repository_path: os.PathLike, git_bin: os.PathLike | str | None = None):
+    def __init__(
+        self,
+        repository_path: os.PathLike,
+        git_bin: os.PathLike | str | None = None,
+        object_format: Literal['sha1', 'sha256'] | None = None,
+    ):
         if git_bin is None:
             git_bin = shutil.which('git')
             if git_bin is None:
@@ -38,7 +47,10 @@ class TestGitRepository:
         self.curr_author_name = 'test user'
         self.curr_author_email = 'user@example.com'
 
-        self.exec_git(['init', '--quiet', '--initial-branch=main'])
+        init_args = ['init', '--quiet', '--initial-branch=main']
+        if object_format is not None:
+            init_args.append(f'--object-format={object_format}')
+        self.exec_git(init_args)
 
     def advance_time(self, timedelta: datetime.timedelta) -> None:
         self.curr_date += timedelta
