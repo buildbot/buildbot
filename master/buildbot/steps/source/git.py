@@ -643,8 +643,6 @@ class Git(Source, GitStepMixin):
         # Skip when sparse checkout already checked out the revision in _clone.
         if self.revision and not self._should_sparse_checkout():
             res = yield self._dovccmd(['checkout', '-f', self.revision], shallowClone)  # type: ignore[arg-type]
-            if res != RC_SUCCESS:
-                return res
 
         # init and update submodules, recursively. If there's not recursion
         # it will not do it.

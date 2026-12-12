@@ -538,12 +538,9 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                 all_refs_resolved = False
                 log.err(_why=f"trying to poll branch {branch} of {self.repourl}")
 
-        if (resetting_baseline and not all_refs_resolved) or (
-            previous_last_rev and not revs and not all_refs_resolved
-        ):
+        if resetting_baseline and not all_refs_resolved:
             # Keep the previous baseline intact when a format transition does not
-            # resolve every ref, or when no refs resolved at all during an
-            # interrupted/failing poll, so the next poll retries cleanly.
+            # resolve every ref, so the next poll retries cleanly.
             self.lastRev = previous_last_rev
             return
 
@@ -701,17 +698,15 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         if self._codebase_id is not None and change_count:
             rev = revList[0]
             parent_hashes = yield self._get_commit_parent_hashes(rev)
-            parents = parent_hashes.split()
-            if parents:
-                parent_hash = parents[0]
-                last_commit = yield self.master.data.get((
-                    'codebases',
-                    self._codebase_id,
-                    'commits_by_revision',
-                    parent_hash,
-                ))
-                if last_commit is not None:
-                    last_commit_id = last_commit['commitid']
+            parent_hash = parent_hashes.split()[0]
+            last_commit = yield self.master.data.get((
+                'codebases',
+                self._codebase_id,
+                'commits_by_revision',
+                parent_hash,
+            ))
+            if last_commit is not None:
+                last_commit_id = last_commit['commitid']
 
         for rev in revList:
             dl: defer.Deferred[Any] = defer.DeferredList(
