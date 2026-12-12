@@ -92,7 +92,7 @@ argument. The *revision* is the hash identifier returned by ``hg identify``.
 branches and tags. The source Step is configured with a static ``repourl`` which specifies the
 location of the repository. In addition, an optional ``branch`` parameter can be specified to check
 out code from a specific branch instead of the default *master* branch. The *revision* is specified
-as a SHA1 hash as returned by e.g. ``git rev-parse``. No attempt is made to ensure that the
+as a SHA-1 or SHA-256 hash as returned by e.g. ``git rev-parse``. No attempt is made to ensure that the
 specified revision is actually a subset of the specified branch.
 
 `Monotone <http://www.monotone.ca/>`_ is another that follows a decentralized model where each
@@ -110,7 +110,7 @@ Name        Change      Revision    Branches
 =========== =========== =========== ===================
 CVS         patch [1]   timestamp   unnamed
 Subversion  revision    integer     directories
-Git         commit      sha1 hash   named refs
+Git         commit      commit hash named refs
 Mercurial   changeset   sha1 hash   different repos
                                     or (permanently)
                                     named commits
@@ -1059,9 +1059,10 @@ It accepts the following arguments:
 
 ``workdir``
     The directory where the poller should keep its local repository.
-    The default is :samp:`gitpoller_work`.
+    The default is :samp:`gitpoller-work` (or :samp:`gitpoller-work-sha256` when
+    ``object_format='sha256'``).
     If this is a relative path, it will be interpreted relative to the master's basedir.
-    Multiple Git pollers can share the same directory.
+    Multiple Git pollers using the same object format can share the same directory.
 
 ``only_tags``
     Determines if the GitPoller should poll for new tags in the git repository.
@@ -1096,6 +1097,21 @@ It accepts the following arguments:
     (optional) See :ref:`GitCredentialOptions`.
     The worker's git version needs to be at least 1.7.9.
 
+``object_format``
+    (optional) The object format used to initialize the local bare Git repository: ``'sha1'`` or
+    ``'sha256'``.
+    The default is ``None``, which leaves the choice to Git.
+    Set this to ``'sha256'`` when polling a SHA-256 Git repository, or ``'sha1'`` to pin SHA-1
+    regardless of Git's environment defaults.
+    Specifying this option requires Git 2.29 or later on the master.
+    Pollers using different object formats must use separate working directories (the default
+    ``workdir`` switches automatically between ``gitpoller-work`` and ``gitpoller-work-sha256``).
+    When an explicit ``workdir`` is configured, switching to a different repository object format
+    requires a new or empty working directory.
+    When a poller encounters stored revisions from a different Git object format, it establishes a
+    new baseline from the current remote references without generating changes for commits already
+    present; subsequent commits are processed normally.
+
 A configuration for the Git poller might look like this:
 
 .. code-block:: python
@@ -1104,6 +1120,17 @@ A configuration for the Git poller might look like this:
 
     c['change_source'] = changes.GitPoller(repourl='git@example.com:foobaz/myrepo.git',
                                            branches=['master', 'great_new_feature'])
+
+For a SHA-256 repository:
+
+.. code-block:: python
+
+    c['change_source'] = changes.GitPoller(
+        repourl='https://example.org/project.git',
+        branches=['main'],
+        object_format='sha256',
+        workdir='gitpoller-project-sha256',
+    )
 
 .. bb:chsrc:: HgPoller
 
@@ -1841,7 +1868,7 @@ Revisions are always strings.
     :attr:`revision` is the transaction number
 
 `Git`
-    :attr:`revision` is a short string (a SHA1 hash), the output of e.g.  :command:`git rev-parse`
+    :attr:`revision` is a string (a SHA-1 or SHA-256 hash), the output of e.g. :command:`git rev-parse`
 
 Branches
 ~~~~~~~~

@@ -157,6 +157,17 @@ class TestParseGitFeatures(GitMixin, unittest.TestCase):
         self.assertTrue(self.supportsSshPrivateKeyAsConfigOption)
         self.assertTrue(self.supports_lsremote_symref)
         self.assertTrue(self.supports_credential_store)
+        self.assertFalse(self.supports_object_format)
+
+    def test_git_2_28_0(self) -> None:
+        self.parseGitFeatures('git version 2.28.0')
+        self.assertTrue(self.gitInstalled)
+        self.assertFalse(self.supports_object_format)
+
+    def test_git_2_29_0(self) -> None:
+        self.parseGitFeatures('git version 2.29.0')
+        self.assertTrue(self.gitInstalled)
+        self.assertTrue(self.supports_object_format)
 
 
 class TestAdjustCommandParamsForSshPrivateKey(GitMixin, unittest.TestCase):

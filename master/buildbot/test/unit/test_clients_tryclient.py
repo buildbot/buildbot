@@ -18,11 +18,16 @@ from __future__ import annotations
 import base64
 import json
 import sys
+from typing import TYPE_CHECKING
 
+from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.clients import tryclient
 from buildbot.util import bytes2unicode
+
+if TYPE_CHECKING:
+    from buildbot.util.twisted import InlineCallbacksType
 
 
 class createJobfile(unittest.TestCase):
@@ -137,6 +142,25 @@ class createJobfile(unittest.TestCase):
         sse = tryclient.GitExtractor(None, None, None)  # type: ignore[arg-type]
         sse.override_baserev(b"23ae367063327b79234e081f396ecbc\n")
         self.assertEqual(sse.baserev, "23ae367063327b79234e081f396ecbc")
+
+    @defer.inlineCallbacks
+    def test_GitExtractor_parseStatus_sha1_and_sha256(self) -> InlineCallbacksType[None]:
+        for rev in (b"a" * 40, b"b" * 64):
+            for suffix in (b" commit message\n", b""):
+                sse = tryclient.GitExtractor(None, None, None)  # type: ignore[arg-type]
+                self.patch(sse, "readConfig", lambda: defer.succeed(b""))
+                self.patch(sse, "parseTrackingBranch", lambda _cfg: defer.succeed(None))
+                yield sse.parseStatus(b"* main " + rev + suffix)
+                self.assertEqual(sse.branch, b"main")
+                self.assertEqual(sse.baserev, rev)
+
+    @defer.inlineCallbacks
+    def test_GitExtractor_parseStatus_rejects_malformed_hashes(self) -> InlineCallbacksType[None]:
+        for bad_rev in (b"a" * 39, b"a" * 41, b"b" * 63, b"b" * 65, b"a" * 40 + b"z"):
+            sse = tryclient.GitExtractor(None, None, None)  # type: ignore[arg-type]
+            self.patch(tryclient, "output", lambda _msg: None)
+            with self.assertRaises(SystemExit):
+                yield sse.parseStatus(b"* main " + bad_rev + b" commit message\n")
 
     class RemoteTryPP_TestStream:
         def __init__(self) -> None:

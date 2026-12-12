@@ -52,6 +52,7 @@ if TYPE_CHECKING:
 
 
 RC_SUCCESS = 0
+GIT_REVISION_RE = re.compile(r'^(?:[0-9a-f]{40}|[0-9a-f]{64})$')
 
 
 def getSshArgsForKeys(keyPath: str | None, knownHostsPath: str | None) -> list[str]:
@@ -109,6 +110,7 @@ class GitMixin:
         self.supportsSshPrivateKeyAsEnvOption = False
         self.supportsSshPrivateKeyAsConfigOption = False
         self.supportsFilters = False
+        self.supports_object_format = False
         self.supports_sparse_checkout = False
         self.supports_lsremote_symref = False
         self.supports_credential_store = False
@@ -141,6 +143,9 @@ class GitMixin:
             self.supportsSshPrivateKeyAsConfigOption = True
         if version >= parse_version("2.27.0"):
             self.supportsFilters = True
+        if version >= parse_version("2.29.0"):
+            # https://github.com/git/git/blob/v2.29.0/Documentation/RelNotes/2.29.0.txt
+            self.supports_object_format = True
         if version >= parse_version("2.35.0"):
             # Require 2.35+ so we can rely on the modern sparse-checkout UX and
             # avoid handling the incompatible sparse-checkout changes introduced then
