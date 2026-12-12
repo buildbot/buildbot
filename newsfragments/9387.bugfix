@@ -1,0 +1,1 @@
+Fixed :bb:step:`Git` in ``mode='full'``, ``method='clean'`` failing with ``BuildStepFailed`` after a successful ``retryFetch`` or ``clobberOnFailure`` recovery (:issue:`9387`).

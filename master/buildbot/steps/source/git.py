@@ -539,7 +539,7 @@ class Git(Source, GitStepMixin):
         return res
 
     @defer.inlineCallbacks
-    def _fetchOrFallback(self, _: Any = None) -> InlineCallbacksType[int | None]:
+    def _fetchOrFallback(self, _: Any = None) -> InlineCallbacksType[int]:
         """
         Handles fallbacks for failure of fetch,
         wrapper for self._fetch
@@ -551,12 +551,13 @@ class Git(Source, GitStepMixin):
         if res == RC_SUCCESS:
             return res
         elif self.retryFetch:
-            yield self._fetch(None, shallowClone=self.shallow)
+            res = yield self._fetch(None, shallowClone=self.shallow)
+            return res
         elif self.clobberOnFailure:
             yield self.clobber()
+            return RC_SUCCESS
         else:
             raise buildstep.BuildStepFailed()
-        return None
 
     @defer.inlineCallbacks
     def _clone(self, shallowClone: bool | int) -> InlineCallbacksType[int | None]:
