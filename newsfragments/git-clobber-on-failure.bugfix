@@ -1,0 +1,1 @@
+Fixed the :bb:step:`Git` step failing with ``method='clean'`` after a successful retried fetch or clobber, and not clobbering with ``clobberOnFailure=True`` when the initial ``git clean`` or a retried fetch failed.
