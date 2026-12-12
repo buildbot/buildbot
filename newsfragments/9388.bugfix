@@ -1,0 +1,1 @@
+Fixed ``GitMixin.parseGitFeatures()`` to reset capability flags before parsing a new Git version string so stale flags do not persist if the Git binary changes between polls (:issue:`9388`).
