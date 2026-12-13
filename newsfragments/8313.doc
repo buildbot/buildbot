@@ -1,0 +1,1 @@
+Documented the ``plugins/`` URL prefix for www plugin resources in the Buildbot 4.0 upgrade guide and release notes (:issue:`8313`).

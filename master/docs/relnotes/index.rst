@@ -607,6 +607,9 @@ Bug fixes
 Changes
 -------
 
+- With the switch to React, www plugin resources moved from ``<plugin>/`` to
+  ``plugins/<plugin>/`` relative to the Buildbot base URL.
+  Update external links as described in :ref:`4.0_Upgrading` (:issue:`8313`).
 - Added optional ``locks_acquired_at`` argument to ``master.data.updates.set_step_locks_acquired_at()``.
 - Master and Worker packages have stopped using the deprecated ``distutils`` package and rely on
   setuptools. Worker installation now requires setuptools.
