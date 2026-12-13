@@ -592,7 +592,7 @@ and :class:`Interpolate` objects contain necessary operator overloads to make th
 
     from buildbot.plugins import *
 
-    ShellCommand(command=['make'], doStepIf=Interpolate("worker:os_id")  == 'ubuntu')
+    ShellCommand(command=['make'], doStepIf=Interpolate("%(worker:os_id)s") == 'ubuntu')
 
 In previous code, the value of the comparison can only be computed at runtime, so the result of the
 comparison is actually a renderable which will be computed at the start of the step.
@@ -601,7 +601,7 @@ comparison is actually a renderable which will be computed at the start of the s
 
     from buildbot.plugins import *
 
-    ShellCommand(command=['make'], doStepIf=Interpolate("worker:os_id").in_(['debian', 'ubuntu']))
+    ShellCommand(command=['make'], doStepIf=Interpolate("%(worker:os_id)s").in_(['debian', 'ubuntu']))
 
 'in' operator cannot be overloaded, so we add a simple ``in_`` method to :class:`Property` and
 :class:`Interpolate`.
