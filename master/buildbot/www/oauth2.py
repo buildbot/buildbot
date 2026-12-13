@@ -73,7 +73,7 @@ class OAuth2LoginResource(auth.LoginResource):
         session = request.getSession()
         session.user_info = details
         session.updateSession(request)
-        state = request.args.get(b"state", [b""])[0]
+        state = bytes2unicode(request.args.get(b"state", [b""])[0])
 
         assert self.auth.homeUri is not None
 
