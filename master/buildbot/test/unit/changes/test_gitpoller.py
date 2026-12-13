@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
+from parameterized import parameterized
 from twisted.internet import defer
 from twisted.trial import unittest
 
@@ -2462,12 +2463,13 @@ class TestGitPollerConstructor(
 
     @defer.inlineCallbacks
     def test_reconfig_object_format_switches_default_workdir(self) -> InlineCallbacksType[None]:
+        self.assertIn('object_format', gitpoller.GitPoller.compare_attrs)
         poller = yield self.attachChangeSource(gitpoller.GitPoller("/tmp/git.git", name='reconf'))
         self.assertIsNone(poller.object_format)
         self.assertEqual(poller.workdir, os.path.join('basedir', 'gitpoller-work'))
+        poller.lastRev = {'main': 'a' * 40}
 
         sibling = gitpoller.GitPoller("/tmp/git.git", name='reconf', object_format='sha256')
-        self.assertNotEqual(poller, sibling)
         yield poller.reconfigServiceWithSibling(sibling)
 
         self.assertEqual(poller.object_format, 'sha256')
@@ -2546,21 +2548,31 @@ class TestGitPollerObjectFormat(TestGitPollerBase):
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         self.assertEqual(self.master.data.updates.changesAdded[0]['revision'], new_rev)
 
+    @parameterized.expand([
+        ('git_2_26', '2.26.0', False),
+        ('git_2_27', '2.27.0', True),
+    ])
     @defer.inlineCallbacks
-    def test_poll_explicit_sha1(self) -> InlineCallbacksType[None]:
+    def test_poll_explicit_sha1(
+        self, _name: str, git_version: str, expects_flag: bool
+    ) -> InlineCallbacksType[None]:
         poller = yield self.attachChangeSource(
             gitpoller.GitPoller(
                 self.REPOURL,
-                name='sha1-poller',
+                name=f'sha1-poller-{git_version}',
                 branches=['main'],
                 object_format='sha1',
             )
         )
         rev = 'a' * 40
         sha1_workdir = os.path.join('basedir', 'gitpoller-work')
+        init_cmd = ['git', 'init', '--bare']
+        if expects_flag:
+            init_cmd.append('--object-format=sha1')
+        init_cmd.append(sha1_workdir)
         self.expect_commands(
-            ExpectMasterShell(['git', '--version']).stdout(b'git version 2.29.0\n'),
-            ExpectMasterShell(['git', 'init', '--bare', '--object-format=sha1', sha1_workdir]),
+            ExpectMasterShell(['git', '--version']).stdout(f'git version {git_version}\n'.encode()),
+            ExpectMasterShell(init_cmd),
             ExpectMasterShell([
                 'git',
                 'ls-remote',
@@ -2594,13 +2606,41 @@ class TestGitPollerObjectFormat(TestGitPollerBase):
         self.assertEqual(poller.lastRev, {'main': rev})
 
     @defer.inlineCallbacks
+    def test_poll_explicit_sha1_init_failure_pre_2_27_does_not_probe(
+        self,
+    ) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        poller = yield self.attachChangeSource(
+            gitpoller.GitPoller(
+                self.REPOURL,
+                name='sha1-init-fail-pre-227',
+                branches=['main'],
+                object_format='sha1',
+            )
+        )
+        sha1_workdir = os.path.join('basedir', 'gitpoller-work')
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 2.26.0\n'),
+            ExpectMasterShell(['git', 'init', '--bare', sha1_workdir])
+            .stderr(b'fatal: cannot initialize workdir\n')
+            .exit(128),
+        )
+
+        poller.doPoll.running = True
+        yield poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertLogged('cannot initialize workdir')
+        self.assertNotLogged('uses object format')
+
+    @defer.inlineCallbacks
     def test_poll_object_format_unsupported_git(self) -> InlineCallbacksType[None]:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 2.28.0\n'),
         )
 
         self.poller.doPoll.running = True
-        with self.assertRaisesRegex(OSError, 'object_format requires Git 2.29.0 or newer'):
+        with self.assertRaisesRegex(OSError, "object_format='sha256' requires Git 2.29.0 or newer"):
             yield self.poller.poll()
 
         self.assert_all_commands_ran()
@@ -2781,7 +2821,7 @@ class TestGitPollerObjectFormat(TestGitPollerBase):
         yield poller.poll()
 
         self.assert_all_commands_ran()
-        self.assertEqual(len(self.flushLoggedErrors()), 1)
+        self.assertEqual(len(self.flushLoggedErrors(gitpoller.GitError)), 1)
         # Previous persisted baseline must remain untouched so 'release' will not replay history
         self.assertEqual((yield poller.getState('lastRev', None)), old_state)
         self.assertEqual(poller.lastRev, old_state)
@@ -2907,6 +2947,282 @@ class TestGitPollerObjectFormat(TestGitPollerBase):
         self.assertEqual(self.master.data.updates.changesAdded, [])
 
     @defer.inlineCallbacks
+    def test_poll_format_transition_stopped_before_first_ref_retains_baseline(
+        self,
+    ) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        poller = yield self.attachChangeSource(
+            gitpoller.GitPoller(
+                self.REPOURL,
+                name='stop-before-first-ref-poller',
+                branches=['main'],
+                object_format='sha256',
+            )
+        )
+        old_state = {'main': 'a' * 40}
+        new_main = 'b' * 64
+
+        calls = 0
+
+        def stop_before_first_branch() -> bool:
+            nonlocal calls
+            calls += 1
+            # First call is before fetch, second is before the first ref resolves
+            return calls >= 2
+
+        self.patch(poller, 'poll_should_exit', stop_before_first_branch)
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 2.45.0\n'),
+            ExpectMasterShell([
+                'git',
+                'init',
+                '--bare',
+                '--object-format=sha256',
+                self.POLLER_WORKDIR,
+            ]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/main',
+            ]).stdout(f'{new_main}\trefs/heads/main\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/main:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+                '--',
+            ])
+            .workdir(self.POLLER_WORKDIR)
+            .stdout(b''),
+        )
+
+        yield poller.setState('lastRev', dict(old_state))
+        poller.lastRev = None
+        yield poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertEqual((yield poller.getState('lastRev', None)), old_state)
+        self.assertEqual(poller.lastRev, old_state)
+        self.assertEqual(self.master.data.updates.changesAdded, [])
+
+    @defer.inlineCallbacks
+    def test_poll_format_transition_all_rev_parse_fail_retains_baseline(
+        self,
+    ) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        poller = yield self.attachChangeSource(
+            gitpoller.GitPoller(
+                self.REPOURL,
+                name='all-rev-parse-fail-poller',
+                branches=['main'],
+                object_format='sha256',
+            )
+        )
+        old_state = {'main': 'a' * 40}
+        new_main = 'b' * 64
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 2.45.0\n'),
+            ExpectMasterShell([
+                'git',
+                'init',
+                '--bare',
+                '--object-format=sha256',
+                self.POLLER_WORKDIR,
+            ]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/main',
+            ]).stdout(f'{new_main}\trefs/heads/main\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/main:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+                '--',
+            ])
+            .workdir(self.POLLER_WORKDIR)
+            .stdout(b''),
+            ExpectMasterShell([
+                'git',
+                'rev-parse',
+                'refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+            ])
+            .workdir(self.POLLER_WORKDIR)
+            .exit(128),
+        )
+
+        yield poller.setState('lastRev', dict(old_state))
+        poller.lastRev = None
+        poller.doPoll.running = True
+        yield poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertEqual(len(self.flushLoggedErrors(gitpoller.GitError)), 1)
+        self.assertEqual((yield poller.getState('lastRev', None)), old_state)
+        self.assertEqual(poller.lastRev, old_state)
+        self.assertEqual(self.master.data.updates.changesAdded, [])
+
+    @defer.inlineCallbacks
+    def test_poll_format_transition_checks_resolved_rev_even_if_ls_remote_saw_old_format(
+        self,
+    ) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        old_sha1 = 'a' * 40
+        new_sha256 = 'b' * 64
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 2.45.0\n'),
+            ExpectMasterShell([
+                'git',
+                'init',
+                '--bare',
+                '--object-format=sha256',
+                self.POLLER_WORKDIR,
+            ]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/main',
+            ]).stdout(f'{old_sha1}\trefs/heads/main\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/main:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+                '--',
+            ])
+            .workdir(self.POLLER_WORKDIR)
+            .stdout(b''),
+            ExpectMasterShell([
+                'git',
+                'rev-parse',
+                'refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+            ])
+            .workdir(self.POLLER_WORKDIR)
+            .stdout(f'{new_sha256}\n'.encode()),
+        )
+
+        yield self.poller.setState('lastRev', {'main': old_sha1})
+        self.poller.lastRev = None
+        self.poller.doPoll.running = True
+        yield self.poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertLogged('incompatible Git object format; resetting baseline')
+        yield self.assert_last_rev({'main': new_sha256})
+        self.assertEqual(self.master.data.updates.changesAdded, [])
+
+    @defer.inlineCallbacks
+    def test_poll_format_transition_stopped_without_ls_remote_oid_retains_baseline(
+        self,
+    ) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        poller = yield self.attachChangeSource(
+            gitpoller.GitPoller(self.REPOURL, name='stop-no-oid-poller')
+        )
+        old_state = {'HEAD': 'a' * 40}
+        default_workdir = os.path.join('basedir', 'gitpoller-work')
+
+        calls = 0
+
+        def stop_before_first_branch() -> bool:
+            nonlocal calls
+            calls += 1
+            return calls >= 2
+
+        self.patch(poller, 'poll_should_exit', stop_before_first_branch)
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 2.45.0\n'),
+            ExpectMasterShell(['git', 'init', '--bare', default_workdir]),
+            ExpectMasterShell(['git', 'ls-remote', '--symref', self.REPOURL, 'HEAD']).stdout(b''),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+HEAD:refs/buildbot/raw/' + self.REPOURL_QUOTED + '/HEAD',
+                '--',
+            ])
+            .workdir(default_workdir)
+            .stdout(b''),
+            ExpectMasterShell(['git', 'rev-parse', '--show-object-format'])
+            .workdir(default_workdir)
+            .stdout(b'sha256\n'),
+        )
+
+        yield poller.setState('lastRev', dict(old_state))
+        poller.lastRev = None
+        yield poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertEqual((yield poller.getState('lastRev', None)), old_state)
+        self.assertEqual(poller.lastRev, old_state)
+        self.assertEqual(self.master.data.updates.changesAdded, [])
+
+    @defer.inlineCallbacks
+    def test_poll_format_transition_probe_failure_retains_baseline(
+        self,
+    ) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        poller = yield self.attachChangeSource(
+            gitpoller.GitPoller(self.REPOURL, name='probe-fail-poller', branches=['main'])
+        )
+        old_state = {'main': 'a' * 40}
+        new_main = 'b' * 64
+        default_workdir = os.path.join('basedir', 'gitpoller-work')
+        self.expect_commands(
+            ExpectMasterShell(['git', '--version']).stdout(b'git version 2.45.0\n'),
+            ExpectMasterShell(['git', 'init', '--bare', default_workdir]),
+            ExpectMasterShell([
+                'git',
+                'ls-remote',
+                '--refs',
+                self.REPOURL,
+                'refs/heads/main',
+            ]).stdout(f'{new_main}\trefs/heads/main\n'.encode()),
+            ExpectMasterShell([
+                'git',
+                'fetch',
+                '--progress',
+                self.REPOURL,
+                '+refs/heads/main:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+                '--',
+            ])
+            .workdir(default_workdir)
+            .stdout(b''),
+            ExpectMasterShell([
+                'git',
+                'rev-parse',
+                'refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
+            ])
+            .workdir(default_workdir)
+            .exit(128),
+            ExpectMasterShell(['git', 'rev-parse', '--show-object-format'])
+            .workdir(default_workdir)
+            .exit(128),
+        )
+
+        yield poller.setState('lastRev', dict(old_state))
+        poller.lastRev = None
+        poller.doPoll.running = True
+        yield poller.poll()
+
+        self.assert_all_commands_ran()
+        self.assertEqual(len(self.flushLoggedErrors(gitpoller.GitError)), 1)
+        self.assertEqual((yield poller.getState('lastRev', None)), old_state)
+        self.assertEqual(poller.lastRev, old_state)
+        self.assertEqual(self.master.data.updates.changesAdded, [])
+
+    @defer.inlineCallbacks
     def test_poll_format_transition_setstate_failure_retains_baseline(
         self,
     ) -> InlineCallbacksType[None]:
@@ -3026,17 +3342,19 @@ class TestGitPollerObjectFormat(TestGitPollerBase):
     def test_has_incompatible_object_format_edge_cases(self) -> None:
         sha1 = 'a' * 40
         sha256 = 'b' * 64
-        self.assertFalse(gitpoller._has_incompatible_object_format(sha256, {}))
-        self.assertFalse(gitpoller._has_incompatible_object_format('not-a-hash', {'main': sha1}))
+        self.assertEqual(gitpoller._oid_object_format(sha1), 'sha1')
+        self.assertEqual(gitpoller._oid_object_format(sha256), 'sha256')
+        self.assertIsNone(gitpoller._oid_object_format('not-a-hash'))
+        self.assertFalse(gitpoller._has_incompatible_object_format('sha256', {}))
         self.assertFalse(
             gitpoller._has_incompatible_object_format(
-                sha256,
+                'sha256',
                 {'main': None, 'other': 'short', 'valid': sha256},  # type: ignore[dict-item]
             )
         )
         self.assertTrue(
             gitpoller._has_incompatible_object_format(
-                sha256,
+                'sha256',
                 {'main': None, 'old': sha1, 'new': sha256},  # type: ignore[dict-item]
             )
         )
@@ -3245,50 +3563,6 @@ class TestGitPollerObjectFormat(TestGitPollerBase):
         self.assert_all_commands_ran()
         self.assertLogged('mismatched algorithms')
         self.assertNotLogged('uses object format')
-
-    @defer.inlineCallbacks
-    def test_poll_fetch_failure_pre_229_logs_upgrade_hint_for_sha256_remote(
-        self,
-    ) -> InlineCallbacksType[None]:
-        self.setUpLogging()
-        poller = yield self.attachChangeSource(
-            gitpoller.GitPoller(self.REPOURL, name='pre-229-sha256', branches=['main'])
-        )
-        default_workdir = os.path.join('basedir', 'gitpoller-work')
-        sha256_rev = 'c' * 64
-        self.expect_commands(
-            ExpectMasterShell(['git', '--version']).stdout(b'git version 2.28.0\n'),
-            ExpectMasterShell(['git', 'init', '--bare', default_workdir]),
-            ExpectMasterShell([
-                'git',
-                'ls-remote',
-                '--refs',
-                self.REPOURL,
-                'refs/heads/main',
-            ]).stdout(f'{sha256_rev}\trefs/heads/main\n'.encode()),
-            ExpectMasterShell([
-                'git',
-                'fetch',
-                '--progress',
-                self.REPOURL,
-                '+refs/heads/main:refs/buildbot/' + self.REPOURL_QUOTED + '/heads/main',
-                '--',
-            ])
-            .workdir(default_workdir)
-            .stderr(b'fatal: remote error\n')
-            .exit(128),
-        )
-
-        poller.doPoll.running = True
-        yield poller.poll()
-
-        self.assert_all_commands_ran()
-        self.assertLogged(
-            "uses object format 'sha1', but remote .* advertises 'sha256' object IDs; "
-            r"upgrade to Git 2\.29\.0 or newer and configure object_format='sha256' "
-            "with a separate or empty workdir"
-        )
-        self.assertLogged('remote error')
 
     @defer.inlineCallbacks
     def test_poll_fetch_failure_explicit_object_format_logs_hint_without_probing(
@@ -3673,7 +3947,7 @@ class TestGitPollerSha256BareRepository(
         mixin = GitMixin()
         mixin.setupGit()
         mixin.parseGitFeatures(check_output([git_bin, '--version'], text=True))
-        if not mixin.supports_object_format:
+        if not mixin.supports_sha256:
             raise unittest.SkipTest("git >= 2.29.0 required for --object-format=sha256")
 
         repo_dir = Path(tempfile.mkdtemp(prefix="TestSha256Repository_", dir=os.getcwd()))

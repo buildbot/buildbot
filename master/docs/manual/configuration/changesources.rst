@@ -1100,17 +1100,17 @@ It accepts the following arguments:
 ``object_format``
     (optional) The object format used to initialize the local bare Git repository: ``'sha1'`` or
     ``'sha256'``.
-    The default is ``None``, which leaves the choice to Git.
+    The default is ``None``, which leaves the choice to Git (for example SHA-256 when
+    ``init.defaultObjectFormat=sha256`` or on a Git build whose default object format is SHA-256).
     Set this to ``'sha256'`` when polling a SHA-256 Git repository, or ``'sha1'`` to pin SHA-1
     regardless of Git's environment defaults.
-    Specifying this option requires Git 2.29 or later on the master.
+    ``object_format='sha256'`` requires Git 2.29 or later on the master (older Git versions fail
+    when discovering or fetching a SHA-256 remote); ``object_format='sha1'`` works with any Git
+    version supported by GitPoller (passing ``--object-format=sha1`` on Git 2.27 or later).
     Pollers using different object formats must use separate working directories (the default
-    ``workdir`` switches automatically between ``gitpoller-work`` and ``gitpoller-work-sha256``).
-    Switching object formats requires a separate or empty working directory.
-    Leaving ``object_format=None`` lets Git choose the format (SHA-256 by default on Git 3.0 or
-    with ``init.defaultObjectFormat=sha256``); polling a SHA-1 remote then fails until
-    ``object_format='sha1'`` is pinned with a separate or empty working directory (for example
-    ``workdir='gitpoller-work-sha1'``).
+    ``workdir`` switches automatically between ``gitpoller-work`` and ``gitpoller-work-sha256``);
+    switching formats or pinning ``object_format='sha1'`` after a SHA-256 initialization requires
+    a separate or empty working directory (for example ``workdir='gitpoller-work-sha1'``).
     When a poller encounters stored revisions from a different Git object format, it establishes a
     new baseline from the current remote references without generating changes for commits already
     present; subsequent commits are processed normally.

@@ -63,12 +63,12 @@ def _oid_object_format(oid: str) -> Literal['sha1', 'sha256'] | None:
     return 'sha256' if len(oid) == 64 else 'sha1'
 
 
-def _has_incompatible_object_format(rev: str, last_rev: dict[str, str]) -> bool:
-    """Return True if *rev* is a full Git object ID whose hash length disagrees
-    with any full Git object ID persisted in *last_rev*."""
-    if GIT_REVISION_RE.fullmatch(rev) is None:
-        return False
-    expected_len = len(rev)
+def _has_incompatible_object_format(
+    expected_format: Literal['sha1', 'sha256'], last_rev: dict[str, str]
+) -> bool:
+    """Return True if any full Git object ID persisted in *last_rev* disagrees
+    with *expected_format*."""
+    expected_len = 64 if expected_format == 'sha256' else 40
     return any(
         isinstance(saved, str)
         and GIT_REVISION_RE.fullmatch(saved) is not None
@@ -298,8 +298,8 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
             if has_ssh_private_key:
                 raise OSError('SSH private keys require Git 2.3.0 or newer')
 
-        if self.object_format is not None and not self.supports_object_format:
-            raise OSError('object_format requires Git 2.29.0 or newer')
+        if self.object_format == 'sha256' and not self.supports_sha256:
+            raise OSError("object_format='sha256' requires Git 2.29.0 or newer")
 
     def activate(self) -> defer.Deferred[None]:
         try:
@@ -457,7 +457,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         try:
             assert self.workdir is not None
             init_args = ['--bare']
-            if self.object_format is not None:
+            if self.object_format is not None and self.supports_object_format:
                 init_args.append(f'--object-format={self.object_format}')
             init_args.append(self.workdir)
             yield self._dovccmd('init', init_args)
@@ -507,21 +507,12 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                     if workdir_fmt is None:
                         workdir_fmt = yield self._detect_workdir_object_format()
                     if workdir_fmt is not None and remote_fmt != workdir_fmt:
-                        if not self.supports_object_format:
-                            log.msg(
-                                f"gitpoller: workdir '{self.workdir}' uses object format "
-                                f"'{workdir_fmt}', but remote '{self.repourl}' advertises "
-                                f"'{remote_fmt}' object IDs; upgrade to Git 2.29.0 or newer "
-                                f"and configure object_format='{remote_fmt}' with a separate "
-                                f"or empty workdir"
-                            )
-                        else:
-                            log.msg(
-                                f"gitpoller: workdir '{self.workdir}' uses object format "
-                                f"'{workdir_fmt}', but remote '{self.repourl}' advertises "
-                                f"'{remote_fmt}' object IDs; configure "
-                                f"object_format='{remote_fmt}' with a separate or empty workdir"
-                            )
+                        log.msg(
+                            f"gitpoller: workdir '{self.workdir}' uses object format "
+                            f"'{workdir_fmt}', but remote '{self.repourl}' advertises "
+                            f"'{remote_fmt}' object IDs; configure "
+                            f"object_format='{remote_fmt}' with a separate or empty workdir"
+                        )
                 log.msg(e.args[0])
                 return
 
@@ -530,6 +521,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
 
         previous_last_rev = dict(self.lastRev)
         resetting_baseline = False
+        checked_object_format = False
         all_refs_resolved = True
         revs = {}
         log.msg(f'gitpoller: processing changes from "{self.repourl}"')
@@ -545,18 +537,34 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                 rev = yield self._dovccmd(
                     'rev-parse', [self._tracker_ref(self.repourl, ref)], path=self.workdir
                 )
-                if self.lastRev and _has_incompatible_object_format(rev, self.lastRev):
-                    log.msg(
-                        f'gitpoller: persisted revisions for "{self.repourl}" use an incompatible '
-                        f'Git object format; resetting baseline'
-                    )
-                    resetting_baseline = True
-                    self.lastRev = {}
+                if not checked_object_format and self.lastRev:
+                    rev_format = _oid_object_format(rev)
+                    if rev_format is not None:
+                        checked_object_format = True
+                        if _has_incompatible_object_format(rev_format, self.lastRev):
+                            log.msg(
+                                f'gitpoller: persisted revisions for "{self.repourl}" use an '
+                                f'incompatible Git object format; resetting baseline'
+                            )
+                            resetting_baseline = True
+                            self.lastRev = {}
                 revs[branch] = rev
                 yield self._process_changes(rev, branch)
             except Exception:
                 all_refs_resolved = False
                 log.err(_why=f"trying to poll branch {branch} of {self.repourl}")
+
+        if not all_refs_resolved and not resetting_baseline and not revs and previous_last_rev:
+            # If a format transition was interrupted before any ref resolved, keep the previous
+            # baseline intact so the next poll resets cleanly instead of storing {}.
+            workdir_fmt = self.object_format
+            if workdir_fmt is None:
+                workdir_fmt = yield self._detect_workdir_object_format()
+            if workdir_fmt is None or _has_incompatible_object_format(
+                workdir_fmt, previous_last_rev
+            ):
+                self.lastRev = previous_last_rev
+                return
 
         if resetting_baseline and not all_refs_resolved:
             # Keep the previous baseline intact when a format transition does not
