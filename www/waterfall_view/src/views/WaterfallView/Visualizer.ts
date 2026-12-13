@@ -61,7 +61,6 @@ export class Visualizer {
   header!: d3.Selection<HTMLDivElement, unknown, null, unknown>;
   chart!: d3.Selection<SVGGElement, unknown, null, unknown>;
   headerSvg!: d3.Selection<SVGGElement, unknown, null, unknown>;
-  containerWidth!: number;
   contentWidth!: number;
   containerHeight!: number;
   contentHeight!: number;
@@ -169,26 +168,16 @@ export class Visualizer {
       return;
     }
 
-    this.setContentWidth();
+    this.layoutXAxis();
     this.setContentHeight();
 
     this.drawBuilds();
-
-    this.drawXAxis();
     this.drawYAxis();
   }
 
   getClassForBuilderResults(builder: Builder) {
     const builds = this.builderToBuilds.get(builder.builderid);
     return results2class(builds === undefined ? null : builds[0], null);
-  }
-
-  getHeaderHeight() {
-    let maxNameLength = 0;
-    for (const builder of this.builders) {
-      maxNameLength = Math.max(builder.name.length, maxNameLength);
-    }
-    return Math.max(100, maxNameLength * 3);
   }
 
   createElements() {
@@ -204,30 +193,34 @@ export class Visualizer {
       .attr('transform', `translate(${ls.margin.left}, ${ls.margin.top})`)
       .attr('class', 'chart');
 
-    const height = this.getHeaderHeight();
-    this.waterfall.select('.header').style('height', height);
-
-    this.headerSvg = this.header
-      .append('svg')
-      .append('g')
-      .attr('transform', `translate(${ls.margin.left}, ${height})`)
-      .attr('class', 'header');
+    this.headerSvg = this.header.append('svg').append('g').attr('class', 'header');
   }
 
-  setContentWidth() {
-    const totalMargins = this.layoutSettings.margin.right + this.layoutSettings.margin.left;
+  layoutXAxis() {
+    const {left, right} = this.layoutSettings.margin;
+    this.contentWidth = this.builders.length * this.minColumnWidth;
+    this.drawXAxis();
 
-    const availableWidth = this.rootEl.offsetWidth - totalMargins;
-    const minRequiredWidth = this.builders.length * this.minColumnWidth;
+    // Measure at minimum column width, where rotated labels overhang the chart the most.
+    const bounds = this.headerSvg.node()!.getBBox();
+    const labelPadding = 2; // Leave room for glyphs painted just outside their SVG bounds.
+    const rightMargin = Math.max(
+      right,
+      Math.ceil(bounds.x + bounds.width - this.contentWidth) + labelPadding,
+    );
+    const minWidth = `${left + this.contentWidth + rightMargin}px`;
+    this.header.style('min-width', minWidth);
+    this.innerContentEl.style.minWidth = minWidth;
 
-    const expand = availableWidth >= minRequiredWidth;
+    const height = Math.max(100, Math.ceil(-bounds.y) + labelPadding);
+    this.headerEl.style.height = `${height}px`;
+    this.headerSvg.attr('transform', `translate(${left}, ${height})`);
 
-    const width = expand ? '100%' : `${minRequiredWidth + totalMargins}px`;
-    this.waterfall.select('.inner-content').style('width', width);
-    this.waterfall.select('.header-content').style('width', width);
-
-    this.contentWidth = expand ? availableWidth : minRequiredWidth;
-    this.containerWidth = this.contentWidth + totalMargins;
+    const availableWidth = this.contentEl.clientWidth - left - rightMargin;
+    if (availableWidth > this.contentWidth) {
+      this.contentWidth = availableWidth;
+      this.drawXAxis();
+    }
   }
 
   setContentHeight() {
@@ -244,17 +237,13 @@ export class Visualizer {
     this.containerHeight = this.contentHeight + totalMargins;
 
     this.container.style('height', `${this.containerHeight}px`);
-
-    const headerHeight = this.getHeaderHeight();
-    this.waterfall.select('div.header').style('height', headerHeight + 'px');
-    this.headerSvg.attr('transform', `translate(${ls.margin.left}, ${headerHeight})`);
   }
 
   getScaleX() {
     return d3
       .scaleBand()
       .domain(this.builders.map((builder) => builder.builderid.toString()))
-      .rangeRound([0, this.contentWidth])
+      .range([0, this.contentWidth])
       .padding(0.05);
   }
 
