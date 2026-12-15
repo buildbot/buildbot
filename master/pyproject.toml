@@ -112,7 +112,7 @@ zstd = [
     'zstandard>=0.23.0',
 ]
 configurable = [
-    'evalidate >= 2.0.0',
+    'evalidate>=2.1.9',
 ]
 
 [project.urls]

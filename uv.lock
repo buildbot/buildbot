@@ -495,7 +495,7 @@ requires-dist = [
     { name = "buildbot-www", marker = "extra == 'bundle'", editable = "www/base" },
     { name = "croniter", specifier = ">=1.3.0" },
     { name = "docutils", marker = "extra == 'docs'", specifier = ">=0.16.0" },
-    { name = "evalidate", marker = "extra == 'configurable'", specifier = ">=2.0.0" },
+    { name = "evalidate", marker = "extra == 'configurable'", specifier = ">=2.1.9" },
     { name = "idna", marker = "extra == 'tls'", specifier = ">=0.6" },
     { name = "jinja2", specifier = ">=2.1" },
     { name = "lz4", marker = "extra == 'test'" },
@@ -1459,11 +1459,11 @@ wheels = [
 
 [[package]]
 name = "evalidate"
-version = "2.1.4"
+version = "2.1.9"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/b5/50/5a02fdfa72f380cb7c64f5acc91a282a3ba97fb8a4320ad328086cc9bcfb/evalidate-2.1.4.tar.gz", hash = "sha256:86b574117c839e7479b04efccd07eb2ef55669bfcbb2bbb59ea1bdf6d1c7d0ab", size = 1190139, upload-time = "2026-03-02T15:50:00.601Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c9/d1/92ddcc6563f3df908bc4bae6a3d782644e665d8fccde09d27678a3c1c522/evalidate-2.1.9.tar.gz", hash = "sha256:56d19056e5aaf401bfc1904732e57f8c02d11f8290f649b183315a203773b78e", size = 15630, upload-time = "2026-11-22T15:01:14.235Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7a/a3/651a90aa0b4cc1dc3c7905de3a8f2173ecc6dfb997318f042957521d4e8a/evalidate-2.1.4-py3-none-any.whl", hash = "sha256:e295098e7f7eeaf1c77c82f315180eef152280bd94f464eda2e093425f97fffb", size = 13088, upload-time = "2026-03-02T15:50:02.293Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/a9/027c1ce956bdd449cb6f6c1cb7e8a9d519897cfc08087f597bea9a143940/evalidate-2.1.9-py3-none-any.whl", hash = "sha256:5bd564a5dbd866f2a5f25d1cb7ee3db344d8b347fc66ac356f6cbb78b20e5274", size = 14254, upload-time = "2026-11-22T15:01:12.956Z" },
 ]
 
 [[package]]
