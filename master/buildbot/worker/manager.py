@@ -175,7 +175,7 @@ class WorkerManager(MeasuredBuildbotServiceManager):
             info = yield conn.remoteGetWorkerInfo()
             log.msg(f"Got workerinfo from '{workerName}'")
         except Exception as e:
-            log.msg(f"Failed to communicate with worker '{workerName}'\n{e}".format(workerName, e))
+            log.msg(f"Failed to communicate with worker '{workerName}'\n{e}")
             raise
 
         # another connection from the worker may have been accepted meanwhile
