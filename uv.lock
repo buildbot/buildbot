@@ -2885,15 +2885,15 @@ wheels = [
 
 [[package]]
 name = "pypugjs"
-version = "6.0.1"
+version = "7.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "charset-normalizer" },
     { name = "six" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4a/87/affc5409f72090102295843a456c0524a6aae5f55a8b5d6661e59b9a2260/pypugjs-6.0.1.tar.gz", hash = "sha256:f7ffbf98ae9f323f55671a8a1c70f8a164bd5b659ae53ea600a2a57a1895b87b", size = 34608, upload-time = "2025-10-27T19:31:19.403Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/55/4a/6c1dd8955f3676f2350323b265c2a4ee8f438bb76be59b3b5c2f0464912f/pypugjs-7.0.0.tar.gz", hash = "sha256:95bb872afe09a0fa367b589e43b623924e4dd8201a6d61562c0b21614a8a4e67", size = 35768, upload-time = "2026-07-16T14:38:20.543Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/31/b8/ec4c917c50a5ea039b8475d4689f4a3374144fa0addc14ca8f39f822f9be/pypugjs-6.0.1-py2.py3-none-any.whl", hash = "sha256:296c71b9c120062aa3321d97b288c78abe2fcbac11f2c70e472713de4b2b2e91", size = 37015, upload-time = "2025-10-27T19:31:17.773Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/35/a52f4f85b09a110be957bf0475f78c74427409ebf6de58caaff5d3292ad7/pypugjs-7.0.0-py2.py3-none-any.whl", hash = "sha256:dbd5dffcb38a8962da019f1721c1a1cb99711e786907307e11d51fb993cff5b6", size = 38043, upload-time = "2026-07-16T14:38:19.234Z" },
 ]
 
 [[package]]
