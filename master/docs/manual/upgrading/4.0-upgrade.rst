@@ -31,6 +31,14 @@ The following plugins are maintained as part of Buildbot and can be upgraded sea
  - ``buildbot-grid-view``
  - ``buildbot-waterfall-view``
 
+Plugin URLs
+~~~~~~~~~~~
+
+When switching from AngularJS to React, update any direct links to www plugin resources stored in other systems.
+The React frontend serves these resources under ``plugins/`` relative to the Buildbot base URL.
+For example, if the plugin key in ``c['www']['plugins']`` is ``reports``, change ``reports/index.html`` to ``plugins/reports/index.html``.
+The optional React frontend in Buildbot 3.9 already used this prefix.
+
 Custom plugins
 ~~~~~~~~~~~~~~
 
