@@ -1,0 +1,1 @@
+:bb:chsrc:`GitPoller` now preserves the last known revisions of branches it could not check during an interrupted or failed poll.

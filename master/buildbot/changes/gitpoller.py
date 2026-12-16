@@ -433,17 +433,21 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                 log.msg(e.args[0])
                 return
 
-        if self.lastRev is None:
-            self.lastRev = yield self.getState('lastRev', {})
+        last_rev = self.lastRev
+        if last_rev is None:
+            last_rev = yield self.getState('lastRev', {})
+            self.lastRev = last_rev
 
         revs = {}
+        skipped_or_failed = False
         log.msg(f'gitpoller: processing changes from "{self.repourl}"')
         for ref in refs:
             branch = ref if not trim_ref_head else self._trim_prefix(ref, 'refs/heads/')
             try:
-                if self.poll_should_exit():  # pragma: no cover
+                if self.poll_should_exit():
                     # Note that we still want to update the last known revisions for the branches
                     # we did process
+                    skipped_or_failed = True
                     break
 
                 rev = yield self._dovccmd(
@@ -452,10 +456,15 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                 revs[branch] = rev
                 yield self._process_changes(rev, branch)
             except Exception:
+                skipped_or_failed = True
                 log.err(_why=f"trying to poll branch {branch} of {self.repourl}")
 
-        self.lastRev = revs
-        yield self.setState('lastRev', self.lastRev)
+        if skipped_or_failed:
+            revs = {**last_rev, **revs}
+        # Only update the cache if it was not cleared or replaced while polling (e.g. reconfig).
+        if self.lastRev is last_rev:
+            self.lastRev = revs
+        yield self.setState('lastRev', revs)
 
     @async_to_deferred
     async def _get_refs(self, git_auth_files_path: str) -> tuple[list[str], bool]:
