@@ -398,10 +398,10 @@ class GitExtractor(SourceStampExtractor):
     @defer.inlineCallbacks
     def parseStatus(self, res: bytes) -> InlineCallbacksType[None]:
         # The current branch is marked by '*' at the start of the
-        # line, followed by the branch name and the SHA1.
+        # line, followed by the branch name and the commit hash.
         #
         # Branch names may contain pretty much anything but whitespace.
-        m = re.search(rb'^\* (\S+)\s+([0-9a-f]{40})', res, re.MULTILINE)
+        m = re.search(rb'^\* (\S+)\s+([0-9a-f]{64}|[0-9a-f]{40})(?=\s|$)', res, re.MULTILINE)
         if m:
             self.baserev = m.group(2)
             self.branch = m.group(1)

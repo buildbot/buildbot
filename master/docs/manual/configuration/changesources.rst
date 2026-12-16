@@ -1059,9 +1059,11 @@ It accepts the following arguments:
 
 ``workdir``
     The directory where the poller should keep its local repository.
-    The default is :samp:`gitpoller_work`.
+    GitPoller detects the object format from the remote repository.
+    The default is :samp:`gitpoller-work` for SHA-1 and :samp:`gitpoller-work-sha256` for SHA-256.
+    SHA-256 repositories require Git 2.29 or later on the master.
     If this is a relative path, it will be interpreted relative to the master's basedir.
-    Multiple Git pollers can share the same directory.
+    Multiple Git pollers can share the same directory if their repositories use the same object format.
 
 ``only_tags``
     Determines if the GitPoller should poll for new tags in the git repository.

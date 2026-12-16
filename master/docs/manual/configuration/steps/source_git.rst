@@ -12,6 +12,12 @@ The :bb:step:`Git` build step clones or updates a `Git <http://git.or.cz/>`_ rep
 .. note::
 
    Buildbot supports Git version 1.2.0 or later.
+   SHA-256 repositories require Git 2.29 or later on the worker.
+   A fresh :command:`git clone` automatically detects the repository's object format.
+
+   When switching from SHA-1 to SHA-256, use ``mode='full'`` with ``method='clobber'``
+   to replace the existing checkout.
+   When using ``method='copy'`, remove the cached ``source`` directory instead.
 
 .. code-block:: python
 

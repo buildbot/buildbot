@@ -32,6 +32,7 @@ from buildbot.steps.source.base import Source
 from buildbot.steps.worker import CompositeStepMixin
 from buildbot.util.git import RC_SUCCESS
 from buildbot.util.git import GitStepMixin
+from buildbot.util.git import oid_object_format
 from buildbot.util.git_credential import GitCredentialOptions
 from buildbot.util.git_credential import add_user_password_to_credentials
 
@@ -44,7 +45,6 @@ if TYPE_CHECKING:
 twlog = Logger()
 
 
-GIT_HASH_LENGTH = 40
 COMBINE_FILTER_RESERVED_CHARS = frozenset('~!@#$^&*()[]{}\\;",<>?\'+%')
 SPARSE_CHECKOUT_MARKER = 'buildbot.sparseCheckout'
 # Disallows every transport, including the ones a user allowed per protocol
@@ -360,7 +360,7 @@ class Git(Source, GitStepMixin):
     def parseGotRevision(self, _: Any = None) -> InlineCallbacksType[int]:
         stdout = yield self._dovccmd(['rev-parse', 'HEAD'], collectStdout=True)
         revision = stdout.strip()
-        if len(revision) != GIT_HASH_LENGTH:
+        if oid_object_format(revision) is None:
             raise buildstep.BuildStepFailed()
         log.msg(f"Got Git revision {revision}")
         self.updateSourceProperty('got_revision', revision)
