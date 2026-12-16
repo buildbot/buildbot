@@ -96,7 +96,7 @@ tls = [
 ]
 
 docs = [
-    'docutils>=0.16.0',
+    'docutils>=0.23.1',
     'sphinx>=3.2.0',
     'sphinx-rtd-theme>=0.5',
     'sphinxcontrib-spelling',
