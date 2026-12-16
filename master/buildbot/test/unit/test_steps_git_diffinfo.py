@@ -19,25 +19,17 @@ from typing import TYPE_CHECKING
 
 from twisted.trial import unittest
 
-if TYPE_CHECKING:
-    from twisted.internet import defer
-
 from buildbot.process import results
 from buildbot.steps import gitdiffinfo
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import TestBuildStepMixin
 
-try:
-    import unidiff
-except ImportError:
-    unidiff = None
+if TYPE_CHECKING:
+    from twisted.internet import defer
 
 
 class TestDiffInfo(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
-    if not unidiff:
-        skip = 'unidiff is required for GitDiffInfo tests'
-
     def setUp(self) -> defer.Deferred[None]:  # type: ignore[override]
         self.setup_test_reactor()
         return self.setup_test_build_step()
