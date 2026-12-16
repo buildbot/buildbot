@@ -13,7 +13,7 @@
 #
 # Copyright Buildbot Team Members
 
-"""increase build_properties.value and buildset_properties.property_value to LONGTEXT on MySQL
+"""increase property value columns to LONGTEXT on MySQL
 
 Revision ID: 068
 Revises: 067
@@ -57,6 +57,15 @@ def upgrade() -> None:
             nullable=False,
         )
 
+    with op.batch_alter_table("change_properties") as batch_op:
+        batch_op.alter_column(
+            "property_value",
+            existing_type=sa.Text(),
+            type_=mysql.LONGTEXT(),
+            existing_nullable=False,
+            nullable=False,
+        )
+
 
 def downgrade() -> None:
     if op.get_bind().dialect.name != "mysql":
@@ -72,6 +81,15 @@ def downgrade() -> None:
         )
 
     with op.batch_alter_table("buildset_properties") as batch_op:
+        batch_op.alter_column(
+            "property_value",
+            existing_type=mysql.LONGTEXT(),
+            type_=sa.Text(),
+            existing_nullable=False,
+            nullable=False,
+        )
+
+    with op.batch_alter_table("change_properties") as batch_op:
         batch_op.alter_column(
             "property_value",
             existing_type=mysql.LONGTEXT(),

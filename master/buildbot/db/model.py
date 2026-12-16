@@ -442,8 +442,13 @@ class Model(base.DBConnectorComponent):
             nullable=False,
         ),
         sa.Column('property_name', sa.String(model_config.property_name_length), nullable=False),
-        # JSON-encoded tuple of (value, source)
-        sa.Column('property_value', sa.Text, nullable=False),
+        # JSON-encoded tuple of (value, source). MySQL TEXT is limited to 64KiB;
+        # use LONGTEXT so large property values can be stored.
+        sa.Column(
+            'property_value',
+            sa.Text().with_variant(sa.dialects.mysql.LONGTEXT, "mysql"),
+            nullable=False,
+        ),
     )
 
     # users associated with this change; this allows multiple users for

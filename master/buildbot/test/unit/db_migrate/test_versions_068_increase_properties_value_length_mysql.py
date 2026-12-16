@@ -58,6 +58,15 @@ class Migration(migration.MigrateTestMixin, unittest.TestCase):
         )
         buildset_properties.create(bind=conn)
 
+        change_properties = sautils.Table(
+            'change_properties',
+            metadata,
+            sa.Column('changeid', sa.Integer, nullable=False),
+            sa.Column('property_name', sa.String(256), nullable=False),
+            sa.Column('property_value', sa.Text, nullable=False),
+        )
+        change_properties.create(bind=conn)
+
         conn.execute(
             build_properties.insert(),
             [
@@ -79,6 +88,16 @@ class Migration(migration.MigrateTestMixin, unittest.TestCase):
                 }
             ],
         )
+        conn.execute(
+            change_properties.insert(),
+            [
+                {
+                    "changeid": 1,
+                    "property_name": "small",
+                    "property_value": '["ok", "test"]',
+                }
+            ],
+        )
         conn.commit()
 
     def test_update(self) -> Deferred[None]:
@@ -89,6 +108,7 @@ class Migration(migration.MigrateTestMixin, unittest.TestCase):
             metadata = sa.MetaData()
             build_properties = sautils.Table('build_properties', metadata, autoload_with=conn)
             buildset_properties = sautils.Table('buildset_properties', metadata, autoload_with=conn)
+            change_properties = sautils.Table('change_properties', metadata, autoload_with=conn)
 
             if conn.dialect.name == 'mysql':
                 # Confirm MySQL columns were widened past TEXT (64KiB).
@@ -99,6 +119,10 @@ class Migration(migration.MigrateTestMixin, unittest.TestCase):
                 self.assertIn(
                     'longtext',
                     str(buildset_properties.c.property_value.type).lower(),
+                )
+                self.assertIn(
+                    'longtext',
+                    str(change_properties.c.property_value.type).lower(),
                 )
 
             # Existing rows must survive the migration unchanged.
@@ -114,6 +138,16 @@ class Migration(migration.MigrateTestMixin, unittest.TestCase):
                     sa.select(
                         buildset_properties.c.property_name,
                         buildset_properties.c.property_value,
+                    )
+                ).fetchall()
+            )
+            self.assertEqual(rows, [('small', '["ok", "test"]')])
+
+            rows = list(
+                conn.execute(
+                    sa.select(
+                        change_properties.c.property_name,
+                        change_properties.c.property_value,
                     )
                 ).fetchall()
             )
@@ -141,6 +175,16 @@ class Migration(migration.MigrateTestMixin, unittest.TestCase):
                     }
                 ],
             )
+            conn.execute(
+                change_properties.insert(),
+                [
+                    {
+                        "changeid": 2,
+                        "property_name": "large",
+                        "property_value": _LARGE_PROPERTY_VALUE,
+                    }
+                ],
+            )
             conn.commit()
 
             value = conn.execute(
@@ -151,6 +195,13 @@ class Migration(migration.MigrateTestMixin, unittest.TestCase):
             value = conn.execute(
                 sa.select(buildset_properties.c.property_value).where(
                     buildset_properties.c.property_name == 'large'
+                )
+            ).scalar()
+            self.assertEqual(value, _LARGE_PROPERTY_VALUE)
+
+            value = conn.execute(
+                sa.select(change_properties.c.property_value).where(
+                    change_properties.c.property_name == 'large'
                 )
             ).scalar()
             self.assertEqual(value, _LARGE_PROPERTY_VALUE)

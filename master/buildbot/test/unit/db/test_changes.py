@@ -372,6 +372,29 @@ class Tests(TestReactorMixin, unittest.TestCase):
         self.assertEqual(changeid, [14])
 
     @defer.inlineCallbacks
+    def test_addChange_large_property_value(self) -> InlineCallbacksType[None]:
+        # Larger than MySQL TEXT (65535 bytes); must succeed with LONGTEXT.
+        large_value = 'x' * 70000
+        changeid = yield self.db.changes.addChange(
+            author='dustin',
+            committer='justin',
+            files=['README'],
+            comments='large property',
+            revision='2d6caa52',
+            when_timestamp=epoch2datetime(266738400),
+            branch='master',
+            category=None,
+            revlink=None,
+            properties={'large': (large_value, 'Change')},
+            repository='',
+            codebase='cb',
+            project='',
+        )
+        chdict = yield self.db.changes.getChange(changeid)
+        assert chdict is not None
+        self.assertEqual(chdict.properties, {'large': (large_value, 'Change')})
+
+    @defer.inlineCallbacks
     def test_addChange(self) -> InlineCallbacksType[None]:
         self.reactor.advance(SOMETIME)
         changeid = yield self.db.changes.addChange(
