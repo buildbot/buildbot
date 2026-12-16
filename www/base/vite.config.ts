@@ -86,6 +86,16 @@ export default defineConfig({
           dest: '',
           rename: {stripBase: true, name: 'browser-warning.css'},
         },
+        {
+          src: 'src/styles/themes/*.css',
+          dest: 'themes',
+          rename: {stripBase: true},
+        },
+        {
+          src: 'src/styles/themes/*.css',
+          dest: 'themes/builtin',
+          rename: {stripBase: true},
+        },
       ],
     }),
     checker({typescript: true, eslint: {lintCommand: 'eslint', useFlatConfig: true}}),

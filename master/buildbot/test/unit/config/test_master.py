@@ -1023,6 +1023,12 @@ class MasterConfig_loaders(ConfigErrorsMixin, unittest.TestCase):
 
     @parameterized.expand([
         ('custom_templates_dir', 'custom_templates_dir', "no effect since the React frontend"),
+        (
+            'theme',
+            'theme',
+            "write each '<name>': '<value>' entry as '--<name>: <value>;' inside "
+            "':root { color-scheme: light; ... }' in <custom_themes_dir>/light.css",
+        ),
     ])
     def test_load_www_removed(self, _name: str, key: str, hint: str) -> None:
         with capture_config_errors() as errors:
