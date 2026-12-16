@@ -55,21 +55,18 @@ class TestGit(
     sourcesteps.SourceStepMixin, config.ConfigErrorsMixin, TestReactorMixin, unittest.TestCase
 ):
     stepClass = git.Git
+    SHA256_REV = '7229eab1bb426b3e002cdcff7baea9c1d2379afc4e564ca9f64ae6c3b774573d'
 
     def setUp(self) -> defer.Deferred[None]:  # type: ignore[override]
         self.setup_test_reactor()
         self.sourceName = self.stepClass.__name__
         return self.setup_test_build_step()
 
-    def test_mode_full_sha256_revision(self) -> defer.Deferred[None]:
-        sha256_rev = '7229eab1bb426b3e002cdcff7baea9c1d2379afc4e564ca9f64ae6c3b774573d'
+    def _setup_full_clone(self, revision: str | None = None) -> None:
+        repourl = 'http://github.com/buildbot/buildbot.git'
         self.setup_step(
-            self.stepClass(
-                repourl='http://github.com/buildbot/buildbot.git',
-                mode='full',
-                method='clean',
-            ),
-            {'revision': sha256_rev},
+            self.stepClass(repourl=repourl, mode='full', method='clean'),
+            {'revision': revision} if revision else None,
         )
         self.expect_commands(
             ExpectShell(workdir='wkdir', command=['git', '--version'])
@@ -77,33 +74,35 @@ class TestGit(
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
-            ExpectShell(
-                workdir='wkdir',
-                command=[
-                    'git',
-                    'clone',
-                    'http://github.com/buildbot/buildbot.git',
-                    '.',
-                    '--progress',
-                ],
-            ).exit(0),
-            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', sha256_rev]).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'clone', repourl, '.', '--progress']).exit(
+                0
+            ),
+        )
+
+    def _expect_sha256_checkout(self) -> None:
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', self.SHA256_REV]).exit(
+                0
+            ),
             ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
-            .stdout(sha256_rev)
+            .stdout(self.SHA256_REV)
             .exit(0),
         )
         self.expect_outcome(result=SUCCESS)
-        self.expect_property('got_revision', sha256_rev, self.sourceName)
+        self.expect_property('got_revision', self.SHA256_REV, self.sourceName)
+
+    def test_mode_full_sha256_revision(self) -> defer.Deferred[None]:
+        self._setup_full_clone(self.SHA256_REV)
+        self._expect_sha256_checkout()
         return self.run_step()
 
     def test_mode_incremental_sha256_revision_cached(self) -> defer.Deferred[None]:
-        sha256_rev = '7229eab1bb426b3e002cdcff7baea9c1d2379afc4e564ca9f64ae6c3b774573d'
         self.setup_step(
             self.stepClass(
                 repourl='http://github.com/buildbot/buildbot.git',
                 mode='incremental',
             ),
-            {'revision': sha256_rev},
+            {'revision': self.SHA256_REV},
         )
         self.expect_commands(
             ExpectShell(workdir='wkdir', command=['git', '--version'])
@@ -112,19 +111,15 @@ class TestGit(
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files(['.git']).exit(0),
             ExpectShell(
-                workdir='wkdir', command=['git', '--no-lazy-fetch', 'cat-file', '-e', sha256_rev]
+                workdir='wkdir',
+                command=['git', '--no-lazy-fetch', 'cat-file', '-e', self.SHA256_REV],
             ).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=['git', 'config', '--local', '--get', '--bool', 'buildbot.sparseCheckout'],
             ).exit(1),
-            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', sha256_rev]).exit(0),
-            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
-            .stdout(sha256_rev)
-            .exit(0),
         )
-        self.expect_outcome(result=SUCCESS)
-        self.expect_property('got_revision', sha256_rev, self.sourceName)
+        self._expect_sha256_checkout()
         return self.run_step()
 
     @parameterized.expand([
@@ -135,29 +130,8 @@ class TestGit(
     def test_mode_full_invalid_revision(
         self, _name: str, bad_revision: str
     ) -> defer.Deferred[None]:
-        self.setup_step(
-            self.stepClass(
-                repourl='http://github.com/buildbot/buildbot.git',
-                mode='full',
-                method='clean',
-            )
-        )
+        self._setup_full_clone()
         self.expect_commands(
-            ExpectShell(workdir='wkdir', command=['git', '--version'])
-            .stdout('git version 2.45.0')
-            .exit(0),
-            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files().exit(0),
-            ExpectShell(
-                workdir='wkdir',
-                command=[
-                    'git',
-                    'clone',
-                    'http://github.com/buildbot/buildbot.git',
-                    '.',
-                    '--progress',
-                ],
-            ).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
             .stdout(bad_revision)
             .exit(0),

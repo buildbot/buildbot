@@ -20,6 +20,7 @@ import json
 import sys
 from typing import TYPE_CHECKING
 
+from parameterized import parameterized
 from twisted.internet import defer
 from twisted.trial import unittest
 
@@ -147,20 +148,29 @@ class createJobfile(unittest.TestCase):
     def test_GitExtractor_parseStatus_sha1_and_sha256(self) -> InlineCallbacksType[None]:
         for rev in (b"a" * 40, b"b" * 64):
             for suffix in (b" commit message\n", b""):
-                sse = tryclient.GitExtractor(None, None, None)  # type: ignore[arg-type]
+                sse = tryclient.GitExtractor(".", None, None)
                 self.patch(sse, "readConfig", lambda: defer.succeed(b""))
                 self.patch(sse, "parseTrackingBranch", lambda _cfg: defer.succeed(None))
                 yield sse.parseStatus(b"* main " + rev + suffix)
                 self.assertEqual(sse.branch, b"main")
                 self.assertEqual(sse.baserev, rev)
 
+    @parameterized.expand([
+        ("too_short_sha1", b"a" * 39),
+        ("too_long_sha1", b"b" * 41),
+        ("too_short_sha256", b"c" * 63),
+        ("too_long_sha256", b"d" * 65),
+        ("invalid_suffix_sha1", b"e" * 40 + b"z"),
+        ("invalid_suffix_sha256", b"f" * 64 + b"z"),
+    ])
     @defer.inlineCallbacks
-    def test_GitExtractor_parseStatus_rejects_malformed_hashes(self) -> InlineCallbacksType[None]:
-        for bad_rev in (b"a" * 39, b"a" * 41, b"b" * 63, b"b" * 65, b"a" * 40 + b"z"):
-            sse = tryclient.GitExtractor(None, None, None)  # type: ignore[arg-type]
-            self.patch(tryclient, "output", lambda _msg: None)
-            with self.assertRaises(SystemExit):
-                yield sse.parseStatus(b"* main " + bad_rev + b" commit message\n")
+    def test_GitExtractor_parseStatus_rejects_malformed_hashes(
+        self, _name: str, bad_rev: bytes
+    ) -> InlineCallbacksType[None]:
+        sse = tryclient.GitExtractor(".", None, None)
+        self.patch(tryclient, "output", lambda _msg: None)
+        with self.assertRaises(SystemExit):
+            yield sse.parseStatus(b"* main " + bad_rev + b" commit message\n")
 
     class RemoteTryPP_TestStream:
         def __init__(self) -> None:

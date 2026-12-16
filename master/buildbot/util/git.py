@@ -23,10 +23,12 @@ from pathlib import PurePath
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import ClassVar
+from typing import Literal
 
 from packaging.version import parse as parse_version
 from twisted.internet import defer
 from twisted.python import log
+from typing_extensions import TypeAlias
 
 from buildbot import config
 from buildbot.process import buildstep
@@ -52,7 +54,15 @@ if TYPE_CHECKING:
 
 
 RC_SUCCESS = 0
-GIT_REVISION_RE = re.compile(r'^(?:[0-9a-f]{40}|[0-9a-f]{64})$')
+GitObjectFormat: TypeAlias = Literal['sha1', 'sha256']
+
+
+def oid_object_format(oid: str) -> GitObjectFormat | None:
+    if re.fullmatch(r'[0-9a-f]{40}', oid):
+        return 'sha1'
+    if re.fullmatch(r'[0-9a-f]{64}', oid):
+        return 'sha256'
+    return None
 
 
 def getSshArgsForKeys(keyPath: str | None, knownHostsPath: str | None) -> list[str]:
@@ -111,7 +121,6 @@ class GitMixin:
         self.supportsSshPrivateKeyAsConfigOption = False
         self.supportsFilters = False
         self.supports_object_format = False
-        self.supports_sha256 = False
         self.supports_sparse_checkout = False
         self.supports_lsremote_symref = False
         self.supports_credential_store = False
@@ -145,12 +154,8 @@ class GitMixin:
             self.supportsSshPrivateKeyAsConfigOption = True
         if version >= parse_version("2.27.0"):
             self.supportsFilters = True
-            # `git init --object-format` was added in Git 2.27.0
-            # (`git rev-parse --show-object-format` has existed since 2.25.0).
+            # Git 2.27 supports --object-format, but SHA-256 requires Git 2.29.
             self.supports_object_format = True
-        if version >= parse_version("2.29.0"):
-            # https://github.com/git/git/blob/v2.29.0/Documentation/RelNotes/2.29.0.txt
-            self.supports_sha256 = True
         if version >= parse_version("2.35.0"):
             # Require 2.35+ so we can rely on the modern sparse-checkout UX and
             # avoid handling the incompatible sparse-checkout changes introduced then
