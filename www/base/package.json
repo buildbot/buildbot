@@ -55,7 +55,7 @@
     "build-config-buildbot": "*",
     "eslint": "^9.27.0",
     "jsdom": "^25.0.0",
-    "prettier": "^3.8.1",
+    "prettier": "^3.10.2",
     "process": "^0.11.10",
     "rollup-plugin-visualizer": "^6.0.3",
     "sass": "^1.56.0",

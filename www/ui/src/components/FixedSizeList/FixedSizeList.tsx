@@ -131,8 +131,7 @@ export type FixedSizeListProps<T> = {
   getRangeToRenderOverride?: GetRangeToRenderOverrideCallback;
   outerRef?: Ref<HTMLElement>;
   outerElementType?:
-    | string
-    | React.ForwardRefExoticComponent<React.PropsWithoutRef<FixedSizeListOuterProps>>;
+    string | React.ForwardRefExoticComponent<React.PropsWithoutRef<FixedSizeListOuterProps>>;
   overscanCount: number;
   style?: object;
   useIsScrolling: boolean;

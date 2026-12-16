@@ -1,0 +1,1 @@
+Fixed the :bb:step:`Git` step with ``submodules=True`` succeeding on the branch tip when the requested revision could not be checked out after a full clone.

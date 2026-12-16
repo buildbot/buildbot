@@ -275,8 +275,18 @@ class Git(Source, GitStepMixin):
     @defer.inlineCallbacks
     def clean(self) -> InlineCallbacksType[int]:
         clean_command = ['clean', '-f', '-f', '-d']
-        rc = yield self._dovccmd(clean_command)
+        rc = yield self._dovccmd(
+            clean_command,
+            abandonOnFailure=not self.clobberOnFailure,
+        )
         if rc != RC_SUCCESS:
+            if self.clobberOnFailure:
+                yield self.stdio_log.addHeader(  # type: ignore[attr-defined]
+                    "git clean failed, clobbering because clobberOnFailure is set\n"
+                )
+                # clobber's full clone initializes submodules itself
+                yield self.clobber()
+                return RC_SUCCESS
             raise buildstep.BuildStepFailed
 
         rc = yield self._fetchOrFallback()
@@ -539,7 +549,7 @@ class Git(Source, GitStepMixin):
         return res
 
     @defer.inlineCallbacks
-    def _fetchOrFallback(self, _: Any = None) -> InlineCallbacksType[int | None]:
+    def _fetchOrFallback(self, _: Any = None) -> InlineCallbacksType[int]:
         """
         Handles fallbacks for failure of fetch,
         wrapper for self._fetch
@@ -550,13 +560,21 @@ class Git(Source, GitStepMixin):
         res = yield self._fetch(None, shallowClone=self.shallow, abandonOnFailure=abandonOnFailure)
         if res == RC_SUCCESS:
             return res
-        elif self.retryFetch:
-            yield self._fetch(None, shallowClone=self.shallow)
-        elif self.clobberOnFailure:
+        if self.retryFetch:
+            res = yield self._fetch(
+                None,
+                shallowClone=self.shallow,
+                abandonOnFailure=not self.clobberOnFailure,
+            )
+            if res == RC_SUCCESS:
+                return res
+        if self.clobberOnFailure:
+            yield self.stdio_log.addHeader(  # type: ignore[attr-defined]
+                "fetch or checkout failed, clobbering because clobberOnFailure is set\n"
+            )
             yield self.clobber()
-        else:
-            raise buildstep.BuildStepFailed()
-        return None
+            return RC_SUCCESS
+        raise buildstep.BuildStepFailed()
 
     @defer.inlineCallbacks
     def _clone(self, shallowClone: bool | int) -> InlineCallbacksType[int | None]:
@@ -643,6 +661,9 @@ class Git(Source, GitStepMixin):
         # Skip when sparse checkout already checked out the revision in _clone.
         if self.revision and not self._should_sparse_checkout():
             res = yield self._dovccmd(['checkout', '-f', self.revision], shallowClone)  # type: ignore[arg-type]
+            # the submodule update below would otherwise overwrite the failure
+            if res != RC_SUCCESS:
+                return res
 
         # init and update submodules, recursively. If there's not recursion
         # it will not do it.
@@ -670,11 +691,8 @@ class Git(Source, GitStepMixin):
         return res
 
     @defer.inlineCallbacks
-    def _doClobber(self) -> InlineCallbacksType[int]:
-        rc = yield self.runRmdir(self.workdir, timeout=self.timeout)
-        if rc != RC_SUCCESS:
-            raise RuntimeError("Failed to delete directory")
-        return rc
+    def _doClobber(self) -> InlineCallbacksType[None]:
+        yield self.runRmdir(self.workdir, timeout=self.timeout)
 
     def computeSourceRevision(self, changes: list[TempChange] | None) -> Any:
         if not changes:

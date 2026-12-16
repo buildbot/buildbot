@@ -1,0 +1,1 @@
+Logging in with an OAuth2 provider such as `GitHubAuth` now returns to the page the login started from instead of the home page (:issue:`9393`).
