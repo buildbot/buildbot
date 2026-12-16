@@ -1,0 +1,1 @@
+Fixed :bb:chsrc:`GitPoller` raising ``IndexError`` when processing a root (parent-less) commit with ``codebase`` configured.

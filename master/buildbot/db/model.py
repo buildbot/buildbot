@@ -22,6 +22,7 @@ import alembic.config
 import alembic.runtime.migration
 import alembic.script
 import sqlalchemy as sa
+from sqlalchemy.dialects import mysql
 from twisted.internet import defer
 from twisted.python import log
 from twisted.python import util
@@ -37,6 +38,10 @@ if TYPE_CHECKING:
     from sqlalchemy.engine.reflection import Inspector
 
     from buildbot.util.twisted import InlineCallbacksType
+
+
+# MySQL TEXT is limited to 64KiB
+_LONG_TEXT = sa.Text().with_variant(mysql.LONGTEXT, "mysql")
 
 
 class UpgradeFromBefore0p9Error(Exception):
@@ -146,7 +151,7 @@ class Model(base.DBConnectorComponent):
         ),
         sa.Column('name', sa.String(model_config.property_name_length), nullable=False),
         # JSON encoded value
-        sa.Column('value', sa.Text, nullable=False),
+        sa.Column('value', _LONG_TEXT, nullable=False),
         sa.Column('source', sa.String(model_config.property_source_length), nullable=False),
     )
 
@@ -282,7 +287,7 @@ class Model(base.DBConnectorComponent):
         ),
         sa.Column('property_name', sa.String(model_config.property_name_length), nullable=False),
         # JSON-encoded tuple of (value, source)
-        sa.Column('property_value', sa.Text, nullable=False),
+        sa.Column('property_value', _LONG_TEXT, nullable=False),
     )
 
     # This table represents Buildsets - sets of BuildRequests that share the
@@ -433,7 +438,7 @@ class Model(base.DBConnectorComponent):
         ),
         sa.Column('property_name', sa.String(model_config.property_name_length), nullable=False),
         # JSON-encoded tuple of (value, source)
-        sa.Column('property_value', sa.Text, nullable=False),
+        sa.Column('property_value', _LONG_TEXT, nullable=False),
     )
 
     # users associated with this change; this allows multiple users for
