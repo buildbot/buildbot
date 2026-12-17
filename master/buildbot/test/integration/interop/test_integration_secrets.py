@@ -22,8 +22,14 @@ from typing import Any
 from parameterized import parameterized
 from twisted.internet import defer
 
+from buildbot.config import BuilderConfig
+from buildbot.process import remotecommand
+from buildbot.process import results
+from buildbot.process.buildstep import BuildStep
+from buildbot.process.factory import BuildFactory
 from buildbot.process.properties import Interpolate
 from buildbot.reporters.http import HttpStatusPush
+from buildbot.schedulers.forcesched import ForceScheduler
 from buildbot.test.fake.secrets import FakeSecretStorage
 from buildbot.test.util.integration import RunMasterBase
 
@@ -37,7 +43,24 @@ class FakeSecretReporter(HttpStatusPush):
         self.reported = True
 
 
+class EchoObfuscatedStep(BuildStep):
+    # not ShellCommand: ShellMixin flattens tuples in the command
+    @defer.inlineCallbacks
+    def run(self) -> InlineCallbacksType[int]:
+        log = yield self.addLog('stdio')
+        cmd = remotecommand.RemoteShellCommand(
+            'wkdir', ['echo', ('obfuscated', 'realvalue', 'fakevalue')], collectStdout=True
+        )
+        cmd.useLog(log, False)
+        yield self.runCommand(cmd)
+        self.setProperty('echoed', cmd.stdout.strip(), 'test')
+        return cmd.results()
+
+
 class SecretsConfig(RunMasterBase):
+    # msgpack sends the real value of obfuscated arguments, so it shows in the header
+    masks_obfuscated = True
+
     @defer.inlineCallbacks
     def setup_config(self, use_interpolation: bool) -> InlineCallbacksType[FakeSecretReporter]:
         c = {}
@@ -127,6 +150,31 @@ class SecretsConfig(RunMasterBase):
         # we check that our secret is not in there!
         self.assertNotIn("different_value", repr(build))
 
+    @defer.inlineCallbacks
+    def test_obfuscated_argument(self) -> InlineCallbacksType[None]:
+        f = BuildFactory()
+        f.addStep(EchoObfuscatedStep())
+        yield self.setup_master({
+            'schedulers': [ForceScheduler(name="force", builderNames=["testy"])],
+            'builders': [BuilderConfig(name="testy", workernames=["local1"], factory=f)],
+        })
+        build = yield self.doForceBuild(wantSteps=True, wantProperties=True, wantLogs=True)
+
+        self.assertEqual(build['results'], results.SUCCESS)
+        self.assertEqual(build['properties']['echoed'][0], 'realvalue')
+        header = '\n'.join(
+            line
+            for step in build['steps']
+            for log in step['logs']
+            for line in log['contents']['content'].splitlines()
+            if line.startswith('h')
+        )
+        if self.masks_obfuscated:
+            self.assertIn('fakevalue', header)
+            self.assertNotIn('realvalue', header)
+        else:
+            self.assertIn('realvalue', header)
+
 
 class SecretsConfigPB(SecretsConfig):
     proto = "pb"
@@ -134,3 +182,4 @@ class SecretsConfigPB(SecretsConfig):
 
 class SecretsConfigMsgPack(SecretsConfig):
     proto = "msgpack"
+    masks_obfuscated = False
