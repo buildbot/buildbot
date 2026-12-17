@@ -1,0 +1,1 @@
+Clarified that Periodic and Nightly schedulers can reuse the last seen revision for a single codebase with ``createAbsoluteSourceStamps`` (:issue:`7055`).
