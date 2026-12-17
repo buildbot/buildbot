@@ -18,7 +18,7 @@
     "build-config-buildbot": "*",
     "eslint": "^9.27.0",
     "typescript": "~6.0.3",
-    "vite": "^8.3.6",
+    "vite": "^8.4.4",
     "vite-plugin-checker": "^0.14.5",
     "vite-plugin-dts": "^5.1.2",
     "vitest": "^5.1.0"
