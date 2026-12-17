@@ -12,7 +12,7 @@ BitbucketServerStatusPush
                                              'secret_password')
     c['services'].append(ss)
 
-:class:`BitbucketServerStatusPush` publishes build status using `BitbucketServer Build Integration REST API <https://developer.atlassian.com/static/rest/bitbucket-server/5.1.0/bitbucket-build-rest.html#idm46185565214672>`_.
+:class:`BitbucketServerStatusPush` publishes build status using `BitbucketServer Build Integration REST API <https://developer.atlassian.com/server/bitbucket/rest/v1100/api-group-builds-and-deployments/>`_.
 The build status is published to a specific commit SHA in Bitbucket Server.
 It tracks the last build for each builderName for each commit built.
 
