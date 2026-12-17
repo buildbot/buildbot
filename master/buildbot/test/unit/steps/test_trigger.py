@@ -49,6 +49,7 @@ class FakeTriggerable:
     brids: dict[int, int] = {}
     exception = False
     never_finish = False
+    last_results_deferred: defer.Deferred[Any] | None = None
 
     def __init__(self, name: str) -> None:
         self.name = name
@@ -66,6 +67,7 @@ class FakeTriggerable:
         idsDeferred = defer.Deferred()  # type: ignore[var-annotated]
         idsDeferred.callback((self.bsid, self.brids))
         resultsDeferred = defer.Deferred()  # type: ignore[var-annotated]
+        self.last_results_deferred = resultsDeferred
         if not self.never_finish:
             if self.exception:
                 reactor.callLater(0, resultsDeferred.errback, RuntimeError('oh noes'))  # type: ignore[attr-defined]
@@ -649,3 +651,141 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expect_outcome(result=SUCCESS, state_string='triggered a, c')
         self.expectTriggeredWith(a=(False, [], {}), c=(False, [], {}))
         yield self.run_step()
+
+    def test_waitForWorkerTimeout_invalid(self) -> None:
+        for invalid in (0, -5, '10', True):
+            with self.assertRaises(config.ConfigErrors):
+                trigger.Trigger(
+                    schedulerNames=['a'],
+                    waitForFinish=True,
+                    waitForWorkerTimeout=invalid,  # type: ignore[arg-type]
+                )
+
+    @defer.inlineCallbacks
+    def test_waitForWorkerTimeout_renderable_invalid(self) -> InlineCallbacksType[None]:
+        yield self.setup_step(
+            trigger.Trigger(
+                schedulerNames=['a'],
+                waitForFinish=True,
+                waitForWorkerTimeout=properties.Property('timeout'),
+            )
+        )
+        self.build.setProperty('timeout', -1, 'me')
+        self.expect_outcome(result=EXCEPTION)
+        yield super().run_step()
+        self.assertIsNone(self.scheduler_a.triggered_with)
+        self.assertEqual(len(self.flushLoggedErrors(ValueError)), 1)
+
+    @defer.inlineCallbacks
+    def test_waitForWorkerTimeout_cancels_unclaimed_buildrequest(self) -> InlineCallbacksType[None]:
+        yield self.setup_step(
+            trigger.Trigger(schedulerNames=['a'], waitForFinish=True, waitForWorkerTimeout=10)
+        )
+        yield self.master.db.insert_test_data([
+            fakedb.Buildset(id=2099),
+            fakedb.BuildRequest(id=99, buildsetid=2099, builderid=77),
+        ])
+        self.scheduler_a.brids = {77: 99}
+        self.scheduler_a.never_finish = True
+
+        cancelled_brids: list[int] = []
+        orig_produce = self.master.mq.produce
+
+        def fake_produce(routing_key: tuple[str, ...], data: Any) -> None:
+            orig_produce(routing_key, data)
+            if routing_key[:2] == ('control', 'buildrequests') and routing_key[3] == 'cancel':
+                brid = int(routing_key[2])
+                cancelled_brids.append(brid)
+                if self.scheduler_a.last_results_deferred is not None:
+                    self.scheduler_a.last_results_deferred.callback((CANCELLED, {77: brid}))
+
+        self.patch(self.master.mq, 'produce', fake_produce)
+        self.expect_outcome(result=FAILURE, state_string='triggered a')
+        self.expectTriggeredWith(a=(True, [], {}))
+        self.exp_added_urls = [('a #99', 'baseurl/#/buildrequests/99')]
+        self.expect_log_file(
+            'wait_for_worker_timeout',
+            'Triggered buildrequest(s) [99] timed out waiting for a worker after 10s\n',
+        )
+        d = self.run_step()
+        self.reactor.advance(10)
+        yield d
+        self.assertEqual(cancelled_brids, [99])
+
+    @defer.inlineCallbacks
+    def test_waitForWorkerTimeout_unimportant_scheduler_succeeds(
+        self,
+    ) -> InlineCallbacksType[None]:
+        yield self.setup_step(
+            trigger.Trigger(
+                schedulerNames=['a', 'b'],
+                unimportantSchedulerNames=['b'],
+                waitForFinish=True,
+                waitForWorkerTimeout=10,
+            )
+        )
+        yield self.master.db.insert_test_data([
+            fakedb.Buildset(id=2099),
+            fakedb.BuildRequest(id=99, buildsetid=2099, builderid=78),
+        ])
+        self.scheduler_b.brids = {78: 99}
+        self.scheduler_b.never_finish = True
+
+        cancelled_brids: list[int] = []
+        orig_produce = self.master.mq.produce
+
+        def fake_produce(routing_key: tuple[str, ...], data: Any) -> None:
+            orig_produce(routing_key, data)
+            if routing_key[:2] == ('control', 'buildrequests') and routing_key[3] == 'cancel':
+                brid = int(routing_key[2])
+                cancelled_brids.append(brid)
+                if self.scheduler_b.last_results_deferred is not None:
+                    self.scheduler_b.last_results_deferred.callback((CANCELLED, {78: brid}))
+
+        self.patch(self.master.mq, 'produce', fake_produce)
+        self.expect_outcome(result=SUCCESS, state_string='triggered a, b')
+        self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
+        self.expectTriggeredLinks('a')
+        self.exp_added_urls.remove(('b #22', 'baseurl/#/buildrequests/22'))
+        self.exp_added_urls.append(('b #99', 'baseurl/#/buildrequests/99'))
+        d = self.run_step()
+        self.reactor.advance(10)
+        yield d
+        self.assertEqual(cancelled_brids, [99])
+
+    @defer.inlineCallbacks
+    def test_waitForWorkerTimeout_does_not_cancel_started_build(
+        self,
+    ) -> InlineCallbacksType[None]:
+        yield self.setup_step(
+            trigger.Trigger(schedulerNames=['a'], waitForFinish=True, waitForWorkerTimeout=10)
+        )
+        # brid 11 already has a Build in DB (created in setup_step).
+        self.scheduler_a.never_finish = True
+
+        self.expect_outcome(result=SUCCESS, state_string='triggered a')
+        self.expectTriggeredWith(a=(True, [], {}))
+        self.expectTriggeredLinks('a')
+        d = self.run_step()
+        self.reactor.advance(10)
+        cancel_msgs = [
+            key
+            for key, _ in self.master.mq.productions
+            if key[:2] == ('control', 'buildrequests') and key[3] == 'cancel'
+        ]
+        self.assertEqual(cancel_msgs, [])
+        assert self.scheduler_a.last_results_deferred is not None
+        self.scheduler_a.last_results_deferred.callback((SUCCESS, {77: 11}))
+        yield d
+
+    @defer.inlineCallbacks
+    def test_waitForWorkerTimeout_timer_cancelled_when_finished_early(
+        self,
+    ) -> InlineCallbacksType[None]:
+        step = trigger.Trigger(schedulerNames=['a'], waitForFinish=True, waitForWorkerTimeout=60)
+        yield self.setup_step(step)
+        self.expect_outcome(result=SUCCESS, state_string='triggered a')
+        self.expectTriggeredWith(a=(True, [], {}))
+        self.expectTriggeredLinks('a')
+        yield self.run_step()
+        self.assertIsNone(self.get_nth_step(0)._wait_for_worker_timer)  # type: ignore[attr-defined]
