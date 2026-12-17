@@ -588,9 +588,10 @@ The arguments to this scheduler are:
 
 ``createAbsoluteSourceStamps`` (optional)
 
-    This option only has effect when using multiple codebases. When ``True``, it uses the last seen
-    revision for each codebase that does not have a change. When ``False`` (the default), codebases
-    without changes will use the revision from the ``codebases`` argument.
+    When a codebase has no new changes, setting this option to ``True`` reuses the revision from
+    the last change the scheduler saw for that codebase. This also applies to the default codebase
+    when it is the only one. If the scheduler has not seen a change for the codebase, or if this
+    option is ``False`` (the default), the revision comes from the ``codebases`` argument.
 
 ``onlyIfChanged`` (optional)
 
@@ -672,9 +673,10 @@ full list of parameters is:
 
 ``createAbsoluteSourceStamps`` (optional)
 
-    This option only has effect when using multiple codebases. When ``True``, it uses the last seen
-    revision for each codebase that does not have a change. When ``False`` (the default), codebases
-    without changes will use the revision from the ``codebases`` argument.
+    When a codebase has no new changes, setting this option to ``True`` reuses the revision from
+    the last change the scheduler saw for that codebase. This also applies to the default codebase
+    when it is the only one. If the scheduler has not seen a change for the codebase, or if this
+    option is ``False`` (the default), the revision comes from the ``codebases`` argument.
 
 ``onlyIfChanged`` (optional)
 
