@@ -560,7 +560,7 @@ requires-dist = [
     { name = "buildbot-waterfall-view", marker = "extra == 'bundle'", editable = "www/waterfall_view" },
     { name = "buildbot-worker", marker = "extra == 'bundle'", editable = "worker" },
     { name = "buildbot-www", marker = "extra == 'bundle'", editable = "www/base" },
-    { name = "croniter", specifier = ">=1.3.0" },
+    { name = "croniter", specifier = ">=7.0.0" },
     { name = "docutils", marker = "extra == 'docs'", specifier = ">=0.16.0" },
     { name = "evalidate", marker = "extra == 'configurable'", specifier = ">=2.1.9" },
     { name = "idna", marker = "extra == 'tls'", specifier = ">=0.6" },
