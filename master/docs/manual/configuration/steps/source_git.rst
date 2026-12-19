@@ -58,6 +58,7 @@ The Git step takes the following arguments:
    For existing repositories, Buildbot also configures the remote as a partial clone promisor remote before fetching.
    This allows for adding filters like ``--filter "tree:0"`` to speed up clone and fetch operations.
    This requires git version 2.27 or higher.
+   If Buildbot cannot write the promisor remote configuration of an existing repository, it handles this like a failed fetch.
    When cloning from a plain local path, Git ignores ``--filter`` and uses hard links to the objects, or copies them if the path is on another filesystem.
    A local repository applies filters only if it sets ``uploadpack.allowFilter``, and a clone from it also needs a ``file://`` URL.
 
