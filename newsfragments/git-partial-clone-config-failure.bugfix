@@ -1,0 +1,1 @@
+The :bb:step:`Git` step no longer ignores a failure to write the ``remote.<name>.promisor`` or ``remote.<name>.partialclonefilter`` configuration it sets for ``filters``, and handles it like a failed fetch.
