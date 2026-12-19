@@ -421,9 +421,9 @@ class Git(Source, GitStepMixin):
         )
 
     @defer.inlineCallbacks
-    def _ensurePartialCloneConfig(self) -> InlineCallbacksType[None]:
+    def _ensurePartialCloneConfig(self, abandonOnFailure: bool) -> InlineCallbacksType[int]:
         if not self.filters or not self.supportsFilters:
-            return
+            return RC_SUCCESS
 
         remote = self._getPartialCloneRemote()
         promisor_key = f'remote.{remote}.promisor'
@@ -442,16 +442,22 @@ class Git(Source, GitStepMixin):
         )
 
         if promisor.strip() == 'true' and actual_filter.strip() == expected_filter:
-            return
+            return RC_SUCCESS
 
-        yield self._dovccmd(
+        # A failed write is handled like a failed fetch, so that retryFetch and
+        # clobberOnFailure still apply.
+        rc = yield self._dovccmd(
             ['config', promisor_key, 'true'],
-            abandonOnFailure=False,
+            abandonOnFailure=abandonOnFailure,
         )
-        yield self._dovccmd(
+        if rc != RC_SUCCESS:
+            return rc
+
+        rc = yield self._dovccmd(
             ['config', filter_key, expected_filter],
-            abandonOnFailure=False,
+            abandonOnFailure=abandonOnFailure,
         )
+        return rc
 
     def _should_sparse_checkout(self) -> bool:
         return bool(self.sparse_checkout) and self.supports_sparse_checkout
@@ -486,7 +492,9 @@ class Git(Source, GitStepMixin):
     def _fetch(
         self, _: Any, shallowClone: bool | int, abandonOnFailure: bool = True
     ) -> InlineCallbacksType[int | None]:
-        yield self._ensurePartialCloneConfig()
+        res = yield self._ensurePartialCloneConfig(abandonOnFailure)
+        if res != RC_SUCCESS:
+            return res
 
         fetch_required = True
 
