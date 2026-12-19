@@ -2927,6 +2927,37 @@ class TestGitPollerBareRepository(GitPollerRepositoryTestCase):
         self.assertEqual(self.poller.lastRev, state)
 
     @async_to_deferred
+    async def test_poll_concurrently_with_shared_workdir(self) -> None:
+        # pollers without an explicit workdir all share the default one
+        self.setUpLogging()
+        pollers = {'main': self.poller}
+        for branch in ['fix/1', 'feature/1']:
+            pollers[branch] = await self.attachChangeSource(
+                gitpoller.GitPoller(
+                    self.repo_url,
+                    name=f'poller {branch}',
+                    branches=[branch],
+                    workdir=self.poller.workdir,
+                    gitbin=self.repo.git_bin,
+                )
+            )
+        for poller in pollers.values():
+            poller.doPoll.running = True
+
+        for _ in range(5):
+            await defer.gatherResults([poller.poll() for poller in pollers.values()])
+
+        self.assertNotLogged('could not lock')
+        self.assertEqual(
+            {branch: poller.lastRev for branch, poller in pollers.items()},
+            {
+                'main': {'main': self.MAIN_HEAD_SHA},
+                'fix/1': {'fix/1': self.FIX_1_SHA},
+                'feature/1': {'feature/1': self.FEATURE_1_SHA},
+            },
+        )
+
+    @async_to_deferred
     async def test_poll_initial(self) -> None:
         self.poller.doPoll.running = True
         await self.poller.poll()
