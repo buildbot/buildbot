@@ -56,6 +56,11 @@ class GitError(Exception):
     """Raised when git exits with code 128."""
 
 
+# `git init` of an existing repository rewrites its config and fails if another `git init`
+# holds the config lock, so pollers sharing a workdir must not run it at the same time.
+_workdir_init_locks: dict[str, defer.DeferredLock] = {}
+
+
 class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
     """This source will poll a remote git repo for changes and submit
     them to the change master."""
@@ -703,13 +708,25 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
 
         full_args += [command, *args]
 
-        res = await runprocess.run_process(
-            self.master.reactor,
-            [self.gitbin, *full_args],
-            path,
-            env=full_env,
-            initial_stdin=unicode2bytes(initial_stdin) if initial_stdin is not None else None,
-        )
+        init_lock: defer.DeferredLock | None = None
+        if command == 'init':
+            assert self.workdir is not None
+            # resolve symlinks and case so that aliases of one workdir share the lock
+            init_lock = _workdir_init_locks.setdefault(
+                os.path.normcase(os.path.realpath(self.workdir)), defer.DeferredLock()
+            )
+            await init_lock.acquire()
+        try:
+            res = await runprocess.run_process(
+                self.master.reactor,
+                [self.gitbin, *full_args],
+                path,
+                env=full_env,
+                initial_stdin=unicode2bytes(initial_stdin) if initial_stdin is not None else None,
+            )
+        finally:
+            if init_lock is not None:
+                init_lock.release()
         assert isinstance(res, tuple) and len(res) == 3
         (code, stdout_bytes, stderr_bytes) = res
         stdout = bytes2unicode(stdout_bytes, self.encoding)
