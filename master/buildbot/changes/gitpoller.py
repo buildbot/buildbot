@@ -742,8 +742,9 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         init_lock: defer.DeferredLock | None = None
         if command == 'init':
             assert self.workdir is not None
+            # resolve symlinks and case so that aliases of one workdir share the lock
             init_lock = _workdir_init_locks.setdefault(
-                os.path.normpath(self.workdir), defer.DeferredLock()
+                os.path.normcase(os.path.realpath(self.workdir)), defer.DeferredLock()
             )
             await init_lock.acquire()
         try:
