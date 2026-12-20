@@ -38,6 +38,7 @@ from buildbot.util import unicode2bytes
 from buildbot.util.git import GitMixin
 from buildbot.util.git import GitServiceAuth
 from buildbot.util.git import check_ssh_config
+from buildbot.util.git import oid_object_format
 from buildbot.util.git_credential import GitCredentialOptions
 from buildbot.util.git_credential import add_user_password_to_credentials
 from buildbot.util.state import StateMixin
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
     from typing import Literal
 
     from buildbot.interfaces import IRenderable
+    from buildbot.util.git import GitObjectFormat
     from buildbot.util.twisted import InlineCallbacksType
 
 
@@ -79,6 +81,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
 
     def __init__(self, repourl: str, **kwargs: Any) -> None:
         self._git_auth = GitServiceAuth(self)
+        self._default_workdir = 'gitpoller-work'
 
         self.lastRev: dict[str, str] | None = None
 
@@ -199,6 +202,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         self.encoding = encoding
         self.buildPushesWithNoCommits = buildPushesWithNoCommits
         self.gitbin = gitbin
+        self._use_default_workdir = workdir is None
         self.workdir = workdir
         self.usetimestamps = usetimestamps
         self.category = (
@@ -236,7 +240,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         )
 
         if self.workdir is None:
-            self.workdir = 'gitpoller-work'
+            self.workdir = self._default_workdir
 
         # make our workdir absolute, relative to the master's basedir
 
@@ -293,7 +297,9 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         return str
 
     @async_to_deferred
-    async def _resolve_head_ref(self, git_auth_files_path: str | None = None) -> str | None:
+    async def _resolve_head_ref(
+        self, git_auth_files_path: str | None = None
+    ) -> tuple[str | None, GitObjectFormat | None]:
         if self.supports_lsremote_symref:
             rows: str = await self._dovccmd(
                 'ls-remote',
@@ -303,49 +309,56 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
             # simple parse of output which should have format:
             # ref: refs/heads/{branch}	HEAD
             # {hash}	HEAD
-            parts = rows.split(maxsplit=3)
+            parts = rows.split()
+            remote_format = oid_object_format(parts[-2]) if len(parts) >= 2 else None
             # sanity just in case
             if len(parts) >= 3 and parts[0] == 'ref:' and parts[2] == 'HEAD':
-                return parts[1]
-            return None
+                return parts[1], remote_format
+            return None, remote_format
 
         # naive fallback if git version does not support --symref
-        rows = await self._dovccmd('ls-remote', [self.repourl, 'HEAD', 'refs/heads/*'])
+        rows = await self._dovccmd(
+            'ls-remote', [self.repourl, 'HEAD', 'refs/heads/*'], auth_files_path=git_auth_files_path
+        )
         refs = [row.split('\t') for row in rows.splitlines() if '\t' in row]
         # retrieve hash that HEAD points to
         head_hash = next((hash for hash, ref in refs if ref == 'HEAD'), None)
         if head_hash is None:
-            return None
+            return None, None
+        remote_format = oid_object_format(head_hash)
 
         # get refs that points to the same hash as HEAD
         candidates = [ref for hash, ref in refs if ref != 'HEAD' and hash == head_hash]
         # Found default branch
         if len(candidates) == 1:
-            return candidates[0]
+            return candidates[0], remote_format
 
         # If multiple ref points to the same hash as HEAD,
         # we have no way to know which one is the default
-        return None
+        return None, remote_format
 
     @async_to_deferred
     async def _list_remote_refs(
         self, refs: list[str] | None = None, git_auth_files_path: str | None = None
-    ) -> list[str]:
+    ) -> tuple[list[str], GitObjectFormat | None]:
         rows: str = await self._dovccmd(
             'ls-remote',
             ['--refs', self.repourl] + (refs if refs is not None else []),
             auth_files_path=git_auth_files_path,
         )
 
+        remote_format = None
         branches: list[str] = []
         for row in rows.splitlines():
             if '\t' not in row:
                 # Not a useful line
                 continue
-            _, ref = row.split("\t")
+            oid, ref = row.split("\t")
+            if remote_format is None:
+                remote_format = oid_object_format(oid)
             branches.append(ref)
 
-        return branches
+        return branches, remote_format
 
     @staticmethod
     def _trim_prefix(value: str, prefix: str) -> str:
@@ -395,15 +408,10 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
     def poll(self) -> InlineCallbacksType[None]:  # type: ignore[override]
         yield self._checkGitFeatures()
 
-        try:
-            assert self.workdir is not None
-            yield self._dovccmd('init', ['--bare', self.workdir])
-        except GitError as e:
-            log.msg(e.args[0])
-            return
-
         tmp_dir = (
-            private_tempdir.PrivateTemporaryDirectory(dir=self.workdir, prefix='.buildbot-ssh')
+            private_tempdir.PrivateTemporaryDirectory(
+                dir=self.master.basedir, prefix='.buildbot-ssh'
+            )
             if self._git_auth.is_auth_needed
             else contextlib.nullcontext()
         )
@@ -411,7 +419,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         with tmp_dir as tmp_path:
             yield self._git_auth.download_auth_files_if_needed(cast(str, tmp_path))
 
-            refs, trim_ref_head = yield self._get_refs(cast(str, tmp_path))
+            refs, trim_ref_head, remote_format = yield self._get_refs(cast(str, tmp_path))
 
             # Nothing to fetch and process.
             if not refs:
@@ -422,7 +430,18 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
 
             refspecs = [f'+{ref}:{self._tracker_ref(self.repourl, ref)}' for ref in refs]
 
+            if self._use_default_workdir:
+                # Keep the selected default if reconfiguration overlaps this poll.
+                self._default_workdir = (
+                    'gitpoller-work-sha256' if remote_format == 'sha256' else 'gitpoller-work'
+                )
+                self.workdir = os.path.join(self.master.basedir, self._default_workdir)
+            assert self.workdir is not None
+            init_args = ['--bare']
+            if self.supports_object_format and remote_format:
+                init_args.append(f'--object-format={remote_format}')
             try:
+                yield self._dovccmd('init', [*init_args, self.workdir])
                 yield self._dovccmd(
                     'fetch',
                     ["--progress", self.repourl, *refspecs, "--"],
@@ -438,6 +457,9 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
             last_rev = yield self.getState('lastRev', {})
             self.lastRev = last_rev
 
+        resetting_baseline = remote_format is not None and any(
+            oid_object_format(saved) not in (None, remote_format) for saved in last_rev.values()
+        )
         revs = {}
         skipped_or_failed = False
         log.msg(f'gitpoller: processing changes from "{self.repourl}"')
@@ -454,48 +476,57 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                     'rev-parse', [self._tracker_ref(self.repourl, ref)], path=self.workdir
                 )
                 revs[branch] = rev
-                yield self._process_changes(rev, branch)
+                if not resetting_baseline:
+                    yield self._process_changes(rev, branch)
             except Exception:
                 skipped_or_failed = True
                 log.err(_why=f"trying to poll branch {branch} of {self.repourl}")
 
-        if skipped_or_failed:
+        if resetting_baseline:
+            # A partial baseline would replay history for the missing branches on retry.
+            if skipped_or_failed:
+                return
+            yield self.setState('lastRev', revs)
+        elif skipped_or_failed:
             revs = {**last_rev, **revs}
         # Only update the cache if it was not cleared or replaced while polling (e.g. reconfig).
         if self.lastRev is last_rev:
             self.lastRev = revs
-        yield self.setState('lastRev', revs)
+        if not resetting_baseline:
+            yield self.setState('lastRev', revs)
 
     @async_to_deferred
-    async def _get_refs(self, git_auth_files_path: str) -> tuple[list[str], bool]:
+    async def _get_refs(
+        self, git_auth_files_path: str
+    ) -> tuple[list[str], bool, GitObjectFormat | None]:
         if callable(self.branches):
             # Get all refs and let callback filter them
-            remote_refs = await self._list_remote_refs(git_auth_files_path=git_auth_files_path)
+            remote_refs, remote_format = await self._list_remote_refs(
+                git_auth_files_path=git_auth_files_path
+            )
             refs = [b for b in remote_refs if self.branches(b)]
-            return (refs, False)
+            return (refs, False, remote_format)
 
         if self.branches is True:
             # Get all branch refs
-            refs = await self._list_remote_refs(
+            refs, remote_format = await self._list_remote_refs(
                 refs=["refs/heads/*"],
                 git_auth_files_path=git_auth_files_path,
             )
-            return (refs, False)
+            return (refs, False, remote_format)
 
         if self.branches:
-            refs = await self._list_remote_refs(
+            refs, remote_format = await self._list_remote_refs(
                 refs=[f"refs/heads/{b}" for b in self.branches],
                 git_auth_files_path=git_auth_files_path,
             )
-            return (refs, True)
+            return (refs, True, remote_format)
 
-        head_ref = await self._resolve_head_ref(git_auth_files_path=git_auth_files_path)
-        if head_ref is not None:
-            return ([head_ref], False)
-
-        # unlikely, but if we can't find HEAD here, something weird happen,
-        # but not a critical error. Just use HEAD as the ref to use
-        return (['HEAD'], False)
+        head_ref, remote_format = await self._resolve_head_ref(git_auth_files_path)
+        if remote_format is None and self.supports_object_format:
+            log.msg(f'gitpoller: could not resolve remote HEAD for {self.repourl}, skipping poll')
+            return [], False, None
+        return [head_ref or 'HEAD'], False, remote_format
 
     def _get_commit_comments(self, rev: str) -> defer.Deferred[str]:
         args = ['--no-walk', r'--format=%s%n%b', rev, '--']
