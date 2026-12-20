@@ -48,7 +48,8 @@ export class Build extends BaseClass {
     this.locks_duration_s = object.locks_duration_s;
     this.results = object.results;
     this.state_string = object.state_string;
-    this.properties = object.properties ?? {};
+    // Apply new properties from the event, keeping old ones intact.
+    this.properties = {...this.properties, ...object.properties};
   }
 
   toObject() {

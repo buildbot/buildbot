@@ -1,0 +1,1 @@
+Fixed build badges in the web UI losing the build properties shown by the ``Links.build_link_template`` setting when a live update of a running build arrived.
