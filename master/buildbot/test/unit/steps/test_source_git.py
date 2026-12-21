@@ -686,6 +686,117 @@ class TestGit(
         return self.run_step()
 
     @parameterized.expand([
+        ('promisor_write', 0),
+        ('filter_write', 1),
+    ])
+    def test_mode_incremental_filters_config_write_failure_2_27(
+        self, name: str, failing_write: int
+    ) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='incremental',
+                filters=['tree:0'],
+                clobberOnFailure=True,
+            )
+        )
+        writes = [
+            ['git', 'config', 'remote.origin.promisor', 'true'],
+            ['git', 'config', 'remote.origin.partialclonefilter', 'tree:0'],
+        ]
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 2.27.0')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.promisor'],
+            ).exit(1),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.partialclonefilter'],
+            ).exit(1),
+            *[ExpectShell(workdir='wkdir', command=w).exit(0) for w in writes[:failing_write]],
+            ExpectShell(workdir='wkdir', command=writes[failing_write]).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    '--filter',
+                    'tree:0',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        return self.run_step()
+
+    @parameterized.expand([
+        ('promisor_write', 0),
+        ('filter_write', 1),
+    ])
+    def test_mode_full_refs_branch_filters_config_write_failure_2_27(
+        self, name: str, failing_write: int
+    ) -> defer.Deferred[None]:
+        # after a refs/ clone, a failed fetch ends the step without clobbering,
+        # and so does a failed config write
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='clean',
+                branch='refs/changes/34/1234/1',
+                filters=['tree:0'],
+                clobberOnFailure=True,
+            )
+        )
+        writes = [
+            ['git', 'config', 'remote.origin.promisor', 'true'],
+            ['git', 'config', 'remote.origin.partialclonefilter', 'tree:0'],
+        ]
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 2.27.0')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files().exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    '--no-checkout',
+                    '--filter',
+                    'tree:0',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.promisor'],
+            ).exit(1),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.partialclonefilter'],
+            ).exit(1),
+            *[ExpectShell(workdir='wkdir', command=w).exit(0) for w in writes[:failing_write]],
+            ExpectShell(workdir='wkdir', command=writes[failing_write]).exit(1),
+        )
+        self.expect_outcome(result=FAILURE)
+        return self.run_step()
+
+    @parameterized.expand([
         ('equals_unescaped', 'blob:limit=1m', 'blob:limit=1m'),
         ('plus', 'sparse:oid=foo+bar', 'sparse:oid=foo%2Bbar'),
         ('percent', 'sparse:oid=foo%bar', 'sparse:oid=foo%25bar'),
