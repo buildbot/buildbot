@@ -124,6 +124,13 @@ class FilterTestMixin(_Base):
             self.mkdata('num', [5, 1], [10, 1]),
         )
 
+    def test_contains_plural_string(self) -> None:
+        f = resultspec.Filter('name', 'contains', ['lin', 'win'])
+        self.assertEqual(
+            list(f.apply(self.mkdata('name', 'linux', 'windows', 'macos'))),
+            self.mkdata('name', 'linux', 'windows'),
+        )
+
 
 class FilterList(unittest.TestCase, ResultSpecMKListMixin, FilterTestMixin):  # type: ignore[misc]
     pass

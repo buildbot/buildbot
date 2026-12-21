@@ -1,0 +1,1 @@
+A data API ``contains`` filter with several values, such as ``/builders?name__contains=linux&name__contains=win``, now returns the resources whose string field contains any of these values instead of none of them.
