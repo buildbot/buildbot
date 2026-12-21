@@ -20,7 +20,7 @@ export default defineConfig({
       formats: ['umd'],
       fileName: 'scripts',
     },
-    rollupOptions: {
+    rolldownOptions: {
       external: [
         'axios',
         'buildbot-data-js',

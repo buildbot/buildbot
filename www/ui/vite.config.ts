@@ -24,7 +24,7 @@ export default defineConfig({
       fileName: 'buildbot-ui',
       cssFileName: 'style',
     },
-    rollupOptions: {
+    rolldownOptions: {
       external: [
         'axios',
         'buildbot-data-js',
