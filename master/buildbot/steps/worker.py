@@ -321,6 +321,8 @@ class CompositeStepMixin:
         abandonOnFailure: bool = False,
         maxsize: int | None = None,
     ) -> Any:
+        if maxsize is not None and maxsize <= 0:
+            raise ValueError(f"maxsize must be a positive integer, got {maxsize}")
         self.checkWorkerHasCommand("uploadFile")  # type: ignore[attr-defined]
         # we use maxsize to limit the amount of data on both sides
         fileWriter = remotetransfer.StringFileWriter(maxsize)
