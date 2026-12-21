@@ -300,6 +300,8 @@ class P4Source(base.ReconfigurablePollingChangeSource, util.ComparableMixin):
                 protocol = TicketLoginProtocol(self.p4passwd + "\n", self.p4base)
                 self._acquireTicket(protocol)
                 yield protocol.deferred
+                assert self.pollInterval
+                self._ticket_login_counter = max(self.ticket_login_interval // self.pollInterval, 1)
 
         args = []
         if self.p4port:
