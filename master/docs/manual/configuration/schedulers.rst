@@ -716,7 +716,7 @@ full list of parameters is:
     The day of the week to start a build, with Monday = 0.
     This defaults to ``*``, meaning every day of the week or nth weekday of month.
     Like first Monday of month ``1#1``, last Monday of month ``L1``,
-    Monday + Friday ``mon,fri`` or ranges Monday to Friday ``mon-fri``.
+    Monday + Friday ``mon,fri`` or ranges Monday to Friday ``mon-fri`` (or ``0-4``).
 
 Forcing builds when there are no changes
 ........................................

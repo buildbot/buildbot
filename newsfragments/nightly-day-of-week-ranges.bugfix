@@ -1,0 +1,1 @@
+`Nightly` schedulers now treat numeric day-of-week ranges such as ``dayOfWeek="0-4"`` with Monday = 0 like single days, instead of running from Sunday to Thursday, and accept day names in a ``dayOfWeek`` list.
