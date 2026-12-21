@@ -409,6 +409,47 @@ class TestP4Poller(
         self.assert_all_commands_ran()
 
     @defer.inlineCallbacks
+    def test_acquire_ticket_auth_once_per_interval(self) -> InlineCallbacksType[None]:
+        yield self.attachChangeSource(
+            P4Source(
+                p4port=None,
+                p4user='buildbot_user',
+                p4passwd='pass',
+                p4base='//depot/myproject/',
+                split_file=lambda x: x.split('/', 1),
+                use_tickets=True,
+                pollInterval=60,
+                ticket_login_interval=180,
+            )
+        )
+        self.expect_commands(
+            ExpectMasterShell(['p4', 'changes', '-m', '1', '//depot/myproject/...']).stdout(
+                first_p4changes
+            ),
+            ExpectMasterShell(['p4', 'changes', '//depot/myproject/...@2,#head']).stdout(b''),
+            ExpectMasterShell(['p4', 'changes', '//depot/myproject/...@2,#head']).stdout(b''),
+            ExpectMasterShell(['p4', 'changes', '//depot/myproject/...@2,#head']).stdout(b''),
+        )
+
+        logins = []
+
+        def spawnProcess(
+            pp: protocol.ProcessProtocol, cmd: str, argv: list[bytes], env: dict[str, str]
+        ) -> None:
+            logins.append(argv)
+            pp.makeConnection(FakeTransport())
+            pp.outReceived(b'Enter password:\nUser buildbot_user logged in.\n')
+            pp.processEnded(failure.Failure(error.ProcessDone(None)))
+
+        self.patch(reactor, 'spawnProcess', spawnProcess)
+
+        # a ticket is valid for 180 / 60 = 3 polls
+        for _ in range(4):
+            yield self.changesource.poll()
+        self.assert_all_commands_ran()
+        self.assertEqual(len(logins), 2)
+
+    @defer.inlineCallbacks
     def test_acquire_ticket_auth_fail(self) -> InlineCallbacksType[None]:
         yield self.attachChangeSource(
             P4Source(
