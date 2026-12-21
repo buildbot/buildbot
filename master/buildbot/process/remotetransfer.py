@@ -184,11 +184,14 @@ class StringFileWriter(base.FileWriterImpl):
     FileWriter class that just puts received data into a buffer.
 
     Used to upload a file from worker for inline processing rather than
-    writing into a file on master.
+    writing into a file on master. Data beyond maxsize is dropped, and
+    truncated is set.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, maxsize: int | None = None) -> None:
         self._buffer = BytesIO()
+        self.remaining = maxsize
+        self.truncated = False
 
     @property
     def buffer(self) -> str:
@@ -201,6 +204,11 @@ class StringFileWriter(base.FileWriterImpl):
     def remote_write(self, data: str | bytes) -> None:  # type: ignore[override]
         if not isinstance(data, bytes):
             data = data.encode(errors='replace')
+        if self.remaining is not None:
+            if len(data) > self.remaining:
+                data = data[: self.remaining]
+                self.truncated = True
+            self.remaining -= len(data)
         self._buffer.write(data)
 
     def remote_close(self) -> None:  # type: ignore[override]

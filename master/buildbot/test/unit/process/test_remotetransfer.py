@@ -76,6 +76,16 @@ class TestStringFileWriter(unittest.TestCase):
         sfw.remote_close()
         self.assertEqual(sfw.buffer, 'bytes or str')
 
+    def testMaxsize(self) -> None:
+        sfw = remotetransfer.StringFileWriter(maxsize=5)
+        sfw.remote_write(b'abc')
+        sfw.remote_write(b'de')
+        self.assertFalse(sfw.truncated)
+        sfw.remote_write(b'f')
+        sfw.remote_close()
+        self.assertTrue(sfw.truncated)
+        self.assertEqual(sfw.buffer, 'abcde')
+
     def testMultiByteCharacterSplitAcrossChunks(self) -> None:
         # A multi-byte UTF-8 character (e.g. U+00E9, 'é', encoded as b'\xc3\xa9') can land on a
         # chunk boundary when data is split into fixed-size blocks for transfer. Decoding each
