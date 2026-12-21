@@ -43,6 +43,7 @@ from buildbot.test.steps import ExpectRmfile
 from buildbot.test.steps import ExpectStat
 from buildbot.test.steps import ExpectUploadFile
 from buildbot.test.steps import TestBuildStepMixin
+from buildbot.test.util.logging import LoggingMixin
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -228,9 +229,10 @@ class CompositeUser(buildstep.BuildStep, worker.CompositeStepMixin):
         return FAILURE if res else SUCCESS
 
 
-class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
+class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, LoggingMixin, unittest.TestCase):
     def setUp(self) -> defer.Deferred[None]:  # type: ignore[override]
         self.setup_test_reactor()
+        self.setUpLogging()
         return self.setup_test_build_step()
 
     def test_runRemoteCommand(self) -> None:
@@ -402,12 +404,14 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.Test
         return self.run_step()
 
     @parameterized.expand([
-        ('overflow', False),
-        ('overflow_abandon', True),
+        ('worker_fails', False, 'x' * 11, 1),
+        ('worker_fails_abandon', True, 'x' * 11, 1),
+        ('misbehaving_worker', False, 'x' * 20, 0),
+        ('misbehaving_worker_abandon', True, 'x' * 20, 0),
     ])
-    def test_getFileContentFromWorkerTooLarge(
-        self, name: str, abandonOnFailure: bool
-    ) -> defer.Deferred[None]:
+    async def test_getFileContentFromWorkerTooLarge(
+        self, name: str, abandonOnFailure: bool, uploaded: str, rc: int
+    ) -> None:
         @defer.inlineCallbacks
         def testFunc(x: Any) -> InlineCallbacksType[None]:
             res = yield x.getFileContentFromWorker(
@@ -424,11 +428,12 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.Test
                 maxsize=11,
                 writer=ExpectRemoteRef(remotetransfer.StringFileWriter),
             )
-            .upload_string('x' * 20)
-            .exit(0)
+            .upload_string(uploaded)
+            .exit(rc)
         )
         self.expect_outcome(result=FAILURE if abandonOnFailure else SUCCESS)
-        return self.run_step()
+        await self.run_step()
+        self.assertLogged("worker sent more than maxsize=10 bytes of 'file.txt'")
 
     def test_downloadFileContentToWorker(self) -> defer.Deferred[None]:
         @defer.inlineCallbacks

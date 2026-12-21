@@ -339,17 +339,17 @@ class CompositeStepMixin:
             args['workersrc'] = filename
 
         def commandComplete(cmd: Any) -> Any:
-            if cmd.didFail():
-                return None
             if fileWriter.truncated:
                 log.msg(f"worker sent more than maxsize={maxsize} bytes of {filename!r}")
+
+            if fileWriter.truncated or cmd.didFail():
                 if abandonOnFailure:
                     raise buildstep.BuildStepFailed()
                 return None
             return fileWriter.buffer
 
         return self.runRemoteCommand(
-            'uploadFile', args, abandonOnFailure=abandonOnFailure, evaluateCommand=commandComplete
+            'uploadFile', args, abandonOnFailure=False, evaluateCommand=commandComplete
         )
 
     def downloadFileContentToWorker(
