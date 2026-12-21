@@ -19,7 +19,7 @@ export default defineConfig({
       name: 'buildbot-data-js',
       fileName: 'buildbot-data-js',
     },
-    rollupOptions: {
+    rolldownOptions: {
       external: ['axios', 'mobx', 'react', 'moment'],
       output: {
         globals: {

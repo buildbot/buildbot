@@ -24,7 +24,7 @@ export default defineConfig({
       fileName: 'buildbot-ui',
       cssFileName: 'style',
     },
-    rollupOptions: {
+    rolldownOptions: {
       external: [
         'axios',
         'buildbot-data-js',
@@ -53,14 +53,6 @@ export default defineConfig({
     target: ['es2022'],
     outDir: outDir,
     emptyOutDir: true,
-  },
-  css: {
-    preprocessorOptions: {
-      scss: {
-        api: 'modern-compiler',
-        quietDeps: true,
-      },
-    },
   },
   test: {
     environment: 'jsdom',
