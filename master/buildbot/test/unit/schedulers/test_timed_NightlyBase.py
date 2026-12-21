@@ -268,6 +268,44 @@ class NightlyBase(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
         )
 
     @defer.inlineCallbacks
+    def test_getNextBuildTime_dayOfWeek_range_as_string(self) -> InlineCallbacksType[None]:
+        sched = yield self.makeScheduler(
+            name='test', builderNames=['test'], dayOfWeek="0-4", hour=1
+        )  # Monday to Friday (2011-1-1 was a Saturday)
+        yield self.master.startService()
+        yield self.do_getNextBuildTime_test(
+            sched,
+            ((2011, 1, 1, 22, 19), (2011, 1, 3, 1, 0)),
+            ((2011, 1, 6, 22, 19), (2011, 1, 7, 1, 0)),
+            ((2011, 1, 7, 22, 19), (2011, 1, 10, 1, 0)),
+        )
+
+    @defer.inlineCallbacks
+    def test_getNextBuildTime_dayOfWeek_range_ending_sunday(self) -> InlineCallbacksType[None]:
+        sched = yield self.makeScheduler(
+            name='test', builderNames=['test'], dayOfWeek="5-6", hour=1
+        )  # Saturday and Sunday (2011-1-1 was a Saturday)
+        yield self.master.startService()
+        yield self.do_getNextBuildTime_test(
+            sched,
+            ((2011, 1, 1, 0, 19), (2011, 1, 1, 1, 0)),
+            ((2011, 1, 1, 22, 19), (2011, 1, 2, 1, 0)),
+            ((2011, 1, 2, 22, 19), (2011, 1, 8, 1, 0)),
+        )
+
+    @defer.inlineCallbacks
+    def test_getNextBuildTime_dayOfWeek_list_of_names(self) -> InlineCallbacksType[None]:
+        sched = yield self.makeScheduler(
+            name='test', builderNames=['test'], dayOfWeek=["tue", 3], hour=1
+        )  # Tuesday, Thursday (2011-1-1 was a Saturday)
+        yield self.master.startService()
+        yield self.do_getNextBuildTime_test(
+            sched,
+            ((2011, 1, 3, 22, 19), (2011, 1, 4, 1, 0)),
+            ((2011, 1, 4, 22, 19), (2011, 1, 6, 1, 0)),
+        )
+
+    @defer.inlineCallbacks
     def test_getNextBuildTime_dayOfWeek_multiple_hours(self) -> InlineCallbacksType[None]:
         # Tuesday, Thursday (2011-1-1 was a Saturday)
         sched = yield self.makeScheduler(

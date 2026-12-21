@@ -520,26 +520,33 @@ class NightlyBase(Timed):
 
         if isinstance(time, str):
             if isDayOfWeek:
-                # time could be a comma separated list of values, e.g. "5,sun"
-                time_array: list[Any] = str(time).split(',')
-                for i, time_val in enumerate(time_array):
-                    try:
-                        # try to convert value in place
-                        # Conversion for croniter (see above)
-                        time_array[i] = (int(time_val) + 1) % 7
-                    except ValueError:
-                        # all non-int values are kept
-                        pass
-                # Convert the list to a string
-                return ','.join([str(s) for s in time_array])
+                # time could be a comma separated list of values, e.g. "5,sun" or "0-4"
+                return ','.join([self._dayOfWeekToCron(s) for s in time.split(',')])
 
             return time
 
         if isDayOfWeek:
-            # Conversion for croniter (see above)
-            time = [(t + 1) % 7 for t in time]
+            return ','.join([self._dayOfWeekToCron(s) for s in time])
 
         return ','.join([str(s) for s in time])  # Convert the list to a string
+
+    @staticmethod
+    def _dayOfWeekToCron(value: int | str) -> str:
+        # Conversion for croniter (see _timeToCron); names such as "sun" and
+        # croniter expressions such as "1#1" or "L1" are kept as they are
+        if isinstance(value, int):
+            return str((value + 1) % 7)
+        try:
+            return str((int(value) + 1) % 7)
+        except ValueError:
+            pass
+        days, step_sep, step = value.partition('/')
+        start, range_sep, end = days.partition('-')
+        if not range_sep:
+            return value
+        # croniter also accepts 7 for Sunday, which keeps a range such as "5-6" ascending
+        start, end = (str(int(s) + 1) if s.strip().isdecimal() else s for s in (start, end))
+        return f"{start}-{end}{step_sep}{step}"
 
     def _times_to_cron_line(
         self, minute: Any, hour: Any, day_of_month: Any, month: Any, day_of_week: Any
