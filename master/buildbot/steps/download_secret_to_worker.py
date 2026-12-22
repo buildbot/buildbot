@@ -71,8 +71,13 @@ class RemoveWorkerFileSecret(BuildStep, CompositeStepMixin):
 
     @defer.inlineCallbacks
     def runRemoveWorkerFileSecret(self) -> InlineCallbacksType[int]:
+        assert self.build is not None
         all_results = []
         for path, _ in self.secret_to_be_populated:
+            # DownloadSecretsToWorker writes relative paths under the workdir, but rmfile does not
+            # use the workdir. The worker expands a leading "~" in the path, but not in the workdir.
+            if not path.startswith('~'):
+                path = self.build.path_module.join('.', self.workdir, path)
             res = yield self.runRmFile(path, abandonOnFailure=False)
             all_results.append(res)
         if FAILURE in all_results:
