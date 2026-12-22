@@ -19,6 +19,7 @@ import os
 import stat
 from typing import TYPE_CHECKING
 
+from parameterized import parameterized
 from twisted.python.filepath import FilePath
 from twisted.trial import unittest
 
@@ -149,3 +150,24 @@ class TestRemoveFileSecretToWorkerCommand(
         self.expect_outcome(result=SUCCESS, state_string="finished")
         d = self.run_step()
         return d
+
+    @parameterized.expand([
+        ('relative', 'linux', 'wkdir', 'dir/file', './wkdir/dir/file'),
+        ('relative_windows', 'nt', 'wkdir', 'dir\\file', '.\\wkdir\\dir\\file'),
+        ('absolute', 'linux', 'wkdir', '/dir/file', '/dir/file'),
+        ('home', 'linux', 'wkdir', '~/file', '~/file'),
+        ('home_of_user', 'linux', 'wkdir', '~user/file', '~user/file'),
+        # The worker does not expand "~" in the workdir when it writes the file.
+        ('workdir_tilde', 'linux', '~/wkdir', 'file', './~/wkdir/file'),
+    ])
+    def test_path(
+        self, name: str, system: str, workdir: str, path: str, expected: str
+    ) -> defer.Deferred[None]:
+        self.setup_step(RemoveWorkerFileSecret([(path, "something")], workdir=workdir))
+        self.change_worker_system(system)
+        self.expect_commands(
+            ExpectRmfile(path=expected, log_environ=False).exit(0),
+        )
+
+        self.expect_outcome(result=SUCCESS, state_string="finished")
+        return self.run_step()
