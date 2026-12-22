@@ -28,6 +28,7 @@ from urllib.parse import unquote as urlunquote
 from uuid import uuid1
 
 from twisted.internet import defer
+from twisted.web import http
 from twisted.web import server
 
 from buildbot.test.fake import fakemaster
@@ -65,6 +66,7 @@ class FakeRequest:
     method = b'GET'
     path = b'/req.path'
     responseCode = 200
+    etag: bytes | None = None
 
     session: Any = None
     content: Any = None
@@ -123,7 +125,10 @@ class FakeRequest:
 
     def getHeader(self, key: bytes) -> bytes | None:
         assert isinstance(key, bytes)
-        return self.input_headers.get(key)
+        headers = {name.lower(): value for name, value in self.input_headers.items()}
+        return headers.get(key.lower())
+
+    setETag = http.Request.setETag
 
     def processingFailed(self, f: Any) -> None:
         self.deferred.errback(f)

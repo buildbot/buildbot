@@ -38,49 +38,6 @@ from buildbot.www.authz.authz import Authz
 from buildbot.www.authz.authz import Forbidden
 
 
-class Utils(unittest.TestCase):
-    def test_serialize_www_frontend_theme_to_css(self) -> None:
-        self.maxDiff = None
-        self.assertEqual(
-            config.serialize_www_frontend_theme_to_css({}, indent=4),
-            """\
---bb-avatar-bg-color: #ccc;
-    --bb-background-color: #fff;
-    --bb-border-color: #ddd;
-    --bb-btn-background-color: #fff;
-    --bb-btn-border-color: #ccc;
-    --bb-btn-hover-background-color: #e6e6e6;
-    --bb-btn-hover-border-color: #adadad;
-    --bb-card-bg-color: #f5f5f5;
-    --bb-card-border-color: #ddd;
-    --bb-card-header-text-color: #333;
-    --bb-dropdown-bg-color: #f7f7f7;
-    --bb-dropdown-border-color: #ebebeb;
-    --bb-dropdown-hover-bg-color: #f5f5f5;
-    --bb-highlight-border-color: #ffff00;
-    --bb-home-card-header-bg-color: #337ab7;
-    --bb-link-color: #337ab7;
-    --bb-muted-text-color: #555;
-    --bb-navbar-separator-color: #ccc;
-    --bb-panel-separator-bg-color: #ddd;
-    --bb-sidebar-background-color: #30426a;
-    --bb-sidebar-button-current-background-color: #273759;
-    --bb-sidebar-button-current-text-color: #b2bfdc;
-    --bb-sidebar-button-hover-background-color: #1b263d;
-    --bb-sidebar-button-hover-text-color: #fff;
-    --bb-sidebar-button-text-color: #b2bfdc;
-    --bb-sidebar-footer-background-color: #273759;
-    --bb-sidebar-header-background-color: #273759;
-    --bb-sidebar-header-text-color: #fff;
-    --bb-sidebar-stripe-current-color: #8c5e10;
-    --bb-sidebar-stripe-hover-color: #e99d1a;
-    --bb-sidebar-title-text-color: #627cb7;
-    --bb-tag-active-bg-color: #5cb85c;
-    --bb-tag-bg-color: #777;
-    --bb-text-color: #333;""",
-        )
-
-
 class TestConfigResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setup_test_reactor()
@@ -160,6 +117,19 @@ class TestConfigResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             "user_any_access_allowed": False,
         }
         self.assertEqual(res_json, exp)
+
+    async def test_render_base_plugin_frontend_config(self) -> None:
+        master = await self.make_master(custom_themes_dir='/srv/themes')
+        themes = [{'name': 'green', 'color_scheme': 'dark'}]
+        master.www.apps.get.return_value.get_frontend_config.return_value = {'themes': themes}
+        rsrc = config.ConfigResource(master)  # type: ignore[arg-type]
+        rsrc.reconfigResource(master.config)
+
+        res = await self.render_resource(rsrc, b'/config')
+        res_json = json.loads(bytes2unicode(res))
+
+        self.assertNotIn('custom_themes_dir', res_json)
+        self.assertEqual(res_json['themes'], themes)
 
 
 class IndexResourceTest(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):

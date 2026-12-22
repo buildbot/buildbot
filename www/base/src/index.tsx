@@ -24,12 +24,12 @@ import {
 } from 'buildbot-ui';
 import {HashRouter} from 'react-router-dom';
 import {SidebarStore} from './stores/SidebarStore';
-import './plugins/ThemeManager';
+import {waitForThemeStylesheets} from './plugins/ThemeManager';
 import {StoresContext} from './contexts/Stores';
 import moment from 'moment';
 import axios from 'axios';
 
-const doRender = (buildbotFrontendConfig: Config) => {
+const doRender = async (buildbotFrontendConfig: Config) => {
   const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
 
   const restClient = new RestClient(getRestUrl(window.location));
@@ -61,6 +61,7 @@ const doRender = (buildbotFrontendConfig: Config) => {
     document.head.appendChild(pluginCss);
   }
 
+  await waitForThemeStylesheets();
   root.render(
     <DataClientContext.Provider value={dataClient}>
       <ConfigContext.Provider value={buildbotFrontendConfig}>
@@ -84,7 +85,7 @@ const doRender = (buildbotFrontendConfig: Config) => {
 
 const windowAny: any = window;
 if ('buildbotFrontendConfig' in windowAny) {
-  doRender(windowAny.buildbotFrontendConfig);
+  void doRender(windowAny.buildbotFrontendConfig);
 } else {
   // fallback during development
   axios
@@ -92,7 +93,7 @@ if ('buildbotFrontendConfig' in windowAny) {
     .then((response) => {
       const config: Config = response.data;
       config.isProxy = true;
-      doRender(config);
+      return doRender(config);
     })
     .catch((error) => {
       console.error('Error fetching config:', error);

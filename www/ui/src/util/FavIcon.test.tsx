@@ -54,6 +54,7 @@ describe('FavIcon', () => {
       user: {anonymous: true},
       user_any_access_allowed: false,
       project_widgets: [],
+      themes: [],
       port: '8080',
       ...overrides,
     };

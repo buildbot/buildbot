@@ -16,30 +16,60 @@
 */
 
 import {describe, expect, it} from 'vitest';
-import {Config} from 'buildbot-ui';
+import {Config, ThemeConfig} from 'buildbot-ui';
 import {globalSettings} from './GlobalSettings';
 import {initializeGlobalSetup} from './GlobalSetup';
-import './ThemeManager';
+import {resolveTheme, waitForThemeStylesheets} from './ThemeManager';
 
 describe('ThemeManager', () => {
-  it('keeps Bootstrap color mode in sync with the appearance setting', () => {
+  it('loads the selected theme stylesheet, its built-in base and Bootstrap color mode', async () => {
     const root = document.documentElement;
     const originalAttributes = {
-      style: root.getAttribute('style'),
       'data-bs-theme': root.getAttribute('data-bs-theme'),
     };
+    const baseLink = document.createElement('link');
+    baseLink.id = 'bb-theme-base';
+    baseLink.setAttribute('href', 'themes/builtin/light.css');
+    document.head.appendChild(baseLink);
+    const link = document.createElement('link');
+    link.id = 'bb-theme';
+    document.head.appendChild(link);
 
     try {
-      initializeGlobalSetup({} as Config);
+      initializeGlobalSetup({
+        themes: [
+          {name: 'dark', color_scheme: 'dark'},
+          {name: 'green', color_scheme: 'dark'},
+          {name: 'light', color_scheme: 'light'},
+        ],
+      } as Config);
       expect(root.getAttribute('data-bs-theme')).toEqual('light');
+      expect(baseLink.getAttribute('href')).toEqual('themes/builtin/light.css');
+      expect(link.getAttribute('href')).toEqual('themes/light.css');
+
+      globalSettings.setSetting('Appearance.theme', 'green');
+      expect(root.getAttribute('data-bs-theme')).toEqual('dark');
+      expect(baseLink.getAttribute('href')).toEqual('themes/builtin/dark.css');
+      expect(link.getAttribute('href')).toEqual('themes/green.css');
+
+      let loaded = false;
+      const stylesheetsLoaded = waitForThemeStylesheets().then(() => {
+        loaded = true;
+      });
+      baseLink.dispatchEvent(new Event('load'));
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(loaded).toBe(false);
+      link.dispatchEvent(new Event('error'));
+      await stylesheetsLoaded;
 
       globalSettings.setSetting('Appearance.theme', 'Dark');
-      expect(root.getAttribute('data-bs-theme')).toEqual('dark');
-
-      globalSettings.setSetting('Appearance.theme', 'Light');
-      expect(root.getAttribute('data-bs-theme')).toEqual('light');
+      expect(baseLink.getAttribute('href')).toEqual('themes/builtin/dark.css');
+      expect(link.getAttribute('href')).toEqual('themes/dark.css');
+      expect(globalSettings.getChoiceComboSetting('Appearance.theme')).toEqual('dark');
     } finally {
-      globalSettings.setSetting('Appearance.theme', 'Light');
+      globalSettings.setSetting('Appearance.theme', 'light');
+      baseLink.remove();
+      link.remove();
       for (const [name, value] of Object.entries(originalAttributes)) {
         if (value === null) {
           root.removeAttribute(name);
@@ -48,5 +78,14 @@ describe('ThemeManager', () => {
         }
       }
     }
+  });
+
+  it('uses the light theme the master sent', () => {
+    const light: ThemeConfig = {name: 'light', color_scheme: 'dark'};
+    expect(resolveTheme([{name: 'dark', color_scheme: 'dark'}, light], 'light')).toBe(light);
+  });
+
+  it('falls back to the built-in light theme when the master sent none', () => {
+    expect(resolveTheme([], 'light')).toEqual({name: 'light', color_scheme: 'light'});
   });
 });

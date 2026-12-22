@@ -196,9 +196,21 @@ export class GlobalSettings implements ISettings {
   private setSettingItem(item: SettingItem, value: SettingValue, setValueIsSet: boolean) {
     switch (item.type) {
       case 'string':
-      case 'choice_combo':
         this.setSettingItemNoCheck(item, value.toString(), setValueIsSet);
         break;
+      case 'choice_combo': {
+        const newValue = value.toString();
+        const choices = item.choices ?? [newValue];
+        const choice =
+          choices.find((choice) => choice === newValue) ??
+          choices.find((choice) => choice.toLowerCase() === newValue.toLowerCase());
+        if (choice !== undefined) {
+          this.setSettingItemNoCheck(item, choice, setValueIsSet);
+        } else {
+          console.error(`Invalid choice setting value ${value}`);
+        }
+        break;
+      }
       case 'integer': {
         const newValue = Number.parseInt(value.toString());
         if (!isNaN(newValue)) {
