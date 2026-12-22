@@ -105,6 +105,19 @@ class TestOneShellCommand(
         self.expect_outcome(result=SUCCESS, state_string="'deploy p1'")
         return self.run_step()
 
+    async def test_obfuscated_argument(self) -> None:
+        command = ['echo', ('obfuscated', 'real', 'fake')]
+        self.setup_step(
+            shellsequence.ShellSequence(
+                commands=[shellsequence.ShellArg(command=command)], workdir='build'
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='build', command=command).exit(0)  # type: ignore[arg-type]
+        )
+        self.expect_outcome(result=SUCCESS, state_string="'echo fake'")
+        await self.run_step()
+
     def testSkipWorks(self) -> defer.Deferred[None]:
         arg1 = shellsequence.ShellArg(command='make p1')
         arg2 = shellsequence.ShellArg(command='')
