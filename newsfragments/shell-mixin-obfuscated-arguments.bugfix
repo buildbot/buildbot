@@ -1,0 +1,1 @@
+Fixed obfuscated command arguments being passed as separate arguments and shown in step logs by :bb:step:`ShellCommand` and other steps based on `ShellMixin`.

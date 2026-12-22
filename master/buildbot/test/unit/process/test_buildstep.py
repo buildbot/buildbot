@@ -1582,6 +1582,15 @@ class TestShellMixin(
         self.get_nth_step(0).results = SUCCESS
         self.assertEqual(self.get_nth_step(0).getResultSummary(), {'step': "'a b ...'"})
 
+    async def test_obfuscated_argument(self) -> None:
+        command = ['echo', ('obfuscated', 'real', 'fake')]
+        self.setup_step(SimpleShellCommand(command=command))
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=command).exit(0)  # type: ignore[arg-type]
+        )
+        self.expect_outcome(result=SUCCESS, state_string="'echo fake'")
+        await self.run_step()
+
     @async_to_deferred
     async def test_step_with_secret_success(self) -> None:
         self.setup_step(SimpleShellCommand(command=["echo", Secret("s3cr3t")]))

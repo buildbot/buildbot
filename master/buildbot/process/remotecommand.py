@@ -542,12 +542,7 @@ class RemoteShellCommand(RemoteCommand):
             self.fake_command = command
         else:
             # Try to obfuscate command.
-            def obfuscate(arg: Any) -> Any:
-                if isinstance(arg, tuple) and len(arg) == 3 and arg[0] == 'obfuscated':
-                    return arg[2]
-                return arg
-
-            self.fake_command = [obfuscate(c) for c in self.command]
+            self.fake_command = [c[2] if util.is_obfuscated(c) else c for c in self.command]
 
         if env is not None:
             # avoid mutating the original master.cfg dictionary. Each

@@ -30,6 +30,7 @@ from buildbot.process.factory import BuildFactory
 from buildbot.process.properties import Interpolate
 from buildbot.reporters.http import HttpStatusPush
 from buildbot.schedulers.forcesched import ForceScheduler
+from buildbot.steps.shell import SetPropertyFromCommand
 from buildbot.test.fake.secrets import FakeSecretStorage
 from buildbot.test.util.integration import RunMasterBase
 from buildbot.util.twisted import async_to_deferred
@@ -147,9 +148,18 @@ class SecretsConfig(RunMasterBase):
         # we check that our secret is not in there!
         self.assertNotIn("different_value", repr(build))
 
-    async def test_obfuscated_argument(self) -> None:
+    @parameterized.expand([
+        ('remote_shell_command', EchoObfuscatedStep()),
+        (
+            'shell_mixin',
+            SetPropertyFromCommand(
+                command=['echo', ('obfuscated', 'realvalue', 'fakevalue')], property='echoed'
+            ),
+        ),
+    ])
+    async def test_obfuscated_argument(self, name: str, step: BuildStep) -> None:
         f = BuildFactory()
-        f.addStep(EchoObfuscatedStep())
+        f.addStep(step)
         await self.setup_master({
             'schedulers': [ForceScheduler(name="force", builderNames=["testy"])],
             'builders': [BuilderConfig(name="testy", workernames=["local1"], factory=f)],
