@@ -179,6 +179,7 @@ page at GitHub <https://developer.github.com/webhooks/creating/>`_). The paramet
     For example, if the base URL is ``http://builds.example.com/buildbot``, then point GitHub to
     ``http://builds.example.com/buildbot/change_hook/github``.
     To specify a project associated to the repository, append ``?project=name`` to the URL.
+    Otherwise, the project is the full name of the repository, e.g. ``buildbot/buildbot``.
 
 :guilabel:`Content Type`
     Specify ``application/x-www-form-urlencoded`` or ``application/json``.
