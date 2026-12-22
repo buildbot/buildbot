@@ -1,0 +1,1 @@
+Fixed running builds in the web UI losing the branch name, or any other property shown by the ``Links.build_link_template`` setting, when a build step finishes (:issue:`9430`).
