@@ -239,6 +239,8 @@ The settings must be sent from master before first command.
 
     * "buffer_timeout" - the maximum time in seconds that data can wait in buffer before update
       message is sent.
+      For each command, the worker schedules its first buffered log output for the next reactor turn.
+      Subsequent batches use the configured timeout.
 
     * "newline_re" - the pattern in output string, which will be replaced with newline symbol.
 
