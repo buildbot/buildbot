@@ -100,8 +100,17 @@ class GitHubEventHandler(PullRequestMixin):
         if handler is None:
             raise ValueError(f'Unknown event: {event_type}')
 
-        result = yield handler(payload, event_type)
-        return result
+        changes, src = yield handler(payload, event_type)
+
+        # Done here and not in the handlers, so that it also works for the events
+        # handled by subclasses.
+        assert request.args is not None
+        project = bytes2unicode(request.args.get(b'project', [b''])[0])
+        if project and changes:
+            for change in changes:
+                change['project'] = project
+
+        return changes, src
 
     @defer.inlineCallbacks
     def _get_payload(self, request: Request) -> InlineCallbacksType[dict[str, Any]]:
@@ -161,8 +170,6 @@ class GitHubEventHandler(PullRequestMixin):
         # user = payload['pusher']['name']
         repo = payload['repository']['name']
         repo_url = payload['repository']['html_url']
-        # NOTE: what would be a reasonable value for project?
-        # project = request.args.get('project', [''])[0]
         project = payload['repository']['full_name']
 
         # Inject some additional white-listed event payload properties
