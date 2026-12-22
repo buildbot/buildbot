@@ -255,6 +255,14 @@ class TestRunProcess(BasedirMixin, unittest.TestCase):
         self.assertEqual(s.command, [b'abcd'])
         self.assertEqual(s.fake_command, [b'ABCD'])
 
+    def test_obfuscated_command_list(self) -> None:
+        # msgpack delivers tuples as lists
+        s = runprocess.RunProcess(
+            0, [['obfuscated', 'abcd', 'ABCD']], self.basedir, 'utf-8', self.send_update
+        )
+        self.assertEqual(s.command, [b'abcd'])
+        self.assertEqual(s.fake_command, [b'ABCD'])
+
     @defer.inlineCallbacks
     def testMultiWordStringCommand(self) -> InlineCallbacksType[None]:
         # careful!  This command must execute the same on windows and UNIX
