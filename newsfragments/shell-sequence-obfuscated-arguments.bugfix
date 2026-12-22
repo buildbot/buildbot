@@ -1,0 +1,1 @@
+Fixed :bb:step:`ShellSequence` rejecting obfuscated command arguments, and showing argument values in the master log when it rejects an invalid command.
