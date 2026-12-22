@@ -1,0 +1,1 @@
+The `GitHub` change hook now uses the project given with ``?project=name`` in the URL, as documented, instead of always using the full name of the repository (:issue:`6090`).

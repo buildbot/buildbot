@@ -879,6 +879,63 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         await self._check_git_with_pull(gitJsonPayloadPullRequest)
 
     @defer.inlineCallbacks
+    def _check_push_project(
+        self, payload: Any, args: dict[bytes, list[bytes]], expected_project: str
+    ) -> InlineCallbacksType[None]:
+        self.request = _prepare_request('push', payload)
+        self.request.args.update(args)
+        yield self.request.test_render(self.changeHook)
+        self.assertEqual(
+            [change['project'] for change in self.changeHook.master.data.updates.changesAdded],
+            [expected_project, expected_project],
+        )
+
+    async def test_push_default_project(self) -> None:
+        await self._check_push_project(gitJsonPayload, {}, 'defunkt/github')
+
+    async def test_push_empty_project_in_url(self) -> None:
+        await self._check_push_project(gitJsonPayload, {b'project': [b'']}, 'defunkt/github')
+
+    async def test_push_project_in_url_encoded(self) -> None:
+        await self._check_push_project(
+            [gitJsonPayload], {b'project': [b'my-project']}, 'my-project'
+        )
+
+    async def test_push_project_in_url_json(self) -> None:
+        await self._check_push_project(gitJsonPayload, {b'project': [b'my-project']}, 'my-project')
+
+    @defer.inlineCallbacks
+    def _check_pull_request_project(
+        self, args: dict[bytes, list[bytes]], expected_project: str
+    ) -> InlineCallbacksType[None]:
+        commit_endpoint = '/repos/defunkt/github/commits/05c588ba8cd510ecbe112d020f215facb17817a7'
+        files_endpoint = '/repos/defunkt/github/pulls/50/files'
+        self._http.expect('get', commit_endpoint, content_json=gitJsonPayloadNotFound, code=404)
+        self._http.expect('get', files_endpoint, content_json=gitJsonPayloadNotFound, code=404)
+
+        self.request = _prepare_request('pull_request', gitJsonPayloadPullRequest)
+        self.request.args.update(args)
+        yield self.request.test_render(self.changeHook)
+        self.assertEqual(
+            [change['project'] for change in self.changeHook.master.data.updates.changesAdded],
+            [expected_project],
+        )
+
+    async def test_pull_request_default_project(self) -> None:
+        await self._check_pull_request_project({}, 'defunkt/github')
+
+    async def test_pull_request_project_in_url(self) -> None:
+        await self._check_pull_request_project({b'project': [b'my-project']}, 'my-project')
+
+    @defer.inlineCallbacks
+    def test_project_in_url_without_changes(self) -> InlineCallbacksType[None]:
+        self.request = _prepare_request('ping', b'{}')
+        self.request.args[b'project'] = [b'my-project']
+        yield self.request.test_render(self.changeHook)
+        self.assertEqual(self.changeHook.master.data.updates.changesAdded, [])
+        self.assertEqual(self.request.written, b'no change found')
+
+    @defer.inlineCallbacks
     def _check_git_push_with_skip_message(self, payload: Any) -> InlineCallbacksType[None]:
         self.request = _prepare_request(b'push', payload)
         yield self.request.test_render(self.changeHook)
@@ -1480,6 +1537,14 @@ class TestChangeHookConfiguredWithCustomEventHandler(TestReactorMixin, unittest.
                 self.master.hook_called = True  # type: ignore[union-attr]
                 return [], None
 
+            def handle_release(self, payload: Any, _: Any) -> tuple[list[dict[str, Any]], str]:
+                change = {
+                    'author': 'defunkt',
+                    'comments': 'release',
+                    'project': payload['repository']['full_name'],
+                }
+                return [change], 'git'
+
         self.changeHook = yield _prepare_github_change_hook(
             self, **{'class': CustomGitHubEventHandler}
         )
@@ -1490,3 +1555,23 @@ class TestChangeHookConfiguredWithCustomEventHandler(TestReactorMixin, unittest.
         yield self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
         self.assertTrue(self.changeHook.master.hook_called)
+
+    @defer.inlineCallbacks
+    def _check_release_project(
+        self, args: dict[bytes, list[bytes]], expected_project: str
+    ) -> InlineCallbacksType[None]:
+        self.request = _prepare_request(
+            'release', b'{"repository": {"full_name": "defunkt/github"}}'
+        )
+        self.request.args.update(args)
+        yield self.request.test_render(self.changeHook)
+        self.assertEqual(
+            [change['project'] for change in self.changeHook.master.data.updates.changesAdded],
+            [expected_project],
+        )
+
+    async def test_custom_event_default_project(self) -> None:
+        await self._check_release_project({}, 'defunkt/github')
+
+    async def test_custom_event_project_in_url(self) -> None:
+        await self._check_release_project({b'project': [b'my-project']}, 'my-project')
