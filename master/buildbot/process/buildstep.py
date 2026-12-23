@@ -64,7 +64,7 @@ from buildbot.process.results import statusToString
 from buildbot.util import bytes2unicode
 from buildbot.util import debounce
 from buildbot.util import deferwaiter
-from buildbot.util import flatten
+from buildbot.util import flatten_command
 from buildbot.util.test_result_submitter import TestResultSubmitter
 
 if TYPE_CHECKING:
@@ -1070,7 +1070,7 @@ class ShellMixin:
             except KeyError:
                 stdio = yield self.addLog(stdioLogName)  # type: ignore[attr-defined]
 
-        kwargs['command'] = flatten(kwargs['command'], (list, tuple))
+        kwargs['command'] = flatten_command(kwargs['command'])
 
         # store command away for display
         self.command = kwargs['command']

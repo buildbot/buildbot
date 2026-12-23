@@ -17,6 +17,7 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Literal
 
 from twisted.internet import defer
 from twisted.python import log
@@ -24,9 +25,16 @@ from twisted.python import log
 from buildbot import config
 from buildbot.process import buildstep
 from buildbot.process import results
+from buildbot.util import is_obfuscated
 
 if TYPE_CHECKING:
+    from typing_extensions import TypeIs
+
     from buildbot.util.twisted import InlineCallbacksType
+
+
+def _is_valid_argument(arg: Any) -> TypeIs[str | tuple[Literal['obfuscated'], str, str]]:
+    return isinstance(arg, str) or (is_obfuscated(arg) and all(isinstance(v, str) for v in arg))
 
 
 class ShellArg(results.ResultComputingConfigMixin):
@@ -47,18 +55,29 @@ class ShellArg(results.ResultComputingConfigMixin):
         # we don't validate anything yet as we can have renderables.
 
     def validateAttributes(self) -> None:
-        # only make the check if we have a list
+        # errors are logged, and rendered arguments may contain secrets: never show their values
         if not isinstance(self.command, (str, list)):
-            config.error(f"{self.command} is an invalid command, it must be a string or a list")
+            config.error(f"command must be a string or a list, not {type(self.command).__name__}")
+        # only make the check if we have a list
         if isinstance(self.command, list):
-            if not all(isinstance(x, str) for x in self.command):
-                config.error(f"{self.command} must only have strings in it")
+            invalid = [
+                f"{type(arg).__name__} at index {i}"
+                for i, arg in enumerate(self.command)
+                if not _is_valid_argument(arg)
+            ]
+            if invalid:
+                config.error(
+                    "command must only have strings or ('obfuscated', str, str) tuples in it, "
+                    f"got {', '.join(invalid)}"
+                )
         runConfParams = [(p_attr, getattr(self, p_attr)) for p_attr in self.resultConfig]
         not_bool = [
-            (p_attr, p_val) for (p_attr, p_val) in runConfParams if not isinstance(p_val, bool)
+            f"{p_attr} is {type(p_val).__name__}"
+            for (p_attr, p_val) in runConfParams
+            if not isinstance(p_val, bool)
         ]
         if not_bool:
-            config.error(f"{not_bool!r} must be booleans")
+            config.error(f"result parameters must be booleans: {', '.join(not_bool)}")
 
     @defer.inlineCallbacks
     def getRenderingFor(self, build: Any) -> InlineCallbacksType[ShellArg]:

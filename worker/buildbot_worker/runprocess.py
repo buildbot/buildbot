@@ -311,7 +311,7 @@ class RunProcess:
     def __init__(
         self,
         command_id: str | int,
-        command: Iterable[str | bytes | tuple[str, str, str] | util.Obfuscated] | str,
+        command: Iterable[str | bytes | tuple[str, str, str] | list[str] | util.Obfuscated] | str,
         workdir: str,
         unicode_encoding: str,
         send_update: Callable,
@@ -350,7 +350,8 @@ class RunProcess:
         if isinstance(command, list):
 
             def obfus(w):  # type: ignore[no-untyped-def]
-                if isinstance(w, tuple) and len(w) == 3 and w[0] == 'obfuscated':
+                # msgpack delivers tuples as lists
+                if isinstance(w, (tuple, list)) and len(w) == 3 and w[0] == 'obfuscated':
                     return util.Obfuscated(w[1], w[2])
                 return w
 

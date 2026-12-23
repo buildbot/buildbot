@@ -864,6 +864,8 @@ Runs a ``shell`` command on the worker.
     It represents the name of a program to be started and its arguments.
     If this is a string, it will be invoked via ``/bin/sh`` shell by calling it as ``/bin/sh -c <command>``.
     Otherwise, it must be a list, which will be executed directly.
+    The list may contain elements of the form ``['obfuscated', real, fake]``: ``real`` is passed to the command, and
+    ``fake`` is shown in logs instead.
 
     If command succeeded, worker sends ``rc`` value 0 as an ``update`` message ``args`` key-value
     pair. It can also send many other ``update`` messages with keys such as ``header``, ``stdout``

@@ -20,6 +20,7 @@ import sys
 from typing import Any
 from unittest import mock
 
+from parameterized import parameterized
 from twisted.internet import reactor
 from twisted.internet import task
 from twisted.trial import unittest
@@ -286,6 +287,26 @@ class Flatten(unittest.TestCase):
         self.assertEqual(util.flatten("abc"), "abc")
 
 
+class FlattenCommand(unittest.TestCase):
+    @parameterized.expand([
+        ('string', 'ab cd', 'ab cd'),
+        ('nested', ['ab', ['cd', ('ef', ['gh'])]], ['ab', 'cd', 'ef', 'gh']),
+        (
+            'obfuscated',
+            ['ab', ('obfuscated', 'real', 'fake')],
+            ['ab', ('obfuscated', 'real', 'fake')],
+        ),
+        (
+            'nested_obfuscated',
+            ['ab', ['cd', [('obfuscated', 'real', 'fake')]]],
+            ['ab', 'cd', ('obfuscated', 'real', 'fake')],
+        ),
+        ('not_obfuscated', ['ab', ('obfuscated', 'cd')], ['ab', 'obfuscated', 'cd']),
+    ])
+    def test_flatten_command(self, name: str, command: Any, expected: Any) -> None:
+        self.assertEqual(util.flatten_command(command), expected)
+
+
 class Ascii2Unicode(unittest.TestCase):
     def test_unicode(self) -> None:
         rv = util.bytes2unicode('\N{SNOWMAN}', encoding='ascii')
@@ -433,6 +454,11 @@ class CommandToString(unittest.TestCase):
 
     def test_nested_list(self) -> None:
         self.assertEqual(util.command_to_string(['ab', ['cd', ['ef']]]), "'ab cd ...'")
+
+    def test_obfuscated(self) -> None:
+        self.assertEqual(
+            util.command_to_string(['ab', ('obfuscated', 'real', 'fake')]), "'ab fake'"
+        )
 
     def test_object(self) -> None:
         # this looks like a renderable

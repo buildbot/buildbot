@@ -22,10 +22,18 @@ from typing import Any
 from parameterized import parameterized
 from twisted.internet import defer
 
+from buildbot.config import BuilderConfig
+from buildbot.process import remotecommand
+from buildbot.process import results
+from buildbot.process.buildstep import BuildStep
+from buildbot.process.factory import BuildFactory
 from buildbot.process.properties import Interpolate
 from buildbot.reporters.http import HttpStatusPush
+from buildbot.schedulers.forcesched import ForceScheduler
+from buildbot.steps.shell import SetPropertyFromCommand
 from buildbot.test.fake.secrets import FakeSecretStorage
 from buildbot.test.util.integration import RunMasterBase
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from buildbot.util.twisted import InlineCallbacksType
@@ -35,6 +43,19 @@ class FakeSecretReporter(HttpStatusPush):
     def sendMessage(self, reports: list[dict[str, Any]]) -> None:  # type: ignore[override]
         assert self.auth == ('user', 'myhttppasswd')  # type: ignore[attr-defined]
         self.reported = True
+
+
+class EchoObfuscatedStep(BuildStep):
+    @async_to_deferred
+    async def run(self) -> int:
+        log = await self.addLog('stdio')
+        cmd = remotecommand.RemoteShellCommand(
+            'wkdir', ['echo', ('obfuscated', 'realvalue', 'fakevalue')], collectStdout=True
+        )
+        cmd.useLog(log, False)
+        await self.runCommand(cmd)
+        self.setProperty('echoed', cmd.stdout.strip(), 'test')
+        return cmd.results()
 
 
 class SecretsConfig(RunMasterBase):
@@ -126,6 +147,36 @@ class SecretsConfig(RunMasterBase):
         # at this point, build contains all the log and steps info that is in the db
         # we check that our secret is not in there!
         self.assertNotIn("different_value", repr(build))
+
+    @parameterized.expand([
+        ('remote_shell_command', EchoObfuscatedStep()),
+        (
+            'shell_mixin',
+            SetPropertyFromCommand(
+                command=['echo', ('obfuscated', 'realvalue', 'fakevalue')], property='echoed'
+            ),
+        ),
+    ])
+    async def test_obfuscated_argument(self, name: str, step: BuildStep) -> None:
+        f = BuildFactory()
+        f.addStep(step)
+        await self.setup_master({
+            'schedulers': [ForceScheduler(name="force", builderNames=["testy"])],
+            'builders': [BuilderConfig(name="testy", workernames=["local1"], factory=f)],
+        })
+        build = await self.doForceBuild(wantSteps=True, wantProperties=True, wantLogs=True)
+
+        self.assertEqual(build['results'], results.SUCCESS)
+        self.assertEqual(build['properties']['echoed'][0], 'realvalue')
+        header = '\n'.join(
+            line
+            for step in build['steps']
+            for log in step['logs']
+            for line in log['contents']['content'].splitlines()
+            if line.startswith('h')
+        )
+        self.assertIn('fakevalue', header)
+        self.assertNotIn('realvalue', header)
 
 
 class SecretsConfigPB(SecretsConfig):

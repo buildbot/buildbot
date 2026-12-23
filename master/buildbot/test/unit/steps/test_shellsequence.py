@@ -18,9 +18,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
+from parameterized import parameterized
 from twisted.internet import defer
 from twisted.trial import unittest
 
+from buildbot import config
 from buildbot.process.properties import WithProperties
 from buildbot.process.results import EXCEPTION
 from buildbot.process.results import FAILURE
@@ -53,15 +55,63 @@ class TestOneShellCommand(
         with self.assertRaisesConfigError("the 'command' parameter of ShellArg must not be None"):
             shellsequence.ShellArg(command=None)
         arg1 = shellsequence.ShellArg(command=1)
-        with self.assertRaisesConfigError("1 is an invalid command, it must be a string or a list"):
+        with self.assertRaisesConfigError("command must be a string or a list, not int"):
             arg1.validateAttributes()
         arg2 = shellsequence.ShellArg(command=["make", 1])
-        with self.assertRaisesConfigError("['make', 1] must only have strings in it"):
+        with self.assertRaisesConfigError(
+            "command must only have strings or ('obfuscated', str, str) tuples in it, "
+            "got int at index 1"
+        ):
             arg2.validateAttributes()
 
         for goodcmd in ["make p1", ["make", "p1"]]:
             arg = shellsequence.ShellArg(command=goodcmd)
             arg.validateAttributes()
+
+    @parameterized.expand([
+        (
+            'invalid_items',
+            ['echo', 'secret', 1, None],
+            "command must only have strings or ('obfuscated', str, str) tuples in it, "
+            "got int at index 2, NoneType at index 3",
+        ),
+        (
+            'nested',
+            ['echo', [('obfuscated', 'real', 'fake')]],
+            "command must only have strings or ('obfuscated', str, str) tuples in it, "
+            "got list at index 1",
+        ),
+        (
+            'obfuscated_real_not_string',
+            ['echo', ('obfuscated', 1234, 'fake')],
+            "command must only have strings or ('obfuscated', str, str) tuples in it, "
+            "got tuple at index 1",
+        ),
+        (
+            'obfuscated_fake_not_string',
+            ['echo', ('obfuscated', 'real', 0)],
+            "command must only have strings or ('obfuscated', str, str) tuples in it, "
+            "got tuple at index 1",
+        ),
+        (
+            'tuple_command',
+            ('echo', ('obfuscated', 'real', 'fake')),
+            "command must be a string or a list, not tuple",
+        ),
+    ])
+    def test_invalid_command_error_hides_values(self, name: str, command: Any, error: str) -> None:
+        with self.assertRaises(config.ConfigErrors) as cm:
+            shellsequence.ShellArg(command=command).validateAttributes()
+        self.assertEqual(cm.exception.errors, [error])
+
+    def test_invalid_result_parameter_error_hides_values(self) -> None:
+        arg = shellsequence.ShellArg(command='make', haltOnFailure='secret', flunkOnFailure=1)
+        with self.assertRaises(config.ConfigErrors) as cm:
+            arg.validateAttributes()
+        self.assertEqual(
+            cm.exception.errors,
+            ["result parameters must be booleans: haltOnFailure is str, flunkOnFailure is int"],
+        )
 
     def testShellArgsAreRendered(self) -> defer.Deferred[None]:
         arg1 = shellsequence.ShellArg(command=WithProperties('make %s', 'project'))
@@ -104,6 +154,19 @@ class TestOneShellCommand(
         )
         self.expect_outcome(result=SUCCESS, state_string="'deploy p1'")
         return self.run_step()
+
+    async def test_obfuscated_argument(self) -> None:
+        command = ['echo', ('obfuscated', 'real', 'fake')]
+        self.setup_step(
+            shellsequence.ShellSequence(
+                commands=[shellsequence.ShellArg(command=command)], workdir='build'
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='build', command=command).exit(0)  # type: ignore[arg-type]
+        )
+        self.expect_outcome(result=SUCCESS, state_string="'echo fake'")
+        await self.run_step()
 
     def testSkipWorks(self) -> defer.Deferred[None]:
         arg1 = shellsequence.ShellArg(command='make p1')
