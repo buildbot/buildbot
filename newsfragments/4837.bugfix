@@ -1,0 +1,1 @@
+`buildbot try` now exits with code 1 when it fails, for example because the master refuses the connection or the patch is too large to send. Previously the error was logged and the command never exited (:issue:`4837`).
