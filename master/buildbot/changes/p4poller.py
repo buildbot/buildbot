@@ -239,7 +239,7 @@ class P4Source(base.ReconfigurablePollingChangeSource, util.ComparableMixin):
         self.resolvewho_callable = resolvewho
         self.server_tz = dateutil.tz.gettz(server_tz) if server_tz else None
 
-        self._ticket_login_counter = 0
+        self._next_ticket_login: datetime.datetime | None = None
 
         yield super().reconfigService(
             name=name,
@@ -292,16 +292,18 @@ class P4Source(base.ReconfigurablePollingChangeSource, util.ComparableMixin):
     @defer.inlineCallbacks
     def _poll(self) -> InlineCallbacksType[None]:
         if self.use_tickets:
-            self._ticket_login_counter -= 1
-            if self._ticket_login_counter <= 0:
-                # Re-acquire the ticket and reset the counter.
+            now = util.epoch2datetime(self.master.reactor.seconds())
+            if self._next_ticket_login is None or now >= self._next_ticket_login:
                 self._logger.info("(re)acquiring P4 ticket...")
                 assert self.p4passwd
                 protocol = TicketLoginProtocol(self.p4passwd + "\n", self.p4base)
                 self._acquireTicket(protocol)
-                yield protocol.deferred
-                assert self.pollInterval
-                self._ticket_login_counter = max(self.ticket_login_interval // self.pollInterval, 1)
+                exit_code = yield protocol.deferred
+                if exit_code != 0:
+                    raise P4PollerError(f'Failed to login to P4, exit code {exit_code}')
+                self._next_ticket_login = now + datetime.timedelta(
+                    seconds=self.ticket_login_interval
+                )
 
         args = []
         if self.p4port:
