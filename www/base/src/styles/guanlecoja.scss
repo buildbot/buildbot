@@ -19,6 +19,7 @@ body,
 .tooltip {
   --bs-tooltip-bg: var(--bb-background-color);
   --bs-tooltip-color: var(--bb-text-color);
+  --bs-tooltip-opacity: 1;
 }
 .popover {
   --bs-popover-bg: var(--bb-background-color);
