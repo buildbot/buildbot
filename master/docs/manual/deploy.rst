@@ -90,7 +90,7 @@ And initialize the database tables with the following command:
    checking master.cfg
    upgrading basedir
    creating master.cfg.sample
-   upgrading database (postgresql://buildbot:xxxx@127.0.0.1/buildbot)
+   upgrading database (postgresql://buildbot:***@127.0.0.1/buildbot)
    upgrade complete
 
 Additional Requirements

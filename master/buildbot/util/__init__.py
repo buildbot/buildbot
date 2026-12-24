@@ -30,8 +30,6 @@ from typing import ClassVar
 from typing import Literal
 from typing import cast
 from typing import overload
-from urllib.parse import urlsplit
-from urllib.parse import urlunsplit
 
 import dateutil.tz
 from twisted.python import reflect
@@ -515,13 +513,11 @@ def check_functional_environment(config: Any) -> None:
         )
 
 
-_netloc_url_re = re.compile(r':[^@]*@')
-
-
 def stripUrlPassword(url: str) -> str:
-    parts = list(urlsplit(url))
-    parts[1] = _netloc_url_re.sub(':xxxx@', parts[1])
-    return urlunsplit(parts)
+    # imported here to keep SQLAlchemy out of the import of buildbot.util
+    from sqlalchemy.engine.url import make_url  # noqa: PLC0415
+
+    return make_url(url).render_as_string(hide_password=True)
 
 
 @overload
