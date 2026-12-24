@@ -92,7 +92,7 @@ class FieldBase:
     plural_operators = {
         'eq': lambda d, v: d in v,
         'ne': lambda d, v: d not in v,
-        'contains': lambda d, v: len(set(v).intersection(set(d))) > 0,
+        'contains': lambda d, v: any(x in d for x in v),
         'in': lambda d, v: d in v,
         'notin': lambda d, v: d not in v,
     }
