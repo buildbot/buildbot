@@ -406,18 +406,36 @@ class StripUrlPassword(unittest.TestCase):
 
     def test_username_with_at(self) -> None:
         self.assertEqual(
-            util.stripUrlPassword('http://d@bb.net@foo.com/bar'), 'http://d@bb.net@foo.com/bar'
+            util.stripUrlPassword('http://d@bb.net@foo.com/bar'), 'http://d%40bb.net@foo.com/bar'
         )
 
     def test_username_pass(self) -> None:
         self.assertEqual(
-            util.stripUrlPassword('http://d:secret@foo.com/bar'), 'http://d:xxxx@foo.com/bar'
+            util.stripUrlPassword('http://d:secret@foo.com/bar'), 'http://d:***@foo.com/bar'
         )
 
     def test_username_pass_with_at(self) -> None:
         self.assertEqual(
             util.stripUrlPassword('http://d@bb.net:scrt@foo.com/bar'),
-            'http://d@bb.net:xxxx@foo.com/bar',
+            'http://d%40bb.net:***@foo.com/bar',
+        )
+
+    @parameterized.expand([
+        ('hash', 'pa#ss'),
+        ('question_mark', 'pa?ss'),
+        ('slash', 'pa/ss'),
+        ('bracket', 'pa]ss'),
+    ])
+    def test_unescaped_character_in_password(self, name: str, password: str) -> None:
+        self.assertEqual(
+            util.stripUrlPassword(f'postgresql://bb:{password}@example.com/buildbot'),
+            'postgresql://bb:***@example.com/buildbot',
+        )
+
+    def test_sqlite_path_with_at(self) -> None:
+        self.assertEqual(
+            util.stripUrlPassword('sqlite:////srv/bb@host/state.sqlite'),
+            'sqlite:////srv/bb@host/state.sqlite',
         )
 
 
