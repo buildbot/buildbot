@@ -1,0 +1,1 @@
+The master at startup, ``buildbot upgrade-master`` and ``buildbot copy-db`` (for its source database) now explain that downgrading is not supported when the database was last used by a newer version of Buildbot (:issue:`7420`).

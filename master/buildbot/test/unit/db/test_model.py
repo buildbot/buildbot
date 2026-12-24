@@ -17,9 +17,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import sqlalchemy as sa
 from twisted.internet import defer
 from twisted.trial import unittest
 
+from buildbot.db import model
 from buildbot.test.fake import fakemaster
 
 if TYPE_CHECKING:
@@ -47,3 +49,37 @@ class DBConnector_Basic(unittest.TestCase):
         yield self.master.db.model.upgrade()
         res = yield self.master.db.model.is_current()
         self.assertTrue(res)
+
+    @defer.inlineCallbacks
+    def test_get_unknown_revision_empty(self) -> InlineCallbacksType[None]:
+        res = yield self.master.db.model.get_unknown_revision()
+        self.assertIsNone(res)
+
+    @defer.inlineCallbacks
+    def test_get_unknown_revision_older(self) -> InlineCallbacksType[None]:
+        yield self.master.db.model.upgrade()
+        yield self.set_revision(self.master.db.model.alembic_get_scripts().get_base())
+        res = yield self.master.db.model.get_unknown_revision()
+        self.assertIsNone(res)
+
+    @defer.inlineCallbacks
+    def test_upgrade_from_newer_version(self) -> InlineCallbacksType[None]:
+        yield self.master.db.model.upgrade()
+        yield self.set_revision('999')
+
+        newest = self.master.db.model.alembic_get_scripts().get_current_head()
+        with self.assertRaisesRegex(model.DowngradeNotSupportedError, f'(?s)999.*{newest}'):
+            yield self.master.db.model.upgrade()
+
+        def thd_get_revision(conn: sa.engine.Connection) -> str | None:
+            return conn.execute(sa.text('select version_num from alembic_version')).scalar()
+
+        revision = yield self.master.db.pool.do(thd_get_revision)
+        self.assertEqual(revision, '999')
+
+    def set_revision(self, revision: str) -> defer.Deferred[None]:
+        def thd(conn: sa.engine.Connection) -> None:
+            conn.execute(sa.text('update alembic_version set version_num = :r'), {'r': revision})
+            conn.commit()
+
+        return self.master.db.pool.do(thd)

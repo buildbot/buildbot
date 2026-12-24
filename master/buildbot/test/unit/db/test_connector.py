@@ -27,6 +27,7 @@ from buildbot.db import connector
 from buildbot.db import exceptions
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
+from buildbot.test.util import logging
 
 if TYPE_CHECKING:
     from twisted.internet.defer import Deferred
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
     from buildbot.util.twisted import InlineCallbacksType
 
 
-class TestDBConnector(TestReactorMixin, unittest.TestCase):
+class TestDBConnector(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
     """
     Basic tests of the DBConnector class - all start with an empty DB
     """
@@ -92,6 +93,19 @@ class TestDBConnector(TestReactorMixin, unittest.TestCase):
             raise unittest.SkipTest('sqlite in-memory model is always upgraded at connection')
         with self.assertRaises(exceptions.DatabaseNotReadyError):
             yield self.startService(check_version=True)
+
+    @defer.inlineCallbacks
+    def test_setup_check_version_newer(self) -> InlineCallbacksType[None]:
+        self.setUpLogging()
+        # an in-memory database is upgraded before the check
+        self.db.model.upgrade = lambda: defer.succeed(None)  # type: ignore[method-assign]
+        self.db.model.is_current = lambda: defer.succeed(False)  # type: ignore[method-assign]
+        self.db.model.get_unknown_revision = lambda: defer.succeed('999')  # type: ignore[method-assign]
+        newest = self.db.model.alembic_get_scripts().get_current_head()
+        with self.assertRaisesRegex(exceptions.DatabaseNotReadyError, f'(?s)999.*{newest}'):
+            yield self.startService(check_version=True)
+        self.assertLogged('999')
+        self.assertNotLogged('upgrade-master')
 
     def test_setup_check_version_good(self) -> Deferred[None]:
         self.db.model.is_current = lambda: defer.succeed(True)  # type: ignore[method-assign]

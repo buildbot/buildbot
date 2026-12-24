@@ -26,6 +26,7 @@ from twisted.internet import defer
 from twisted.python import util
 
 from buildbot.db import connector
+from buildbot.db import model
 from buildbot.interfaces import IRenderable
 from buildbot.master import BuildMaster
 from buildbot.scripts import base
@@ -164,6 +165,9 @@ def _upgradeMaster(config: dict[str, Any], master_cfg: MasterConfig) -> InlineCa
     try:
         upgradeFiles(config)
         yield upgradeDatabase(config, master_cfg)
+    except model.DowngradeNotSupportedError as error:
+        print(error, file=sys.stderr)
+        return 1
     except Exception:
         e = traceback.format_exc()
         print("problem while upgrading!:\n" + e, file=sys.stderr)
