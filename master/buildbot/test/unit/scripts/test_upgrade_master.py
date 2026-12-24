@@ -21,6 +21,7 @@ from io import StringIO
 from typing import Any
 from unittest import mock
 
+import sqlalchemy as sa
 from twisted.internet import defer
 from twisted.trial import unittest
 
@@ -212,3 +213,21 @@ class TestUpgradeMasterFunctions(
             sys.stderr.getvalue(),  # type: ignore[union-attr]
         )
         self.assertIn("o noz", sys.stderr.getvalue())  # type: ignore[union-attr]
+
+    async def test_upgradeMaster_newer_database(self) -> None:
+        db_url = 'sqlite:///' + os.path.abspath(os.path.join('test', 'state.sqlite'))
+        engine = sa.create_engine(db_url)
+        with engine.begin() as conn:
+            conn.execute(sa.text('create table alembic_version (version_num varchar(32))'))
+            conn.execute(sa.text("insert into alembic_version values ('999')"))
+        engine.dispose()
+        master_cfg = config_master.MasterConfig()
+        master_cfg.db.db_url = db_url
+        self.patch(sys, 'stderr', StringIO())
+
+        ret = await upgrade_master._upgradeMaster(mkconfig(basedir='test', quiet=True), master_cfg)
+
+        self.assertEqual(ret, 1)
+        stderr = sys.stderr.getvalue()  # type: ignore[union-attr]
+        self.assertIn('999', stderr)
+        self.assertNotIn('Traceback', stderr)

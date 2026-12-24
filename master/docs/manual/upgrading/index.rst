@@ -23,6 +23,8 @@ Usually the process of upgrading the master is as simple as running the followin
 This command will also scan the :file:`master.cfg` file for incompatibilities (by loading it and printing any errors or deprecation warnings that occur).
 It is safe to run this command multiple times.
 
+Downgrading the database to an older version of Buildbot is not supported, so make a backup of it before upgrading.
+
 .. warning::
 
    The ``upgrade-master`` command may perform database schema modifications.

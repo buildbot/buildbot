@@ -62,6 +62,17 @@ class UpgradeFromBefore3p0Error(Exception):
         super().__init__(message)
 
 
+class DowngradeNotSupportedError(Exception):
+    def __init__(self, revision: str, newest_revision: str | None) -> None:
+        super().__init__(
+            f'The database has schema revision {revision}, which this version of Buildbot does not\n'
+            f'know (its newest one is {newest_revision}). '
+            'It was probably last used by a newer Buildbot version.\n'
+            'Downgrading the database is not supported. Use the newer version of Buildbot, or\n'
+            'restore a backup of the database made before the upgrade.'
+        )
+
+
 class Model(base.DBConnectorComponent):
     metadata = sa.MetaData()
 
@@ -1276,6 +1287,21 @@ class Model(base.DBConnectorComponent):
         ret = yield self.db.pool.do(thd)
         return ret
 
+    async def _check_revision_known(self) -> None:
+        # raise outside of the thread, because the pool logs a traceback for exceptions
+        def thd(conn: sa.engine.Connection) -> str | None:
+            context = alembic.runtime.migration.MigrationContext.configure(conn)
+            current_rev = context.get_current_revision()
+
+            known_revs = {s.revision for s in self.alembic_get_scripts().walk_revisions()}
+            return None if current_rev in known_revs else current_rev
+
+        unknown_rev = await self.db.pool.do(thd)
+        if unknown_rev is not None:
+            raise DowngradeNotSupportedError(
+                unknown_rev, self.alembic_get_scripts().get_current_head()
+            )
+
     # returns a Deferred that returns None
     def create(self) -> defer.Deferred[None]:
         # this is nice and simple, but used only for tests
@@ -1286,6 +1312,8 @@ class Model(base.DBConnectorComponent):
 
     @defer.inlineCallbacks
     def upgrade(self) -> InlineCallbacksType[None]:
+        yield defer.Deferred.fromCoroutine(self._check_revision_known())
+
         # the upgrade process must run in a db thread
         def thd(conn: sa.engine.Connection) -> None:
             alembic_scripts = self.alembic_get_scripts()
