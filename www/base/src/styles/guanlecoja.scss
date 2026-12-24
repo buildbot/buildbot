@@ -17,10 +17,16 @@ body,
 }
 
 .tooltip {
-  --bs-tooltip-bg: var(--bb-background-color);
+  --bs-tooltip-bg: var(--bb-muted-text-color);
   --bs-tooltip-color: var(--bb-text-color);
   --bs-tooltip-opacity: 1;
 }
+
+.tooltip-inner {
+  background-color: var(--bb-background-color);
+  border: 1px solid var(--bs-tooltip-bg);
+}
+
 .popover {
   --bs-popover-bg: var(--bb-background-color);
   --bs-popover-border-color: var(--bb-border-color);
