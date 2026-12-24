@@ -1,1 +1,1 @@
-`P4Source` with ``use_tickets=True`` now gets a new ticket once every ``ticket_login_interval`` seconds instead of on every poll (:issue:`6300`).
+`P4Source` with ``use_tickets=True`` now gets a new ticket once every ``ticket_login_interval`` seconds instead of on every poll, and a failed login now stops the poll (:issue:`6300`).
