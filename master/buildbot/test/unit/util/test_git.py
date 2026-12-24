@@ -96,6 +96,16 @@ class TestObfuscateUrlUserinfo(unittest.TestCase):
             'https://XXXXXX@example.com/repo.git',
         ),
         (
+            'http_hash_in_password',
+            'https://user:pa#ss@example.com/repo.git',
+            'https://XXXXXX@example.com/repo.git',
+        ),
+        (
+            'http_question_mark_in_password',
+            'https://user:pa?ss@example.com/repo.git',
+            'https://XXXXXX@example.com/repo.git',
+        ),
+        (
             'ipv6_host',
             'https://user:secret@[::1]:8080/repo.git',
             'https://XXXXXX@[::1]:8080/repo.git',
