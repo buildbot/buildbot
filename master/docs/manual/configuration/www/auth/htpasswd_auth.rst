@@ -9,6 +9,9 @@ HTPasswdAuth
 
     This class implements simple username/password authentication against a standard :file:`.htpasswd` file.
 
+    Hash formats supported by Apache ``htpasswd`` are accepted, including bcrypt
+    (``htpasswd -B``) and Apache MD5 (``$apr1$``).  Authentication uses HTTP Basic auth.
+
     .. code-block:: python
 
         from buildbot.plugins import util

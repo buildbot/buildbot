@@ -14,6 +14,8 @@
 # Copyright Buildbot Team Members
 from __future__ import annotations
 
+import os
+import tempfile
 from abc import ABC
 from abc import abstractmethod
 from typing import TYPE_CHECKING
@@ -207,6 +209,58 @@ class UserPasswordAuth(www.WwwTestMixin, unittest.TestCase):
         correct_login = {b"user_string": b"password", b"user_bytes": b"password"}
         self.auth = auth.UserPasswordAuth(login_2)
         self.assertEqual(self.auth.checkers[0].users, correct_login)
+
+
+class HTPasswdAuth(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmpdir.cleanup)
+
+    def _write_htpasswd(self, lines: list[bytes]) -> str:
+        path = os.path.join(self._tmpdir.name, "htpasswd")
+        with open(path, "wb") as f:
+            f.write(b"\n".join(lines) + b"\n")
+        return path
+
+    @defer.inlineCallbacks
+    def _assert_login(
+        self, path: str, username: bytes, password: bytes, expect_ok: bool
+    ) -> InlineCallbacksType[None]:
+        htauth = auth.HTPasswdAuth(path)
+        cred = UsernamePassword(username, password)
+        if expect_ok:
+            result = yield htauth.checkers[0].requestAvatarId(cred)
+            self.assertEqual(result, username)
+        else:
+            with self.assertRaises(UnauthorizedLogin):
+                yield htauth.checkers[0].requestAvatarId(cred)
+
+    @defer.inlineCallbacks
+    def test_bcrypt_login(self) -> InlineCallbacksType[None]:
+        # htpasswd -nbB -C 4 carol secret
+        path = self._write_htpasswd([
+            b"carol:$2y$04$vbthHGURXF7XLvpdiaskh.KmiCfaUvXtAGgAz0WhWKe1VTcJV2mwi"
+        ])
+        yield self._assert_login(path, b"carol", b"secret", True)
+        yield self._assert_login(path, b"carol", b"wrong", False)
+
+    @defer.inlineCallbacks
+    def test_apr1_login(self) -> InlineCallbacksType[None]:
+        # openssl passwd -apr1 -salt rteraewr secret
+        path = self._write_htpasswd([b"alice:$apr1$rteraewr$QCNvIneK2KRDYTTm0ZcTf."])
+        yield self._assert_login(path, b"alice", b"secret", True)
+        yield self._assert_login(path, b"alice", b"wrong", False)
+
+    @defer.inlineCallbacks
+    def test_plaintext_login(self) -> InlineCallbacksType[None]:
+        path = self._write_htpasswd([b"bob:secret"])
+        yield self._assert_login(path, b"bob", b"secret", True)
+        yield self._assert_login(path, b"bob", b"wrong", False)
+
+    @defer.inlineCallbacks
+    def test_missing_file(self) -> InlineCallbacksType[None]:
+        path = os.path.join(self._tmpdir.name, "missing")
+        yield self._assert_login(path, b"bob", b"secret", False)
 
 
 class CustomAuth(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):

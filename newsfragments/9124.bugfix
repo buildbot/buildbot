@@ -1,0 +1,1 @@
+`HTPasswdAuth` now verifies standard ``.htpasswd`` hashes via passlib (including bcrypt from ``htpasswd -B``), instead of Twisted's plaintext-only `FilePasswordDB` (:issue:`9124`).

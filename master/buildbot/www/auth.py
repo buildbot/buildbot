@@ -27,7 +27,7 @@ from typing import cast
 import jwt
 import twisted
 from packaging.version import parse as parse_version
-from twisted.cred.checkers import FilePasswordDB
+from passlib.apache import HtpasswdFile
 from twisted.cred.checkers import ICredentialsChecker
 from twisted.cred.checkers import InMemoryUsernamePasswordDatabaseDontUse
 from twisted.cred.credentials import IUsernamePassword
@@ -193,11 +193,37 @@ class TwistedICredAuthBase(AuthBase):
         )
 
 
+@implementer(ICredentialsChecker)
+class HTPasswdChecker:
+    """Check credentials against a standard Apache ``.htpasswd`` file."""
+
+    credentialInterfaces = (IUsernamePassword,)
+
+    def __init__(self, passwdFile: str) -> None:
+        self.passwdFile = passwdFile
+
+    def requestAvatarId(self, credentials: Any) -> defer.Deferred[Any]:
+        try:
+            # Reload on each check so password-file updates apply without restart.
+            htpasswd = HtpasswdFile(self.passwdFile)
+        except OSError as e:
+            log.msg(f"Unable to read htpasswd file {self.passwdFile!r}: {e}")
+            return defer.fail(UnauthorizedLogin())
+
+        username = bytes2unicode(credentials.username)
+        password = bytes2unicode(credentials.password)
+        if htpasswd.check_password(username, password):
+            return defer.succeed(credentials.username)
+        return defer.fail(UnauthorizedLogin())
+
+
 class HTPasswdAuth(TwistedICredAuthBase):
     def __init__(self, passwdFile: str, **kwargs: Any) -> None:
+        # Basic only: Digest needs a plaintext secret, incompatible with hashed
+        # htpasswd entries (bcrypt, apr1, …).
         super().__init__(
-            [DigestCredentialFactory(b"MD5", b"buildbot"), BasicCredentialFactory(b"buildbot")],
-            [FilePasswordDB(passwdFile)],
+            [BasicCredentialFactory(b"buildbot")],
+            [HTPasswdChecker(passwdFile)],
             **kwargs,
         )
 

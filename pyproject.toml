@@ -212,6 +212,8 @@ plugins = "mypy_zope:plugin"
       "xerox.*",
       "ruamel.*",
       "urllib3.*",
+      "passlib.*",
+      "bcrypt.*",
     ]
     ignore_missing_imports = true
 
