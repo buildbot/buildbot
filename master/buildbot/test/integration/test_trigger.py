@@ -120,3 +120,51 @@ class TriggeringMaster(RunMasterBase):
         )
         builds = yield self.master.data.get(("builds",))
         self.assertEqual(len(builds), 4)
+
+    @defer.inlineCallbacks
+    def test_trigger_wait_for_worker_timeout(self) -> InlineCallbacksType[None]:
+        from buildbot.config import BuilderConfig  # noqa: PLC0415
+        from buildbot.plugins import schedulers  # noqa: PLC0415
+        from buildbot.plugins import steps  # noqa: PLC0415
+        from buildbot.process.factory import BuildFactory  # noqa: PLC0415
+        from buildbot.process.results import CANCELLED  # noqa: PLC0415
+        from buildbot.process.results import FAILURE  # noqa: PLC0415
+
+        f_parent = BuildFactory()
+        f_parent.addStep(
+            steps.Trigger(
+                schedulerNames=['trigsched'],
+                waitForFinish=True,
+                waitForWorkerTimeout=0.5,
+                haltOnFailure=True,
+            )
+        )
+        f_child = BuildFactory()
+        f_child.addStep(steps.ShellCommand(command='echo unreachable'))
+
+        c = {
+            'schedulers': [
+                schedulers.Triggerable(name="trigsched", builderNames=["offline_child"]),
+                schedulers.AnyBranchScheduler(name="sched", builderNames=["testy"]),
+            ],
+            'builders': [
+                BuilderConfig(name="testy", workernames=["local1"], factory=f_parent),
+                BuilderConfig(
+                    name="offline_child",
+                    workernames=["local1"],
+                    factory=f_child,
+                    canStartBuild=lambda *_: False,
+                ),
+            ],
+        }
+        yield self.setup_master(c)
+
+        build = yield self.doForceBuild(wantSteps=True, useChange=self.change, wantLogs=True)
+        self.assertEqual(build['results'], FAILURE)
+        self.assertEqual(build['steps'][1]['results'], FAILURE)
+
+        buildrequests = yield self.master.data.get(("buildrequests",))
+        child_brs = [br for br in buildrequests if br['builderid'] != build['builderid']]
+        self.assertEqual(len(child_brs), 1)
+        self.assertTrue(child_brs[0]['complete'])
+        self.assertEqual(child_brs[0]['results'], CANCELLED)
