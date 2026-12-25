@@ -172,6 +172,49 @@ class createJobfile(unittest.TestCase):
         with self.assertRaises(SystemExit):
             yield sse.parseStatus(b"* main " + bad_rev + b" commit message\n")
 
+    @parameterized.expand([
+        (
+            "svn",
+            tryclient.SVNExtractor,
+            b"M              42   foo.c\nStatus against revision:     42\n",
+            [["status", "-u"], ["diff", "-r42"]],
+            "42",
+        ),
+        (
+            "bzr",
+            tryclient.BzrExtractor,
+            b"42 joe@example.com-20260102-abc\n",
+            [
+                ["revision-info", "-rsubmit:"],
+                ["diff", "-rrevid:joe@example.com-20260102-abc.."],
+            ],
+            "revid:joe@example.com-20260102-abc",
+        ),
+    ])
+    @defer.inlineCallbacks
+    def test_extractor_revision(
+        self,
+        _name: str,
+        extractor: type[tryclient.SourceStampExtractor],
+        revision_output: bytes,
+        expected_commands: list[list[str]],
+        expected_revision: str,
+    ) -> InlineCallbacksType[None]:
+        self.patch(tryclient, "which", lambda name: [name])
+        sse = extractor(".", None, None)
+        outputs = [revision_output, b"the diff"]
+        commands: list[list[str]] = []
+
+        def dovc(cmd: list[str]) -> defer.Deferred[bytes]:
+            commands.append(cmd)
+            return defer.succeed(outputs.pop(0))
+
+        self.patch(sse, "dovc", dovc)
+        ss = yield sse.get()
+        self.assertEqual(commands, expected_commands)
+        self.assertEqual(ss.revision, expected_revision)
+        self.assertEqual(ss.patch, (0, b"the diff"))
+
     class RemoteTryPP_TestStream:
         def __init__(self) -> None:
             self.writes: list[bytes] = []

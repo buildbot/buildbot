@@ -186,7 +186,7 @@ class SVNExtractor(SourceStampExtractor):
         for line in res.split(b"\n"):
             m = re.search(rb'^Status against revision:\s+(\d+)', line)
             if m:
-                self.baserev = m.group(1)
+                self.baserev = bytes2unicode(m.group(1))
                 return
         output(b"Could not find 'Status against revision' in SVN output: " + res)
         sys.exit(1)
@@ -208,7 +208,7 @@ class BzrExtractor(SourceStampExtractor):
 
     def get_revision_number(self, out: bytes) -> None:
         _, revid = out.split()
-        self.baserev = b'revid:' + revid
+        self.baserev = 'revid:' + bytes2unicode(revid)
 
     @defer.inlineCallbacks
     def getPatch(self) -> InlineCallbacksType[None]:
