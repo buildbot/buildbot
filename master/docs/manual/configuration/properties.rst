@@ -553,7 +553,7 @@ or, more practically,
 This is equivalent to:
 
 .. code-block:: python
-    
+
     from buildbot.plugins import util
 
     @util.renderer

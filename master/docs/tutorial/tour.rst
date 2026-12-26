@@ -146,19 +146,19 @@ This time, the output looks like:
     2015-08-14 18:40:46+0000 [-] beginning configuration update
     2015-08-14 18:40:46+0000 [-] Loading configuration from '/data/buildbot/master/master.cfg'
     2015-08-14 18:40:46+0000 [-] error while parsing config file:
-	    Traceback (most recent call last):
-	      File "/usr/local/lib/python2.7/dist-packages/buildbot/master.py", line 265, in reconfig
-		d = self.doReconfig()
-	      File "/usr/local/lib/python2.7/dist-packages/twisted/internet/defer.py", line 1274, in unwindGenerator
-		return _inlineCallbacks(None, gen, Deferred())
-	      File "/usr/local/lib/python2.7/dist-packages/twisted/internet/defer.py", line 1128, in _inlineCallbacks
-		result = g.send(result)
-	      File "/usr/local/lib/python2.7/dist-packages/buildbot/master.py", line 289, in doReconfig
-		self.configFileName)
-	    --- <exception caught here> ---
-	      File "/usr/local/lib/python2.7/dist-packages/buildbot/config.py", line 156, in loadConfig
-		exec f in localDict
-	    exceptions.SyntaxError: EOL while scanning string literal (master.cfg, line 103)
+            Traceback (most recent call last):
+              File "/usr/local/lib/python2.7/dist-packages/buildbot/master.py", line 265, in reconfig
+                d = self.doReconfig()
+              File "/usr/local/lib/python2.7/dist-packages/twisted/internet/defer.py", line 1274, in unwindGenerator
+                return _inlineCallbacks(None, gen, Deferred())
+              File "/usr/local/lib/python2.7/dist-packages/twisted/internet/defer.py", line 1128, in _inlineCallbacks
+                result = g.send(result)
+              File "/usr/local/lib/python2.7/dist-packages/buildbot/master.py", line 289, in doReconfig
+                self.configFileName)
+            --- <exception caught here> ---
+              File "/usr/local/lib/python2.7/dist-packages/buildbot/config.py", line 156, in loadConfig
+                exec f in localDict
+            exceptions.SyntaxError: EOL while scanning string literal (master.cfg, line 103)
 
     2015-08-14 18:40:46+0000 [-] error while parsing config file: EOL while scanning string literal (master.cfg, line 103) (traceback in logfile)
     2015-08-14 18:40:46+0000 [-] reconfig aborted without making any changes

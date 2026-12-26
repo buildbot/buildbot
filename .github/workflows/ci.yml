@@ -77,6 +77,10 @@ jobs:
           [ "${{ matrix.python-version }}" = "3.9" ] && export MYPY_EXTRA_FLAGS=--no-warn-unused-ignores || true
           make -j mypy
 
+      - name: "docs lint"
+        if: ${{ matrix.tests == 'docs' }}
+        run: make docs-lint
+
       - name: "docs"
         if: ${{ matrix.tests == 'docs' }}
         run: make docs-release

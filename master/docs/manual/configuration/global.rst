@@ -60,9 +60,9 @@ example, one may configure the amount of connections opened to PostgreSQL like s
     c['db'] = {
         'db_url': "postgresql://username:password@hostname/dbname",
         'engine_kwargs': {
-	    'pool_size': 512,
+            'pool_size': 512,
             'max_overflow': 0,
-	},
+        },
     }
 
 The following sections give additional information for particular database backends:

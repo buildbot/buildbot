@@ -39,6 +39,6 @@ The end result is a set of workdirs like
     Repo1 => <worker-base>/mybuilder/a78890ba
     Repo2 => <worker-base>/mybuilder/0823ba88
 
-You could make the :func:`workdir()` function compute other paths, based on parts of the repo URL
+You could make the :func:`workdir` function compute other paths, based on parts of the repo URL
 in the sourcestamp, or lookup in a lookup table based on repo URL. As long as there is a permanent
 1:1 mapping between repos and workdir, this will work.
