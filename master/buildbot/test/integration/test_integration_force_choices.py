@@ -102,3 +102,51 @@ class ForceChoices(RunMasterBase):
             forceParams={'builderNames': ['b1'], 'workername': field['default']}
         )
         self.assertEqual(build['results'], SUCCESS)
+
+    @defer.inlineCallbacks
+    def test_inherit_build(self) -> InlineCallbacksType[None]:
+        @defer.inlineCallbacks
+        def compatible_builds(master: Any, buildername: str) -> InlineCallbacksType[list[str]]:
+            choices = []
+            for name in ('7', 'team/b 2'):
+                builderid = yield master.data.updates.findBuilderId(name)
+                builds = yield master.data.get(('builders', builderid, 'builds'))
+                choices += [f"{name}/{build['number']} {build['state_string']}" for build in builds]
+            return choices
+
+        yield self.setup_config(
+            release=[util.StringParameter(name='version')],
+            force=[util.InheritBuildParameter(name='source', compatible_builds=compatible_builds)],
+        )
+
+        def release() -> defer.Deferred[Any]:
+            return self.master.data.control(
+                'force',
+                {'builderNames': ['7'], 'version': '1.0', 'owner': 'me'},
+                ('forceschedulers', 'release'),
+            )
+
+        yield self.doForceBuild(triggerCallback=release)
+
+        field = yield self.get_field('b1')
+        self.assertEqual(field['choices'], ['7/1 build successful'])
+        for source, inherited in [
+            ('7/1', {'source': '7/1', 'version': '1.0', 'orig_owner': 'me'}),
+            ('team/b 2/1', {'source': 'team/b 2/1', 'version': '1.0', 'orig_owner': 'user'}),
+            (None, {}),
+        ]:
+            params = {'source': f'{source} build successful'} if source else {}
+            build = yield self.doForceBuild(
+                wantProperties=True, forceParams={'builderNames': ['team/b 2'], **params}
+            )
+            self.assertEqual(build['results'], SUCCESS)
+            properties = {
+                name: value
+                for name, (value, property_source) in build['properties'].items()
+                if property_source == 'Force Build Form'
+            }
+            self.assertEqual(properties, {**inherited, 'owner': 'user', 'reason': 'force build'})
+
+        with self.assertRaises(BadJsonRpc2) as e:
+            yield self.doForceBuild(forceParams={'builderNames': ['b1'], 'source': 'b1/1'})
+        self.assertIn("'b1/1' does not belong to list", e.exception.message['source'])

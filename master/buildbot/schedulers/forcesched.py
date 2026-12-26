@@ -373,6 +373,7 @@ class InheritBuildParameter(ChoiceStringParameter):
     def getFromKwargs(self, kwargs: dict[str, Any]) -> Any:
         raise ValidationError("InheritBuildParameter can only be used by properties")
 
+    @defer.inlineCallbacks
     def updateFromKwargs(  # type: ignore[override]
         self,
         master: Any,
@@ -380,33 +381,33 @@ class InheritBuildParameter(ChoiceStringParameter):
         changes: Any,
         kwargs: dict[str, Any],
         **unused: Any,
-    ) -> None:
+    ) -> InlineCallbacksType[None]:
         arg = kwargs.get(self.fullName, [""])[0]
-        split_arg = arg.split(" ")[0].split("/")
-        if len(split_arg) != 2:
+        if not arg and not self.required:
+            return
+        match = re.match(r"(.+?)/(\d+)(?: |$)", self.parse_from_arg(arg))
+        if match is None:
             raise ValidationError(f"bad build: {arg}")
-        builder_name, build_num = split_arg
+        builder_name, build_num = match.groups()
 
-        builder_dict = master.data.get(('builders', builder_name))
-        if builder_dict is None:
+        builderid = yield master.db.builders.findBuilderId(builder_name, autoCreate=False)
+        if builderid is None:
             raise ValidationError(f"unknown builder: {builder_name} in {arg}")
 
-        build_dict = master.data.get(
-            ('builders', builder_name, 'builds', build_num), fields=['properties']
-        )
+        build_dict = yield master.data.get(('builders', builderid, 'builds', build_num))
         if build_dict is None:
             raise ValidationError(f"unknown build: {builder_name} in {arg}")
 
-        props = {self.name: (arg.split(" ")[0])}
-        for name, (value, source) in build_dict['properties']:
-            if source == "Force Build Form":
+        build_properties = yield master.data.get(('builds', build_dict['buildid'], 'properties'))
+        props = {}
+        for name, (value, source) in build_properties.items():
+            if source == "Force Build Form" and name != "orig_owner":
                 if name == "owner":
                     name = "orig_owner"
                 props[name] = value
+        props[self.name] = f"{builder_name}/{build_num}"
         properties.update(props)
-        # FIXME: this does not do what we expect, but updateFromKwargs is not used either.
-        # This needs revisiting when the build parameters are fixed:
-        # changes.extend(b.changes)
+        # FIXME: the changes of the build are not inherited
 
 
 class WorkerChoiceParameter(ChoiceStringParameter):

@@ -1,0 +1,1 @@
+`InheritBuildParameter` works again: it lists the compatible builds and copies the force build properties of the selected build (:issue:`2993`).
