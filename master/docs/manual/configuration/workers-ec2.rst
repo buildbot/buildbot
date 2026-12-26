@@ -61,7 +61,7 @@ Configure the Master with an :class:`~buildbot.worker.ec2.EC2LatentWorker`
 Now let's assume you have an AMI that should work with the :class:`~buildbot.worker.ec2.EC2LatentWorker`.
 It's now time to set up your buildbot master configuration.
 
-You will need some information from your AWS account: the `Access Key Id` and the `Secret Access Key`.
+You will need some information from your AWS account: the Access Key Id and the Secret Access Key.
 If you've built the AMI yourself, you probably already are familiar with these values.
 If you have not, and someone has given you access to an AMI, these hints may help you find the necessary values:
 
@@ -91,7 +91,7 @@ It specifies all necessary remaining values explicitly in the instantiation.
     ]
 
 The ``ami`` argument specifies the AMI that the master should start.
-The ``identifier`` argument specifies the AWS `Access Key Id`, and the ``secret_identifier`` specifies the AWS `Secret Access Key`\.
+The ``identifier`` argument specifies the AWS Access Key Id, and the ``secret_identifier`` specifies the AWS Secret Access Key.
 Both the AMI and the account information can be specified in alternate ways.
 
 .. note::
