@@ -258,7 +258,7 @@ QuickBuildFactory
 
 The :class:`QuickBuildFactory` class is a subclass of :class:`GNUAutoconf` which assumes the source is in CVS, and uses ``mode='incremental'`` to get incremental updates.
 
-The difference between a `full build` and a `quick build` is that quick builds are generally done incrementally, starting with the tree where the previous build was performed.
+The difference between a *full build* and a *quick build* is that quick builds are generally done incrementally, starting with the tree where the previous build was performed.
 That simply means that the source-checkout step should be given a ``mode='incremental'`` flag, to do the source update in-place.
 
 In addition to that, this class sets the :attr:`useProgress` flag to ``False``.
@@ -377,7 +377,7 @@ These modules are usually built and tested with something like the following:
     % python ./setup.py install
 
 Unfortunately, the :file:`build/lib` directory into which the built/copied ``.py`` files are placed is actually architecture-dependent, and I do not yet know of a simple way to calculate its value.
-For many projects it is sufficient to import their libraries `in place` from the tree's base directory (``PYTHONPATH=.``).
+For many projects it is sufficient to import their libraries in place from the tree's base directory (``PYTHONPATH=.``).
 
 In addition, the :samp:`{PROJECTNAME}` value where the test files are located is project-dependent: it is usually just the project's top-level library directory, as common practice suggests the unit test files are put in the :mod:`test` sub-module.
 This value cannot be guessed, the :class:`Trial` class must be told where to find the test files.
@@ -402,7 +402,7 @@ Arguments:
 
 ``python``
     Which Python executable to use.
-    This list will form the start of the `argv` array that will launch trial.
+    This list will form the start of the ``argv`` array that will launch trial.
     If you use this, you should set ``trial`` to an explicit path (like :file:`/usr/bin/trial` or :file:`./bin/trial`).
     The parameter defaults to ``None``, which leaves it out entirely (running ``trial args`` instead of ``python ./bin/trial args``).
     Likely values are ``['python']``, ``['python2.2']``, or ``['python', '-Wall']``.
