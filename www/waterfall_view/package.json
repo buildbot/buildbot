@@ -17,7 +17,7 @@
     ]
   },
   "peerDependencies": {
-    "axios": "~1.21.0",
+    "axios": "~1.23.0",
     "mobx": "^6.13.4",
     "mobx-react": "^9.1.1",
     "moment": "^2.29.4",
@@ -29,7 +29,7 @@
     "@types/d3": "^7.4.3",
     "@types/react": "^18.0.0",
     "@vitejs/plugin-react": "^6.2.1",
-    "axios": "~1.21.0",
+    "axios": "~1.23.0",
     "axios-mock-adapter": "~2.0.0",
     "build-config-buildbot": "*",
     "buildbot-data-js": "*",

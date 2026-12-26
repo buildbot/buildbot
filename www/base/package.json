@@ -10,7 +10,7 @@
     "@types/react-virtualized-auto-sizer": "^1.0.1",
     "@types/react-window": "^1.8.5",
     "@types/underscore": "^1.11.4",
-    "axios": "~1.21.0",
+    "axios": "~1.23.0",
     "bootstrap": "^5.3.8",
     "buildbot-data-js": "*",
     "buildbot-plugin-support": "*",
