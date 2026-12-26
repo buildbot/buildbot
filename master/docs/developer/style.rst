@@ -33,23 +33,27 @@ Symbol names
 ------------
 
 Buildbot follows :pep:`8` for the format of symbol names.
-
-For historical reasons, most of the public API uses interCaps names.
 The public API is the documented API that external developers can rely on: see :ref:`Public-API`.
+Any other method, function or attribute is private: start its name with an underscore.
 
 In summary:
 
-=========================================== ============
-Symbol type                                 Format
-=========================================== ============
-Methods and functions                       under_scores
-Method and function arguments               under_scores
-Public API methods and functions            interCaps
-Public API method and function arguments    interCaps
-Classes                                     InitialCaps
-Variables                                   under_scores
-Constants                                   ALL_CAPS
-=========================================== ============
+================================ ===================
+Symbol type                      Format
+================================ ===================
+Methods and functions            under_scores
+Method and function arguments    under_scores
+Classes                          InitialCaps
+Variables                        under_scores
+Constants                        ALL_CAPS
+Private symbols                  _leading_underscore
+================================ ===================
+
+For historical reasons, much of the existing public API uses interCaps names.
+Keep these names for backwards compatibility, also when you override one of these methods.
+Do not use interCaps for new names.
+
+Many existing private names do not start with an underscore: you do not need to rename them.
 
 Twisted idioms
 --------------
@@ -99,16 +103,16 @@ For example, loops and nested loops stay easy to read:
 
 .. code-block:: python
 
-    async def mymethod(self, x, y):
-        xval = await getSomething(x)
+    async def my_method(self, x, y):
+        xval = await get_something(x)
 
-        for z in await getZValues():
+        for z in await get_z_values():
             y += z
 
         if xval > 10:
             return xval + y
 
-        self.someOtherMethod()
+        self.some_other_method()
 
 A coroutine can ``await`` a Deferred directly.
 However, Twisted and most of Buildbot expect a Deferred, not a coroutine, from the functions they call.
@@ -157,7 +161,7 @@ The same function is easier to read as a coroutine:
 
 .. code-block:: python
 
-    async def getRevInfo(revname):
+    async def get_rev_info(revname):
         rev = (await utils.getProcessOutput(git, ['rev-parse', revname])).strip()
         comments = await utils.getProcessOutput(git, ['log', '-1', '--format=%s%n%b', rev])
         return {'rev': rev, 'comments': comments.strip()}
@@ -181,7 +185,7 @@ To run several operations in parallel and collect their results at the end, use 
 
 .. code-block:: python
 
-    async def getRevInfo(revname):
+    async def get_rev_info(revname):
         rev, log = await defer.gatherResults(
             [
                 utils.getProcessOutput(git, ['rev-parse', revname]),
@@ -224,3 +228,4 @@ Functions that run outside of the main thread
 
 Reactors and Deferreds can only be used in the main thread.
 To make it clear which functions run in another thread, start their names with ``thd_``, for example ``thd_hvac_get``.
+For private functions, use ``_thd_``, for example ``_thd_start_instance``.
