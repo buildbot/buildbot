@@ -115,7 +115,7 @@ Bug fixes
 - Fixed a bug that caused builds running on latent workers to become unstoppable when an attempt was made to stop them while the latent worker was being substantiated (:issue:`5136`).
 - Fixed a bug that caused the buildmaster to be unable to restart if a latent worker was previously reconfigured during its substantiation.
 - Fixed handling of very long lines in the logs during Buildbot startup (:issue:`5706`).
-- Fixed a bug which prevented polling change sources derived from :py:class:`~buildbot.changes.base.ReconfigurablePollingChangeSource` from working correctly with `/change_hook/poller` (:issue:`5727`)
+- Fixed a bug which prevented polling change sources derived from :py:class:`~buildbot.changes.base.ReconfigurablePollingChangeSource` from working correctly with ``/change_hook/poller`` (:issue:`5727`)
 
 Improved Documentation
 ----------------------
@@ -222,7 +222,7 @@ Bug fixes
 - Fixed ``show_old_builders`` to have expected effects in the waterfall view.
 - Latent workers no longer reuse the started worker when it's incompatible with the requested build.
 - Fixed handling of submission of non-decoded ``bytes`` logs in new style steps.
-- Removed usage of `distutils.LooseVersion` is favor of `packaging.version`
+- Removed usage of ``distutils.LooseVersion`` is favor of ``packaging.version``
 - Updated :py:class:`OpenstackLatentWorker` to use checkConfig/reconfigService structure.
 - Fixed :py:class:`OpenstackLatentWorker` to use correct method when listing images.
   Updated :py:class:`OpenstackLatentWorker` to support renderable ``flavor``, ``nova_args`` and ``meta``.
@@ -450,15 +450,15 @@ Buildbot ``2.8.0`` ( ``2020-05-27`` )
 Bug fixes
 ---------
 
-- Fix :py:class:`GitHubEventHandler` to include files in `Change` that comes from a github PR (:issue:`5294`)
-- Updated the `Docker` container `buildbot-master` to `Alpine 3.11` to fix
-  segmentation faults caused by an old version of `musl`
+- Fix :py:class:`GitHubEventHandler` to include files in ``Change`` that comes from a github PR (:issue:`5294`)
+- Updated the Docker container ``buildbot-master`` to Alpine 3.11 to fix
+  segmentation faults caused by an old version of ``musl``
 - Base64 encoding logs and attachments sent via email so emails conform to RFC 5322 2.1.1
 - Handling the case where the BitbucketStatusPush return code is not 200
 - When cancelling a buildrequest, the reason field is now correctly transmitted all the way to the cancelled step.
 - Fix Cache-control header to be compliant with RFC 7234 (:issue:`5220`)
 - Fix :py:class:`GerritEventLogPoller` class to be declared as entry_point (can be used in master.cfg file)
-- Git poller: add `--ignore-missing` argument to `git log` call to avoid `fatal: bad object` errors
+- Git poller: add ``--ignore-missing`` argument to ``git log`` call to avoid ``fatal: bad object`` errors
 - Log watcher looks for the "tail" utility in the right location on Haiku OS.
 - Add limit and filtering support for the changes data API as described in :issue:`5207`
 
@@ -472,13 +472,13 @@ Features
 --------
 
 - :class:`Property` and :class:`Interpolate` objects can now be compared. This will generate a renderable that will be evaluated at runtime. see :ref:`RenderableComparison`.
-- Added argument `count` to lock access to allow a lock to consume a variable amount of units
-- Added arguments `pollRandomDelayMin` and `pollRandomDelayMax` to `HgPoller`, `GitPoller`, `P4Poller`, `SvnPoller` to spread the polling load
+- Added argument ``count`` to lock access to allow a lock to consume a variable amount of units
+- Added arguments ``pollRandomDelayMin`` and ``pollRandomDelayMax`` to :bb:chsrc:`HgPoller`, :bb:chsrc:`GitPoller`, ``P4Poller``, :bb:chsrc:`SVNPoller` to spread the polling load
 
 Deprecations and Removals
 -------------------------
 
-- Removed `_skipChecks` from `LockAccess` as it's obsolete
+- Removed ``_skipChecks`` from ``LockAccess`` as it's obsolete
 
 
 Buildbot ``2.7.0`` ( ``2020-02-27`` )
@@ -487,10 +487,10 @@ Buildbot ``2.7.0`` ( ``2020-02-27`` )
 Bug fixes
 ---------
 
-- Command `buildbot-worker create-worker` now supports ipv6 address for buildmaster connection.
+- Command ``buildbot-worker create-worker`` now supports ipv6 address for buildmaster connection.
 - Fix crash in latent worker stopService() when the worker is insubstantiating (:issue:`4935`).
 - Fix race condition between latent worker's stopService() and substantiate().
-- :class:`GitHubAuth` is now using `Authorization` headers instead of `access_token` query parameter, as the latter was deprecated by Github. (:issue:`5188`)
+- :class:`GitHubAuth` is now using ``Authorization`` headers instead of ``access_token`` query parameter, as the latter was deprecated by Github. (:issue:`5188`)
 - ``jQuery`` and ``$`` are available again as a global variable for UI plugins (:issue:`5161`).
 - Latent workers will no longer wait for builds to finish when worker is reconfigured.
   The builds will still be retried on other workers and the operators will not need to potentially wait multiple hours for builds to finish.
@@ -541,11 +541,11 @@ Improved Documentation
 Features
 --------
 
-- Add the parameter --use-tls to `buildbot-worker create-worker` to automatically enable TLS in the connection string
+- Add the parameter --use-tls to ``buildbot-worker create-worker`` to automatically enable TLS in the connection string
 - Gerrit reporter now passes a tag for versions that support it.
   This enables filtering out buildbot's messages.
 - :py:class:`GerritEventLogPoller` and :py:class:`GerritChangeSource` coordinate so as not to generate duplicate changes, resolves :issue:`4786`
-- Web front end now allows you to configure the default landing page with `c['www']['default_page'] = 'name-of-page'`.
+- Web front end now allows you to configure the default landing page with ``c['www']['default_page'] = 'name-of-page'``.
 - The new option dumpMailsToLog of MailNotifier allows to dump formatted mails to the log before sending.
 - :bb:cfg:`workers` will now attempt to read ``/etc/os-release`` and stores them into worker info as ``os_<field>`` items.
   Add new interpolation ``worker`` that can be used for accessing worker info items.
@@ -584,11 +584,11 @@ Improved Documentation
 Features
 --------
 
-- Created a `TelegramBot` for notification and control through Telegram messaging app.
+- Created a :bb:reporter:`TelegramBot` for notification and control through Telegram messaging app.
 - Added support for environment variable P4CONFIG to class ``P4Source``
 - Allow to define behavior for GitCommit when there is nothing to commit.
 - Add support for revision links to Mercurial poller
-- Support recursive matching ('**') in MultipleFileUpload when `glob=True` (requires python3.5+ on the worker)
+- Support recursive matching ('**') in MultipleFileUpload when ``glob=True`` (requires python3.5+ on the worker)
 
 
 Buildbot ``2.4.1`` ( ``2019-09-11`` )
@@ -599,7 +599,7 @@ Bug fixes
 
 - allow committer of a change to be null for new setups (:issue:`4987`)
 - custom_templates are now working again.
-- Locks will no longer allow being acquired more times than the `maxCount` parameter if this parameter is changed during master reconfiguration.
+- Locks will no longer allow being acquired more times than the ``maxCount`` parameter if this parameter is changed during master reconfiguration.
 
 Features
 --------
@@ -691,8 +691,8 @@ Bug fixes
 ---------
 
 - Fixed :bb:step:`Git` to clean the repository after the checkout when submodules are enabled. Previously this action could lead to untracked module directories after changing branches.
-- Latent workers with negative `build_wait_timeout` will be shutdown on master shutdown.
-- Latent worker will now wait until `start_instance()` before starting `stop_instance()` or vice-versa. Master will wait for these functions to finish during shutdown.
+- Latent workers with negative ``build_wait_timeout`` will be shutdown on master shutdown.
+- Latent worker will now wait until ``start_instance()`` before starting ``stop_instance()`` or vice-versa. Master will wait for these functions to finish during shutdown.
 - Latent worker will now correctly handle synchronous exception from the backend worker driver.
 - Fixed a potential error during database migration when upgrading to versions >=2.0 (:issue:`4711`).
 
@@ -725,7 +725,7 @@ Features
 - HgPoller now supports bookmarks in addition to branches.
 - Buildbot can now monitor multiple branches in a Mercurial repository.
 - :py:class:`~buildbot.www.oauth2.OAuth2Auth` have been adapted to support :ref:`Secret`.
-- Buildbot can now get secrets from the unix password store by `zx2c4` (https://www.passwordstore.org/).
+- Buildbot can now get secrets from the unix password store by ``zx2c4`` (https://www.passwordstore.org/).
 - Added a ``basename`` property to the Github pull request webhook handler.
 - The GitHub change hook secret can now be rendered.
 - Each build now gets a preparation step which counts the time spend starting latent worker.
@@ -763,7 +763,7 @@ Features
 --------
 
 - :py:class:`~buildbot-worker.buildbot_worker.bot.Worker` now have
-  `connection_string` kw-argument which can be used to connect to a master
+  ``connection_string`` kw-argument which can be used to connect to a master
   over TLS.
 - Adding 'expand_logs' option for LogPreview related settings.
 - Force schedulers buttons are now sorted by their name. (:issue:`4619`)
