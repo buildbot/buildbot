@@ -58,9 +58,8 @@ You can also type ``buildbot create-master --help`` for an up-to-the-moment summ
 
 .. option:: --no-logrotate
 
-    This disables internal worker log management mechanism.
-    With this option worker does not override the default logfile name and its behaviour giving a
-    possibility to control those with command-line options of twistd daemon.
+    This disables the internal log management of the buildmaster.
+    The buildmaster then keeps the default log file name and behavior, so you can control them with the command-line options of ``twistd``.
 
 .. option:: --relocatable
 
@@ -75,7 +74,7 @@ You can also type ``buildbot create-master --help`` for an up-to-the-moment summ
 .. option:: --log-size
 
     This is the size in bytes when exceeded to rotate the Twisted log files.
-    The default is 10MiB.
+    The default is 10000000 (10 MB).
 
 .. option:: --log-count
 
