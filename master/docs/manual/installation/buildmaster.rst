@@ -35,7 +35,7 @@ which can be copied to :file:`master.cfg` and edited to suit your purposes.
 state necessary to create the buildmaster.
 Twisted has a tool called ``twistd`` which can use this .tac file to create and launch a buildmaster
 instance. Twistd takes care of logging and daemonization (running the program in the background).
-:file:`/usr/bin/buildbot` is a front end which runs `twistd` for you.)
+:file:`/usr/bin/buildbot` is a front end which runs ``twistd`` for you.)
 
 Your master will need a database to store the various information about your builds, and its
 configuration. By default, the ``sqlite3`` backend will be used.
