@@ -21,7 +21,7 @@ Buildbot uses the sqlite3 database backend by default.
    If you expect your Buildbot to grow over time, it is strongly advised to use a real database server (e.g., MySQL or Postgres).
 
 If you want to use a database server as the database backend for your Buildbot, use option
-`buildbot create-master --db` to specify the :ref:`connection string <Database-Specification>` for
+:option:`buildbot create-master --db` to specify the :ref:`connection string <Database-Specification>` for
 the database, and make sure that the same URL appears in the ``db_url`` of the :bb:cfg:`db`
 parameter in your configuration file.
 
@@ -193,8 +193,8 @@ Logging to stdout
 It can be useful to let buildbot output it's log to stdout instead of a logfile.
 For example when running via docker, supervisor or when buildbot is started with --no-daemon.
 This can be accomplished by editing :file:`buildbot.tac`. It's already enabled in the docker :file:`buildbot.tac`
-Change the line: `application.setComponent(ILogObserver, textFileLogObserver(logfile))`
-to: `application.setComponent(ILogObserver, textFileLogObserver(sys.stdout))`
+Change the line: ``application.setComponent(ILogObserver, textFileLogObserver(logfile))``
+to: ``application.setComponent(ILogObserver, textFileLogObserver(sys.stdout))``
 
 .. _Deleting-old-logs:
 
