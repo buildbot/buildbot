@@ -1,0 +1,1 @@
+`WorkerChoiceParameter` now refuses a worker that does not belong to the builder when a single builder is forced, unless it is created with ``strict=False``.

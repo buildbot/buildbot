@@ -1550,8 +1550,21 @@ with one of the choices. If ``multiple`` is true, then the result is a list of s
 choices.
 
 Note that for some use cases, the choices need to be generated dynamically.
-This can be done via subclassing and overriding the 'getChoices' member function.
-An example of this is provided by the source for the :py:class:`InheritBuildParameter` class.
+This can be done via subclassing and overriding the ``getChoices`` member function:
+
+.. code-block:: python
+
+    class ProjectParameter(util.ChoiceStringParameter):
+        @defer.inlineCallbacks
+        def getChoices(self, master, scheduler, buildername):
+            projects = yield master.data.get(("projects",))
+            return [project["name"] for project in projects]
+
+``buildername`` is the builder to force, or None if there is more than one.
+The function may return a Deferred.
+It is called each time the page of a builder is opened, and again to validate the submitted value,
+so it must be fast.
+If it fails, the error is logged and ``choices`` is used.
 
 Its arguments, in addition to the common options, are:
 
@@ -1748,14 +1761,10 @@ Example:
 WorkerChoiceParameter
 #####################
 
-.. note::
-
-    WorkerChoiceParameter is not yet ported to data API, and cannot be used with buildbot nine yet
-    (:bug:`3521`).
-
 This parameter allows a scheduler to require that a build is assigned to the chosen worker. The
-choice is assigned to the `workername` property for the build. The
-:py:class:`~buildbot.builder.enforceChosenWorker` functor must be assigned to the ``canStartBuild``
+choice is assigned to the `workername` property for the build. The property is not set for the
+default choice ``-any-``, which lets the build run on any worker. The
+:py:class:`~buildbot.process.builder.enforceChosenWorker` functor must be assigned to the ``canStartBuild``
 parameter for the ``Builder``.
 
 Example:
@@ -1768,7 +1777,7 @@ Example:
     ForceScheduler(
         # ...
         properties=[
-            WorkerChoiceParameter(),
+            util.WorkerChoiceParameter(),
         ]
     )
 
