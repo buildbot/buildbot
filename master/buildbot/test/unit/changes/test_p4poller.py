@@ -409,6 +409,54 @@ class TestP4Poller(
         self.assert_all_commands_ran()
 
     @defer.inlineCallbacks
+    def test_acquire_ticket_auth_once_per_interval(self) -> InlineCallbacksType[None]:
+        yield self.attachChangeSource(
+            P4Source(
+                p4port=None,
+                p4user='buildbot_user',
+                p4passwd='pass',
+                p4base='//depot/myproject/',
+                split_file=lambda x: x.split('/', 1),
+                use_tickets=True,
+                ticket_login_interval=180,
+            )
+        )
+        self.expect_commands(
+            ExpectMasterShell(['p4', 'changes', '-m', '1', '//depot/myproject/...']).stdout(
+                first_p4changes
+            ),
+            ExpectMasterShell(['p4', 'changes', '//depot/myproject/...@2,#head']).stdout(b''),
+            ExpectMasterShell(['p4', 'changes', '//depot/myproject/...@2,#head']).stdout(b''),
+            ExpectMasterShell(['p4', 'changes', '//depot/myproject/...@2,#head']).stdout(b''),
+        )
+
+        logins = []
+
+        def spawnProcess(
+            pp: protocol.ProcessProtocol, cmd: str, argv: list[bytes], env: dict[str, str]
+        ) -> None:
+            logins.append(argv)
+            pp.makeConnection(FakeTransport())
+            pp.outReceived(b'Enter password:\nUser buildbot_user logged in.\n')
+            pp.processEnded(failure.Failure(error.ProcessDone(None)))
+
+        self.patch(reactor, 'spawnProcess', spawnProcess)
+
+        yield self.changesource.poll()
+        self.assertEqual(len(logins), 1)
+
+        self.reactor.advance(90)
+        yield self.changesource.poll()
+        self.reactor.advance(89)
+        yield self.changesource.poll()
+        self.assertEqual(len(logins), 1)
+
+        self.reactor.advance(1)
+        yield self.changesource.poll()
+        self.assertEqual(len(logins), 2)
+        self.assert_all_commands_ran()
+
+    @defer.inlineCallbacks
     def test_acquire_ticket_auth_fail(self) -> InlineCallbacksType[None]:
         yield self.attachChangeSource(
             P4Source(
@@ -427,6 +475,10 @@ class TestP4Poller(
         )
 
         transport = FakeTransport()
+        login_results: list[Exception] = [
+            error.ProcessTerminated(exitCode=1),
+            error.ProcessDone(None),
+        ]
 
         # p4poller uses only those arguments at the moment
         def spawnProcess(
@@ -436,13 +488,20 @@ class TestP4Poller(
             pp.makeConnection(transport)
             self.assertEqual(b'pass\n', transport.msg)
             pp.outReceived(b'Enter password:\n')
-            pp.errReceived(b"Password invalid.\n")
-            so = error.ProcessDone(status=1)
-            pp.processEnded(failure.Failure(so))
+            pp.processEnded(failure.Failure(login_results.pop(0)))
 
         self.patch(reactor, 'spawnProcess', spawnProcess)
 
+        # nothing is polled when the login fails
         yield self.changesource.poll()
+        self.assertEqual(len(self.flushLoggedErrors(P4PollerError)), 1)
+        self.assertIsNone(self.changesource.last_change)
+
+        # the next poll tries to login again
+        yield self.changesource.poll()
+        self.assertEqual(login_results, [])
+        self.assertEqual(self.changesource.last_change, 1)
+        self.assert_all_commands_ran()
 
     @defer.inlineCallbacks
     def test_poll_split_file(self) -> InlineCallbacksType[None]:
