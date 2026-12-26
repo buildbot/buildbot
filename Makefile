@@ -41,11 +41,11 @@ docs-spelling:
 	$(UV_RUN) $(MAKE) -C master/docs SPHINXOPTS=-W spelling
 
 docs-lint:
-	$(UV_RUN) sphinx-lint --ignore master/docs/_build master/docs
+	$(UV_RUN) sphinx-lint --enable default-role --ignore master/docs/_build master/docs
 	# sphinx-lint only checks .rst files, so lint the release notes rendered from the news fragments
 	mkdir -p master/docs/_build
 	$(UV_RUN) towncrier --draft > master/docs/_build/newsfragments.rst
-	$(UV_RUN) sphinx-lint master/docs/_build/newsfragments.rst
+	$(UV_RUN) sphinx-lint --enable default-role master/docs/_build/newsfragments.rst
 
 docs-linkcheck:
 	$(UV_RUN) $(MAKE) -C master/docs SPHINXOPTS=-q linkcheck
