@@ -1,0 +1,1 @@
+`WorkerChoiceParameter` lists the workers of the builder, and no longer blocks the build when no worker is chosen (:issue:`8330`).

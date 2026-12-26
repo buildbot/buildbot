@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import copy
 import re
 import traceback
 from typing import TYPE_CHECKING
@@ -23,6 +24,7 @@ from typing import ClassVar
 from typing import cast
 
 from twisted.internet import defer
+from twisted.python import log
 from twisted.python.reflect import accumulateClassList
 
 from buildbot import config
@@ -237,6 +239,11 @@ class BaseParameter:
             ret[i] = getattr(self, i)
         return ret
 
+    def forBuilder(self, master: Any, scheduler: Any, buildername: str | None) -> Any:
+        """Return this parameter as it applies to the given builder, or a Deferred.
+        'buildername' is None if there is more than one"""
+        return self
+
 
 class FixedParameter(BaseParameter):
     """A fixed parameter that cannot be modified by the user."""
@@ -334,6 +341,24 @@ class ChoiceStringParameter(BaseParameter):
     def getChoices(self, master: Any, scheduler: Any, buildername: Any) -> Any:
         return self.choices
 
+    @defer.inlineCallbacks
+    def forBuilder(
+        self, master: Any, scheduler: Any, buildername: str | None
+    ) -> InlineCallbacksType[ChoiceStringParameter]:
+        if getattr(self.getChoices, '__func__', None) is ChoiceStringParameter.getChoices:
+            return self
+        try:
+            choices = yield defer.maybeDeferred(self.getChoices, master, scheduler, buildername)
+            choices = list(choices)
+        except Exception as e:
+            log.err(e, f"while getting choices of '{self.fullName}' for '{scheduler.name}'")
+            return self
+        # requests for other builders use the same object, so keep the choices in a copy
+        param = copy.copy(self)
+        # an assignment fails if a subclass has 'choices' as a property, whose value then stays
+        param.__dict__['choices'] = choices
+        return param
+
 
 class InheritBuildParameter(ChoiceStringParameter):
     """A parameter that takes its values from another build"""
@@ -348,6 +373,7 @@ class InheritBuildParameter(ChoiceStringParameter):
     def getFromKwargs(self, kwargs: dict[str, Any]) -> Any:
         raise ValidationError("InheritBuildParameter can only be used by properties")
 
+    @defer.inlineCallbacks
     def updateFromKwargs(  # type: ignore[override]
         self,
         master: Any,
@@ -355,33 +381,33 @@ class InheritBuildParameter(ChoiceStringParameter):
         changes: Any,
         kwargs: dict[str, Any],
         **unused: Any,
-    ) -> None:
+    ) -> InlineCallbacksType[None]:
         arg = kwargs.get(self.fullName, [""])[0]
-        split_arg = arg.split(" ")[0].split("/")
-        if len(split_arg) != 2:
+        if not arg and not self.required:
+            return
+        match = re.match(r"(.+?)/(\d+)(?: |$)", self.parse_from_arg(arg))
+        if match is None:
             raise ValidationError(f"bad build: {arg}")
-        builder_name, build_num = split_arg
+        builder_name, build_num = match.groups()
 
-        builder_dict = master.data.get(('builders', builder_name))
-        if builder_dict is None:
+        builderid = yield master.db.builders.findBuilderId(builder_name, autoCreate=False)
+        if builderid is None:
             raise ValidationError(f"unknown builder: {builder_name} in {arg}")
 
-        build_dict = master.data.get(
-            ('builders', builder_name, 'builds', build_num), fields=['properties']
-        )
+        build_dict = yield master.data.get(('builders', builderid, 'builds', build_num))
         if build_dict is None:
             raise ValidationError(f"unknown build: {builder_name} in {arg}")
 
-        props = {self.name: (arg.split(" ")[0])}
-        for name, (value, source) in build_dict['properties']:
-            if source == "Force Build Form":
+        build_properties = yield master.data.get(('builds', build_dict['buildid'], 'properties'))
+        props = {}
+        for name, (value, source) in build_properties.items():
+            if source == "Force Build Form" and name != "orig_owner":
                 if name == "owner":
                     name = "orig_owner"
                 props[name] = value
+        props[self.name] = f"{builder_name}/{build_num}"
         properties.update(props)
-        # FIXME: this does not do what we expect, but updateFromKwargs is not used either.
-        # This needs revisiting when the build parameters are fixed:
-        # changes.extend(b.changes)
+        # FIXME: the changes of the build are not inherited
 
 
 class WorkerChoiceParameter(ChoiceStringParameter):
@@ -397,10 +423,12 @@ class WorkerChoiceParameter(ChoiceStringParameter):
     anySentinel = '-any-'
     label = 'Worker'
     required = False
-    strict = False
+    choices = [anySentinel]
 
     def __init__(self, name: str = 'workername', **kwargs: Any) -> None:
         super().__init__(name, **kwargs)
+        if not self.multiple:
+            self.default = self.default or self.anySentinel
 
     def updateFromKwargs(self, kwargs: dict[str, Any], **unused: Any) -> None:  # type: ignore[override]
         workername = self.getFromKwargs(kwargs)
@@ -415,10 +443,10 @@ class WorkerChoiceParameter(ChoiceStringParameter):
     ) -> InlineCallbacksType[list[str]]:
         if buildername is None:
             # this is the "Force All Builds" page
-            workers = yield self.master.data.get(('workers',))  # type: ignore[attr-defined]
+            workers = yield master.data.get(('workers',))
         else:
-            builder = yield self.master.data.get(('builders', buildername))  # type: ignore[attr-defined]
-            workers = yield self.master.data.get(('builders', builder['builderid'], 'workers'))  # type: ignore[attr-defined]
+            builderid = yield master.db.builders.findBuilderId(buildername, autoCreate=False)
+            workers = yield master.data.get(('builders', builderid, 'workers'))
 
         workernames = [worker['name'] for worker in workers]
         workernames.sort()
@@ -530,6 +558,19 @@ class NestedParameter(BaseParameter):
         # pylint: disable=not-an-iterable
         ret['fields'] = [field.getSpec() for field in self.fields]  # type: ignore[union-attr]
         return ret
+
+    @defer.inlineCallbacks
+    def forBuilder(
+        self, master: Any, scheduler: Any, buildername: str | None
+    ) -> InlineCallbacksType[NestedParameter]:
+        fields = []
+        for field in self.fields:  # type: ignore[union-attr]  # pylint: disable=not-an-iterable
+            fields.append((yield field.forBuilder(master, scheduler, buildername)))
+        if all(new is old for new, old in zip(fields, self.fields)):  # type: ignore[arg-type]
+            return self
+        param = copy.copy(self)
+        param.fields = fields
+        return param
 
 
 ParameterGroup = NestedParameter
@@ -857,13 +898,18 @@ class ForceScheduler(base.ReconfigurableBaseScheduler):
 
     @defer.inlineCallbacks
     def gatherPropertiesAndChanges(
-        self, collector: ValidationErrorCollector, **kwargs: Any
+        self,
+        collector: ValidationErrorCollector,
+        buildername: str | None = None,
+        /,
+        **kwargs: Any,
     ) -> InlineCallbacksType[tuple[Properties, list[Any], dict[str, Any]]]:
         properties: dict[str, Any] = {}
         changeids: list[Any] = []
         sourcestamps: dict[str, Any] = {}
 
         for param in self.forcedProperties:
+            param = yield param.forBuilder(self.master, self, buildername)
             yield collector.collectValidationErrors(
                 param.fullName,
                 param.updateFromKwargs,
@@ -912,6 +958,7 @@ class ForceScheduler(base.ReconfigurableBaseScheduler):
         builderNames = yield self.computeBuilderNames(builderNames, builderid)
         if not builderNames:
             raise KeyError("builderNames not specified or not supported")
+        buildername = builderNames[0] if len(builderNames) == 1 else None
 
         # Currently the validation code expects all kwargs to be lists
         # I don't want to refactor that now so much sure we comply...
@@ -920,19 +967,24 @@ class ForceScheduler(base.ReconfigurableBaseScheduler):
         # probably need to clean that out later as the IProperty is already a
         # validation mechanism
         collector = ValidationErrorCollector()
+        reasonParam = yield self.reason.forBuilder(self.master, self, buildername)
         reason = yield collector.collectValidationErrors(
-            self.reason.fullName, self.reason.getFromKwargs, kwargs
+            reasonParam.fullName, reasonParam.getFromKwargs, kwargs
         )
         if owner is None or owner == "anonymous":
+            usernameParam = yield self.username.forBuilder(self.master, self, buildername)
             owner = yield collector.collectValidationErrors(
-                self.username.fullName, self.username.getFromKwargs, kwargs
+                usernameParam.fullName, usernameParam.getFromKwargs, kwargs
             )
 
+        priorityParam = yield self.forced_priority.forBuilder(self.master, self, buildername)
         priority = yield collector.collectValidationErrors(
-            self.forced_priority.fullName, self.forced_priority.getFromKwargs, kwargs
+            priorityParam.fullName, priorityParam.getFromKwargs, kwargs
         )
 
-        properties, _, sourcestamps = yield self.gatherPropertiesAndChanges(collector, **kwargs)
+        properties, _, sourcestamps = yield self.gatherPropertiesAndChanges(
+            collector, buildername, **kwargs
+        )
 
         collector.maybeRaiseCollectedErrors()
 

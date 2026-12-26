@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from twisted.internet import defer
+from twisted.internet import task
 from twisted.trial import unittest
 
 from buildbot.config.master import MasterConfig
@@ -37,6 +38,7 @@ from buildbot.schedulers.forcesched import NestedParameter
 from buildbot.schedulers.forcesched import PatchParameter
 from buildbot.schedulers.forcesched import StringParameter
 from buildbot.schedulers.forcesched import UserNameParameter
+from buildbot.schedulers.forcesched import WorkerChoiceParameter
 from buildbot.schedulers.forcesched import oneCodebase
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import scheduler
@@ -44,6 +46,21 @@ from buildbot.test.util.config import ConfigErrorsMixin
 
 if TYPE_CHECKING:
     from buildbot.util.twisted import InlineCallbacksType
+
+
+class DynamicChoices(ChoiceStringParameter):
+    debug = False
+
+    @defer.inlineCallbacks
+    def getChoices(
+        self, master: Any, scheduler: Any, buildername: str | None
+    ) -> InlineCallbacksType[list[str]]:
+        yield task.deferLater(master.reactor, 1, lambda: None)
+        return [f'only {buildername}']
+
+
+class DynamicPriority(DynamicChoices, IntParameter):  # type: ignore[misc]
+    pass
 
 
 class TestForceScheduler(
@@ -846,6 +863,82 @@ class TestForceScheduler(
             multiple=True,
             debug=False,
         )
+
+    @defer.inlineCallbacks
+    def test_dynamic_choices(self) -> InlineCallbacksType[None]:
+        sched = yield self.makeScheduler(
+            reason=DynamicChoices(name='reason'),
+            username=DynamicChoices(name='username'),
+            priority=DynamicPriority(name='priority'),
+            codebases=[CodebaseParameter('', branch=DynamicChoices(name='branch'))],
+            properties=[
+                NestedParameter(
+                    name='group', fields=[DynamicChoices(name='x'), DynamicChoices(name='y')]
+                )
+            ],
+        )
+        yield self.master.startService()
+        names = ('reason', 'username', 'priority', 'branch', 'group_x', 'group_y')
+
+        d = sched.force(None, builderNames=['a'], **dict.fromkeys(names, 'only a'))
+        # the form for the other builder is sent while the first one waits for its choices
+        with self.assertRaises(CollectedValidationError) as e:
+            d2 = sched.force(None, builderNames=['b'], **dict.fromkeys(names, 'only a'))
+            self.reactor.pump([1] * 12)
+            yield d2
+        self.assertEqual(sorted(e.exception.errors), sorted(names))
+
+        yield d
+        self.assertEqual(len(self.addBuildsetCalls), 1)
+        buildset = self.addBuildsetCalls[0][1]
+        self.assertEqual(buildset['reason'], "A build was forced by 'only a': only a")
+        self.assertEqual(buildset['priority'], 'only a')
+        self.assertEqual(buildset['sourcestamps'][0]['branch'], 'only a')
+        self.assertEqual(
+            buildset['properties']['group'],
+            ({'x': 'only a', 'y': 'only a'}, 'Force Build Form'),
+        )
+
+    @defer.inlineCallbacks
+    def test_dynamic_choices_several_builders(self) -> InlineCallbacksType[None]:
+        sched = yield self.makeScheduler(properties=[DynamicChoices(name='p')])
+        yield self.master.startService()
+        d = sched.force('user', p='only None')
+        self.reactor.pump([1] * 6)
+        yield d
+        self.assertEqual(self.addBuildsetCalls[0][1]['builderNames'], ['a', 'b'])
+
+    @defer.inlineCallbacks
+    def test_broken_choices(self) -> InlineCallbacksType[None]:
+        class BrokenChoices(ChoiceStringParameter):
+            def getChoices(self, master: Any, scheduler: Any, buildername: str | None) -> Any:
+                raise RuntimeError
+
+        class BrokenWorkers(BrokenChoices, WorkerChoiceParameter):
+            pass
+
+        sched = yield self.makeScheduler(
+            properties=[
+                BrokenChoices(name='p', choices=['static']),
+                BrokenWorkers(),
+                BrokenWorkers(name='several', multiple=True),
+            ]
+        )
+        yield self.master.startService()
+        yield sched.force('user', p='static')
+        self.assertEqual(len(self.addBuildsetCalls), 1)
+        self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 3)
+
+    def test_choices_property(self) -> defer.Deferred[None]:
+        class ChoicesProperty(ChoiceStringParameter):
+            @property
+            def choices(self) -> list[str]:  # type: ignore[override]
+                return ['computed']
+
+            def getChoices(self, master: Any, scheduler: Any, buildername: str | None) -> Any:
+                return self.choices
+
+        return self.do_ParameterTest(value='computed', expect='computed', klass=ChoicesProperty)
 
     def test_NestedParameter(self) -> defer.Deferred[None]:
         fields = [IntParameter(name="foo")]

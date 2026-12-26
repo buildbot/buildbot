@@ -1,0 +1,1 @@
+`ChoiceStringParameter` calls ``getChoices()`` again to get the choices of a force build form (:issue:`2952`).
