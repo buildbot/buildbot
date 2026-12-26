@@ -2927,6 +2927,52 @@ class TestGitPollerBareRepository(GitPollerRepositoryTestCase):
         self.assertEqual(self.poller.lastRev, state)
 
     @async_to_deferred
+    async def test_poll_concurrently_with_shared_workdir(self) -> None:
+        # all pollers without an explicit workdir share the default one this way
+        assert self.poller.workdir is not None
+        await self.poll_concurrently_with_workdir(self.poller.workdir)
+
+    @async_to_deferred
+    async def test_poll_concurrently_with_shared_workdir_via_symlink(self) -> None:
+        assert self.poller.workdir is not None
+        os.makedirs(self.poller.workdir, exist_ok=True)
+        link = os.path.abspath(self.mktemp())
+        try:
+            os.symlink(self.poller.workdir, link, target_is_directory=True)
+        except (OSError, NotImplementedError) as e:
+            raise unittest.SkipTest(f'symlinks are not supported: {e}') from e
+        await self.poll_concurrently_with_workdir(link)
+
+    async def poll_concurrently_with_workdir(self, workdir: str) -> None:
+        self.setUpLogging()
+        pollers = {'main': self.poller}
+        for branch in ['fix/1', 'feature/1']:
+            pollers[branch] = await self.attachChangeSource(
+                gitpoller.GitPoller(
+                    self.repo_url,
+                    name=f'poller {branch}',
+                    branches=[branch],
+                    workdir=workdir,
+                    gitbin=self.repo.git_bin,
+                )
+            )
+        for poller in pollers.values():
+            poller.doPoll.running = True
+
+        for _ in range(10):
+            await defer.gatherResults([poller.poll() for poller in pollers.values()])
+
+        self.assertNotLogged('could not lock')
+        self.assertEqual(
+            {branch: poller.lastRev for branch, poller in pollers.items()},
+            {
+                'main': {'main': self.MAIN_HEAD_SHA},
+                'fix/1': {'fix/1': self.FIX_1_SHA},
+                'feature/1': {'feature/1': self.FEATURE_1_SHA},
+            },
+        )
+
+    @async_to_deferred
     async def test_poll_initial(self) -> None:
         self.poller.doPoll.running = True
         await self.poller.poll()
