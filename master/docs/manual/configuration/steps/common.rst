@@ -7,7 +7,7 @@ Parameters Common to all Steps
 
 All :class:`BuildStep`\s accept some common parameters.
 Some of these control how their individual status affects the overall build.
-Others are used to specify which `Locks` (see :ref:`Interlocks`) should be acquired before allowing the step to run.
+Others are used to specify which locks (see :ref:`Interlocks`) should be acquired before allowing the step to run.
 
 Note that it is not possible to change the configuration of the ``BuildStep`` by adjusting its attributes after construction.
 Use ``set_step_arg(name, value)`` function for that.
@@ -60,14 +60,14 @@ Arguments common to all :class:`BuildStep` subclasses:
 
 ``description``
     This will be used to describe the command (on the Waterfall display) while the command is still running.
-    It should be a single imperfect-tense verb, like `compiling` or `testing`.
+    It should be a single imperfect-tense verb, like ``compiling`` or ``testing``.
     The preferred form is a single, short string, but for historical reasons a list of strings is also acceptable.
 
 .. index:: Buildstep Parameter; descriptionDone
 
 ``descriptionDone``
     This will be used to describe the command once it has finished.
-    A simple noun like `compile` or `tests` should be used.
+    A simple noun like ``compile`` or ``tests`` should be used.
     Like ``description``, this may either be a string or a list of short strings.
 
     If neither ``description`` nor ``descriptionDone`` are set, the actual command arguments will be used to construct the description.
@@ -92,7 +92,7 @@ Arguments common to all :class:`BuildStep` subclasses:
     This parameter may be a string, a list of short strings or ``None``.
 
     For example, a builder might use the :bb:step:`Compile` step to build two different codebases.
-    The ``descriptionSuffix`` could be set to `projectFoo` and `projectBar`, respectively for each step, which will result in the full descriptions `compiling projectFoo` and `compiling projectBar` to be shown in the waterfall.
+    The ``descriptionSuffix`` could be set to ``projectFoo`` and ``projectBar``, respectively for each step, which will result in the full descriptions ``compiling projectFoo`` and ``compiling projectBar`` to be shown in the waterfall.
 
 .. index:: Buildstep Parameter; doStepIf
 
