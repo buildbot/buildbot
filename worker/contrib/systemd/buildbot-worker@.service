@@ -12,7 +12,7 @@
 # StateDirectory ensures /var/lib/buildbot is created with correct ownership.
 [Unit]
 Description=Buildbot Worker %i
-Documentation=man:buildbot-worker(1) https://docs.buildbot.net/
+Documentation=man:buildbot-worker(1) https://buildbot.readthedocs.io/en/stable/
 After=network.target
 ConditionDirectoryNotEmpty=/var/lib/buildbot/%i
 ConditionFileNotEmpty=/var/lib/buildbot/%i/buildbot.tac
