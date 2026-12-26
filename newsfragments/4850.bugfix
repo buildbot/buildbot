@@ -1,0 +1,1 @@
+Removed the internal header, stdout and stderr markers from stream logs attached by `MailNotifier` (:issue:`4850`).

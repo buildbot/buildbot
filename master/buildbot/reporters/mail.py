@@ -252,6 +252,9 @@ class MailNotifier(ReporterBase):
                     filename = name
 
                 text = log['content']['content']
+                if log.get('type') == 's':
+                    # StreamLog prefixes each line with its channel (header, stdout or stderr).
+                    text = re.sub(r'^[hoe]', '', text, flags=re.MULTILINE)
                 a = MIMEText(text.encode(ENCODING), _charset=ENCODING)
                 # convert to base64 to conform with RFC 5322 2.1.1
                 del a['Content-Transfer-Encoding']

@@ -204,6 +204,20 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         except UnicodeEncodeError:
             self.fail('Failed to call as_string() on email message.')
 
+    async def test_createEmail_strips_stream_markers_only_from_stdio_logs(self) -> None:
+        mn = await self.setupMailNotifier('from@example.org')
+        content = 'hheader\nooutput\no\neerror\n'
+        logs = [
+            {'stepname': 'make', 'name': name, 'type': kind, 'content': {'content': content}}
+            for name, kind in [('output', 's'), ('plain', 't')]
+        ]
+
+        message = await mn.createEmail(create_msgdict(), 'project', SUCCESS, logs=logs)
+        attachments = [
+            part.get_payload(decode=True) for part in message.walk() if part.get_filename()
+        ]
+        self.assertEqual(attachments, [b'header\noutput\n\nerror\n', content.encode()])
+
     @defer.inlineCallbacks
     def setupBuildMessage(
         self, want_logs_content: bool = False, **generator_kwargs: Any
