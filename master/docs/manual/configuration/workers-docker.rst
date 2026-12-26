@@ -248,7 +248,7 @@ In addition to the arguments available for any :ref:`Latent-Workers`, :class:`Do
 ``alwaysPull``
     (optional, defaults to false)
     Always pulls (update) image if autopull is set to true.
-    Also affects the base image specified by `FROM ....` if using a dockerfile, autopull is not needed then.
+    Also affects the base image specified by ``FROM ....`` if using a dockerfile, autopull is not needed then.
 
 ``target``
     (renderable string, optional)
@@ -344,7 +344,7 @@ In addition to the arguments available for any :ref:`Latent-Workers`, :class:`Ku
 
 ``image``
     (optional, default to ``buildbot/buildbot-worker``)
-    Docker image. Default to the `official buildbot image`.
+    Docker image. Default to the official buildbot image.
 
 ``namespace``
     (optional)
@@ -536,7 +536,7 @@ With :class:`KubeHardcodedConfig`, you just configure the necessary parameters t
 
 ``basicAuth``
     (optional)
-    Basic authorization info to connect to the cluster, as a `{'user': 'username', 'password': 'psw' }` dict.
+    Basic authorization info to connect to the cluster, as a ``{'user': 'username', 'password': 'psw' }`` dict.
 
     Unlike the headers argument, this argument supports secret providers, e.g:
 
