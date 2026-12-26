@@ -1,1 +1,1 @@
-`GitHubStatusPush` and `GitHubCommentPush` no longer fail when the change source project contains several ``/`` (:issue:`5266`).
+:bb:reporter:`GitHubStatusPush` and :bb:reporter:`GitHubCommentPush` no longer fail when the change source project contains several ``/`` (:issue:`5266`).
