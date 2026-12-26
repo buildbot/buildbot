@@ -48,7 +48,12 @@ export class Build extends BaseClass {
     this.locks_duration_s = object.locks_duration_s;
     this.results = object.results;
     this.state_string = object.state_string;
-    this.properties = object.properties ?? {};
+
+    // Events always come with empty properties, only REST responses contain the requested ones.
+    const properties = object.properties ?? {};
+    if (this.properties === undefined || Object.keys(properties).length > 0) {
+      this.properties = properties;
+    }
   }
 
   toObject() {
