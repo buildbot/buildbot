@@ -256,15 +256,15 @@ In addition to the arguments available for any :ref:`Latent-Workers`, :class:`Do
 
 ``custom_context``
     (renderable boolean, optional)
-	Boolean indicating that the user wants to use custom build arguments for the docker environment. Defaults to False.
+    Boolean indicating that the user wants to use custom build arguments for the docker environment. Defaults to False.
 
 ``encoding``
     (renderable string, optional)
-	String indicating the compression format for the build context. defaults to 'gzip', but 'bzip' can be used as well.
+    String indicating the compression format for the build context. defaults to 'gzip', but 'bzip' can be used as well.
 
 ``buildargs``
     (renderable dictionary, optional if ``custom_context`` is True)
-	Dictionary, passes information for the docker to build its environment. Eg. {'DISTRO':'ubuntu', 'RELEASE':'11.11'}. Defaults to None.
+    Dictionary, passes information for the docker to build its environment. Eg. {'DISTRO':'ubuntu', 'RELEASE':'11.11'}. Defaults to None.
 
 ``hostname``
     (renderable string, optional)

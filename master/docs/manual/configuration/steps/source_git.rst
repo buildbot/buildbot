@@ -17,7 +17,7 @@ The :bb:step:`Git` build step clones or updates a `Git <http://git.or.cz/>`_ rep
 
    When switching from SHA-1 to SHA-256, use ``mode='full'`` with ``method='clobber'``
    to replace the existing checkout.
-   When using ``method='copy'`, remove the cached ``source`` directory instead.
+   When using ``method='copy'``, remove the cached ``source`` directory instead.
 
 .. code-block:: python
 
@@ -152,7 +152,7 @@ The Git step takes the following arguments:
       * ``always``: `--always`
       * ``contains``: `--contains`
       * ``debug``: `--debug`
-      * ``long``: `--long``
+      * ``long``: `--long`
       * ``exact-match``: `--exact-match`
       * ``first-parent``: `--first-parent`
       * ``tags``: `--tags`

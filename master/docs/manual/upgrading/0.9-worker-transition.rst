@@ -356,7 +356,7 @@ Metrics
   measurement class name changed from ``BuildslaveManager`` to ``WorkerManager``
 
 * :py:attr:`buildbot.worker.manager.WorkerManager.managed_services_name`
-  (previously ``buildbot.buildslave.manager.BuildslaveManager.managed_services_name`)
+  (previously ``buildbot.buildslave.manager.BuildslaveManager.managed_services_name``)
   metric measurement managed service name changed from ``buildslaves`` to
   ``workers``
 

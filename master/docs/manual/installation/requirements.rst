@@ -28,7 +28,7 @@ Twisted: http://twistedmatrix.com
 
 Certifi: https://github.com/certifi/python-certifi
 
-  Certifi provides collection of Root Certificates for validating the trustworthiness of SSL certificates. 
+  Certifi provides collection of Root Certificates for validating the trustworthiness of SSL certificates.
   Unfortunately it does not support any addition of own company certificates.
   At the moment you need to add your own .PEM content to cacert.pem manually.
 
@@ -55,5 +55,5 @@ Pywin32: http://sourceforge.net/projects/pywin32/
 
 Build Tools for Visual Studio 2019 - Microsoft Visual C++ compiler
 
-  Twisted requires MSVC to compile some parts like tls during the installation, 
+  Twisted requires MSVC to compile some parts like tls during the installation,
   see https://twistedmatrix.com/trac/wiki/WindowsBuilds and https://wiki.python.org/moin/WindowsCompilers.

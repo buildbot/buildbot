@@ -226,7 +226,7 @@ Bug fixes
 - Updated :py:class:`OpenstackLatentWorker` to use checkConfig/reconfigService structure.
 - Fixed :py:class:`OpenstackLatentWorker` to use correct method when listing images.
   Updated :py:class:`OpenstackLatentWorker` to support renderable ``flavor``, ``nova_args`` and ``meta``.
-- Fixed support of renderables for `p4base`` and ``p4branch`` arguments of the P4 step.
+- Fixed support of renderables for ``p4base`` and ``p4branch`` arguments of the P4 step.
 - Buildbot now uses pypugjs library instead of pyjade to render pug templates.
 - Step summary is now updated after the last point where the step status is changed.
   Previously exceptions in log finish methods would be ignored.
@@ -337,7 +337,7 @@ Deprecations and Removals
    - ``TreeSize``
    - ``Trial``
    - ``VC6``, ``VC7``, ``VC8``, ``VC9``, ``VC10``, ``VC11``, ``VC12``, ``VC14``, ``VC141``
-   - ``VS2003``, ``VS2005``, ``VS2008``, ``VS2010`, ``VS2012``, ``VS2013``, ``VS2015``, ``VS2017``
+   - ``VS2003``, ``VS2005``, ``VS2008``, ``VS2010``, ``VS2012``, ``VS2013``, ``VS2015``, ``VS2017``
 
   Additionally, all source steps have been migrated to new style without a gradual migration path.
   Ability to be used as base classes was not documented and thus is considered unsupported.
@@ -547,7 +547,7 @@ Features
 - :py:class:`GerritEventLogPoller` and :py:class:`GerritChangeSource` coordinate so as not to generate duplicate changes, resolves :issue:`4786`
 - Web front end now allows you to configure the default landing page with `c['www']['default_page'] = 'name-of-page'`.
 - The new option dumpMailsToLog of MailNotifier allows to dump formatted mails to the log before sending.
-- bb:cfg:`workers` will now attempt to read ``/etc/os-release`` and stores them into worker info as ``os_<field>`` items.
+- :bb:cfg:`workers` will now attempt to read ``/etc/os-release`` and stores them into worker info as ``os_<field>`` items.
   Add new interpolation ``worker`` that can be used for accessing worker info items.
 
 
@@ -724,7 +724,7 @@ Features
 - Added new :bb:step:`GitTag` step to perform git tag operation
 - HgPoller now supports bookmarks in addition to branches.
 - Buildbot can now monitor multiple branches in a Mercurial repository.
-- :py:class:`~buildbot.www.oauth2.OAuth2Auth` have been adapted to support ref:`Secret`.
+- :py:class:`~buildbot.www.oauth2.OAuth2Auth` have been adapted to support :ref:`Secret`.
 - Buildbot can now get secrets from the unix password store by `zx2c4` (https://www.passwordstore.org/).
 - Added a ``basename`` property to the Github pull request webhook handler.
 - The GitHub change hook secret can now be rendered.

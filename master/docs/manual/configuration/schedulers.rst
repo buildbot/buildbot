@@ -1403,7 +1403,7 @@ First you need to make a function to get the renderer:
    def create_nested_property_renderer(property_name: str, *args: str) -> Callable:
        if not args:
            raise ValueError('At least one argument is required to create a nested property renderer.')
-   
+
        @util.renderer
        def render_nested_property(props: IProperties) -> Any:
            value = props.getProperty(property_name)
@@ -1412,11 +1412,11 @@ First you need to make a function to get the renderer:
                whoami += f'[{arg}]'
                if not isinstance(value, dict):
                    raise TypeError(f'{whoami} not a dict: {value}')
-   
+
                value = value[arg]
-   
+
            return value
-   
+
        return render_nested_property
 
 Then you can use this function to set new properties in your build steps (do it early so that you can access them later).

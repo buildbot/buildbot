@@ -231,7 +231,7 @@ Github hook creates 3 kinds of changes, distinguishable by their ``category`` fi
     The incoming HTTP requests for this hook are not authenticated by default.
     To prevent unauthorized requests, you should configure either a webhook
     ``secret`` or use the :ref:`Change-Hooks-Auth` option.
-    
+
     When a secret is configured, Buildbot validates the GitHub webhook
     signature to ensure the request originated from GitHub.
 

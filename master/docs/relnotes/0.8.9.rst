@@ -82,7 +82,7 @@ Features
 
 * ::bb:step:`Repo` now supports a ``depth`` flag when initializing the repo. This controls the amount of git history to download.
 
-* The ``manifestBranch`` of the bb:step:`Repo` step is now renderable
+* The ``manifestBranch`` of the :bb:step:`Repo` step is now renderable
 
 * New source step :bb:step:`Monotone` added on master side.
 

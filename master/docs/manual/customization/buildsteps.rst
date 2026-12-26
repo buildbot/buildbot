@@ -116,7 +116,7 @@ For the much more common task of running a shell command on the worker, use
 myriad constructor arguments related to shell commands, as well as a method to create new
 :py:class:`~buildbot.process.remotecommand.RemoteCommand` instances. This mixin is the recommended
 method of implementing custom shell-based steps. For simple steps that don't involve much logic the
-`:bb:step:`ShellCommand` is recommended.
+:bb:step:`ShellCommand` is recommended.
 
 A simple example of a step using the shell mixin is:
 

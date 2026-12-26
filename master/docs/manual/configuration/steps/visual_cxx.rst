@@ -114,7 +114,7 @@ The available constructor arguments are
 ``platform``
     This is a mandatory argument for ``MsBuild4`` and ``MsBuild12`` specifying the target platform such as 'Win32', 'x64' or 'Vista Debug'.
     The last one is an example of driver targets that appear once Windows Driver Kit 8 is installed.
-    
+
 ``defines``
     That one is only available with the MsBuild family of classes.
     It allows to define pre-processor constants used by the compiler.
@@ -161,12 +161,11 @@ Here is an example of usage of the ``properties`` param in "MsBuild141":
 
     def get_property2_value(build):
         return f'ValuePath\\{build.getProperty('got_revision')}'
-    
-    # Build one project in Release/Win32, while defining or overriding 
+
+    # Build one project in Release/Win32, while defining or overriding
     f.addStep(
         steps.MsBuild141(projectfile="trunk.sln", config="Release", platform="Win32",
                 workdir="trunk",
                 project="tools\\protoc",
                 properties= { "CustomProperty1" : "Value", "CustomProperty2" : get_property2_value }
                 ))
-
