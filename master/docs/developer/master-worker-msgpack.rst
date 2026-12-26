@@ -1120,7 +1120,7 @@ This command copies a directory from one place in the worker to another.
     specifies otherwise.
 
     If command succeeded, worker sends ``rc`` value 0 as an ``update`` message ``args`` key-value
-    pair. It can also send many ``update`` messages with key ``header``, ``stdout`` or ```stderr`
+    pair. It can also send many ``update`` messages with key ``header``, ``stdout`` or ``stderr``
     to inform about command execution. If command failed, it sends ``rc`` value with the error
     number.
 
