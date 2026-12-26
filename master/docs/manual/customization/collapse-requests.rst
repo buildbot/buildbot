@@ -13,7 +13,7 @@ a Python function (a callable) instead of ``True`` or ``False`` described in
 Arguments for the callable are:
 
     ``master``
-        pointer to the master object, which can be used to make additional data api calls via `master.data.get`
+        pointer to the master object, which can be used to make additional data api calls via :py:meth:`master.data.get <buildbot.data.connector.DataConnector.get>`
 
     ``builder``
         dictionary of type :bb:rtype:`builder`
