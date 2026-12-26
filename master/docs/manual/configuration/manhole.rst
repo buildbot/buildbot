@@ -78,7 +78,7 @@ For instance, in the case of ssh password-based manhole, the configuration may l
                                          "admin", "passwd",
                                          ssh_hostkey_dir="data/ssh_host_keys")
 
-The above `ssh_hostkey_dir` declares a path relative to the buildmaster's basedir to look for ssh keys. To create an ssh key, navigate to the buildmaster's basedir and run:
+The above ``ssh_hostkey_dir`` declares a path relative to the buildmaster's basedir to look for ssh keys. To create an ssh key, navigate to the buildmaster's basedir and run:
 
 .. code-block:: bash
 
@@ -92,7 +92,7 @@ Restart Buildbot and then try to connect to the running buildmaster like this:
   ssh -p1234 admin@127.0.0.1
   # enter passwd at prompt
 
-After connection has been established, objects can be explored in more depth using `dir(x)` or the helper function `show(x)`.
+After connection has been established, objects can be explored in more depth using ``dir(x)`` or the helper function ``show(x)``.
 For example:
 
 .. code-block:: python
@@ -118,7 +118,7 @@ For example:
 
 
 The buildmaster's SSH server will use a different host key than the normal sshd running on a typical unix host.
-This will cause the ssh client to complain about a `host key mismatch`, because it does not realize there are two separate servers running on the same host.
+This will cause the ssh client to complain about a host key mismatch, because it does not realize there are two separate servers running on the same host.
 To avoid this, use a clause like the following in your :file:`.ssh/config` file:
 
 .. code-block:: none
