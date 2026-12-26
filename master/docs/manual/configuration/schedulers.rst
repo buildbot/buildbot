@@ -1710,11 +1710,6 @@ You can customize any of these fields by overwriting their field name e.g:
 InheritBuildParameter
 #####################
 
-.. note::
-
-    InheritBuildParameter is not yet ported to data API, and cannot be used with buildbot nine yet
-    (:bug:`3521`).
-
 This is a special parameter for inheriting force build properties from another build. The user is
 presented with a list of compatible builds from which to choose, and all forced-build parameters
 from the selected build are copied into the new build. The new parameter is:
@@ -1747,7 +1742,7 @@ Example:
 
     # ...
 
-    sched = Scheduler(...,
+    sched = ForceScheduler(...,
         properties=[
             InheritBuildParameter(
                 name="inherit",
