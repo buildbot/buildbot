@@ -5,7 +5,7 @@
 GitDiffInfo
 +++++++++++
 
-The `GitDiffInfo` step gathers information about differences between the current revision and the last common ancestor of this revision and another commit or branch.
+The :bb:step:`GitDiffInfo` step gathers information about differences between the current revision and the last common ancestor of this revision and another commit or branch.
 This information is useful for various reporters to be able to identify new warnings that appear in newly modified code.
 The diff information is stored as a custom json as transient build data via ``setBuildData`` function.
 
