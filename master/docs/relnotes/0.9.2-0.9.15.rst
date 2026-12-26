@@ -22,7 +22,7 @@ Bug fixes
 - Fix double Workers button in the menu. (:issue:`3818`)
 - Fix bad icons in the worker action dialog.
 - Fix url arguments in Buildbot :ref:`Badges` for python3.
-- Upgrading to `guanlecoja-ui` version 1.8.0, fixing two issues. Fixed issue
+- Upgrading to ``guanlecoja-ui`` version 1.8.0, fixing two issues. Fixed issue
   where the console view would jump to the top of page when opening the build
   summary dialog (:issue:`3657`). Also improved sidebar behaviour by remembering
   previous pinned vs. collapsed state.
@@ -50,7 +50,7 @@ Features
   This allows to run a buildbot-worker without having a python environment.
 - New ``buildbot-worker create-worker --maxretries`` for :ref:`Latent-Workers`
   to quit if the master is or becomes unreachable.
-- Badges can now display `running` as status.
+- Badges can now display ``running`` as status.
 - The database schema now supports cascade deletes for all objects instead of
   raising an error when deleting a record which has other records pointing to
   it via foreign keys.
@@ -77,10 +77,10 @@ Bug fixes
   querying the database (:issue:`3712`).
 - :py:class:`~buildbot.changes.gitpoller.GitPoller` now accepts git branch
   names with UTF-8 characters (:issue:`3769`).
-- Fixed inconsistent use of `pointer` style mouse cursor by removing it from
-  the `.label` css rule and instead creating a new `.clickable` css rule which
+- Fixed inconsistent use of ``pointer`` style mouse cursor by removing it from
+  the ``.label`` css rule and instead creating a new ``.clickable`` css rule which
   is used only in places which are clickable and would not otherwise
-  automatically get the `pointer` icon, for example it is not needed for
+  automatically get the ``pointer`` icon, for example it is not needed for
   hyper-links. (:issue:`3795`).
 - Rebuilding with the same revision now takes new change properties into
   account instead of re-using the original build change properties
@@ -98,7 +98,7 @@ Features
 - In progress worker control API. Worker can now be stopped and paused using the UI.
   Note that there is no UI yet to look the status of those actions (:issue:`3429`).
 - Make maximum number of builds fetched on the builders page configurable.
-- Include `context` in the log message for `GitHubStatusPush`
+- Include ``context`` in the log message for :bb:reporter:`GitHubStatusPush`
 - On 'Builders' page reload builds when tags change.
 - Give reporters access to master single in renderables. This allows access to
   build logs amongst other things
@@ -142,8 +142,8 @@ Features
 
 - Make parameters for
   :py:class:`~buildbot.steps.shell.WarningCountingShellCommand` renderable.
-  These are `suppressionList`, `warningPattern`, `directoryEnterPattern`,
-  `directoryLeavePattern` and `maxWarnCount`.
+  These are ``suppressionList``, ``warningPattern``, ``directoryEnterPattern``,
+  ``directoryLeavePattern`` and ``maxWarnCount``.
 - :py:class:`~buildbot.www.hooks.github.GitHubEventHandler` now supports
   authentication for GitHub instances that do not allow anonymous access
 - Added support for renderable builder locks. Previously only steps could have
@@ -173,7 +173,7 @@ Bug fixes
 - Fix :class:`reporters.gitlab` to use correct commit status codes (:issue:`3641`).
 - Fixed deadlock issue, when locks are taken at least 3 times by the 3 Buildstep with same configuration (:issue:`3650`)
 - Fix the Gerrit source step in the presence of multiple Gerrit repos (:issue:`3460`).
-- Add empty pidfile option to master and worker start script when `--nodaemon` option is on. (:issue:`3012`).
+- Add empty pidfile option to master and worker start script when ``--nodaemon`` option is on. (:issue:`3012`).
 
 Features
 --------
@@ -203,7 +203,7 @@ Bug fixes
 - Do not add the url if it already exists in the step. (:issue:`3554`)
 - Fix filtering for REST resource attributes when SQL is involved in the backend (eq, ne, and
   contains operations, when there are several filters) (:issue:`3526`).
-- The ``git`` source step now uses `git checkout -B` rather than `git branch -M` to create local branches (:issue:`3537`)
+- The ``git`` source step now uses ``git checkout -B`` rather than ``git branch -M`` to create local branches (:issue:`3537`)
 - Fixed :ref:`Grid View <GridView>` settings. It is now possible to configure "false" values.
 - Fix performance issue when remote command does not send any line boundary
   (:issue:`3517`)
@@ -235,7 +235,7 @@ Features
   message. For more info, please check out the ``skip`` parameter of
   :bb:chsrc:`GitHub` hook.
 - :py:class:`~buildbot.reporters.github.GitHubStatusPush` now support reporting
-  to ssh style URLs, ie `git@github.com:Owner/RepoName.git`
+  to ssh style URLs, ie ``git@github.com:Owner/RepoName.git``
 - Added the possibility to filter builds according to results in :ref:`Grid
   View <GridView>`.
 - :py:class:`~buildbot.worker.openstack.OpenStackLatentWorker` now supports V3
@@ -451,11 +451,11 @@ Core Bug fixes
 --------------
 
 - :py:class:`buildbot.www.authz.endpointmatchers.AnyControlEndpointMatcher` now
-  actually doesn't match `GET` requests. Before it would act like an
-  `AnyEndpointMatcher` since the `GET` had a different case.
+  actually doesn't match ``GET`` requests. Before it would act like an
+  :py:class:`~buildbot.www.authz.endpointmatchers.AnyEndpointMatcher` since the ``GET`` had a different case.
 - Passing ``unicode`` ``builderNames`` to :bb:sched:`ForceScheduler` no longer
   causes an error.
-- Fix issue with :bb:sched::`Nightly` change classification raising foreign key
+- Fix issue with :bb:sched:`Nightly` change classification raising foreign key
   exceptions (:issue:`3021`)
 - Fixes an exception found :py:func:`buildbot_net_usage_data._sendWithUrlib` when running through the tutorial using Python 3.
 - ``usePTY`` configuration of the :bb:step:`ShellCommand` now works as expected
@@ -556,23 +556,23 @@ Components Features
 -------------------
 
 - :py:class:`~buildbot.steps.transfer.FileUpload` now supports setting the url
-  title text that is visible in the web UI. :py:class:`~buildbot.steps.transfer.FileUpload` now supports custom `description` and
-  `descriptionDone` text.
+  title text that is visible in the web UI. :py:class:`~buildbot.steps.transfer.FileUpload` now supports custom ``description`` and
+  ``descriptionDone`` text.
 - :py:class:`~buildbot.worker.ec2.EC2LatentWorker` now provides instance id as
-  the `instance` property enabling use of the AWS toolkit.
+  the ``instance`` property enabling use of the AWS toolkit.
 - Add GitHub pull request Poller to list of available changesources.
-- :py:class:`~buildbot.util.OAuth2LoginResource` now supports the `token` URL
+- :py:class:`~buildbot.util.OAuth2LoginResource` now supports the ``token`` URL
   parameter. If a user wants to authenticate through OAuth2 with a
-  pre-generated token (such as the `access_token` provided by GitHub) it can be
-  passed to `/auth/login` as the `token` URL parameter and the user will be
+  pre-generated token (such as the ``access_token`` provided by GitHub) it can be
+  passed to ``/auth/login`` as the ``token`` URL parameter and the user will be
   authenticated to buildbot with those credentials.
 - New reporter :py:class:`~buildbot.reporters.github.GitHubCommentPush` can
   comment on GitHub PRs
 - :py:class:`~buildbot.changes.GitPoller` now supports polling tags in a git
   repository.
 - :py:class:`~buildbot.steps.transfer.MultipleFilUpload` now supports the
-  `glob` parameter. If `glob` is set to `True` all `workersrcs` parameters will
-  be run through `glob` and the result will be uploaded to `masterdest`
+  ``glob`` parameter. If ``glob`` is set to ``True`` all ``workersrcs`` parameters will
+  be run through ``glob`` and the result will be uploaded to ``masterdest``
 - Changed :py:class:`~buildbot.workers.openstack.OpenStackLatentWorker` to
   default to v2 of the Nova API. The novaclient package has had a deprecation
   warning about v1.1 and would use v2 anyway.
@@ -648,7 +648,7 @@ Bug fixes
   rebuilds for a known branch that was updated to an existing commit.
 - Fix issue with log viewer not staying at bottom of the log when loading log
   lines.
-- Fixed `addBuildURLs` in :py:class:`~buildbot.steps.trigger.Trigger` to use
+- Fixed ``addBuildURLs`` in :py:class:`~buildbot.steps.trigger.Trigger` to use
   results from triggered builds to include in the URL name exposed by API.
 - Fix :ref:`mq-Wamp` :bb:cfg:`mq` support by removing ``debug``, ``debug_amp``
   and ``debug_app`` from the :bb:cfg:`mq` config, which is not available in
@@ -673,7 +673,7 @@ Features
   :class:`~buildbot.interfaces.IRenderable` objects.
 - new :bb:step:`SetProperties` which allows to generate and transform
   properties separately.
-- Handle new workers in `windows_service.py` script.
+- Handle new workers in :file:`windows_service.py` script.
 - Sort the builders in the waterfall view by name instead of ID.
 
 
@@ -685,15 +685,15 @@ Bug fixes
 
 - Fix :py:class:`~buildbot.www.oauth2.GitHubAuth` to retrieve all organizations
   instead of only those publicly available.
-- Fixed `ref` to point to `branch` instead of commit `sha` in
+- Fixed ``ref`` to point to ``branch`` instead of commit ``sha`` in
   :py:class:`~buildbot.reporters.GitLabStatusPush`
 - :bb:reporter:`IRC` :py:meth:`maybeColorize` is able to highlight single words
   and stop colorization at the end. The previous implementation only stopped
   colorization but not boldface.
 - fix compatibility issue with mysql5 (do not set default value for TEXT
   column).
-- Fixed `addChange` in :py:class:`~buildbot.data.changes.Change` to use the
-  `revlink` configuration option to generate the revlink.
+- Fixed ``addChange`` in :py:class:`~buildbot.data.changes.Change` to use the
+  ``revlink`` configuration option to generate the revlink.
 - fix threading issue in
   :py:class:`~buildbot.plugins.worker.DockerLatentWorker`
 
