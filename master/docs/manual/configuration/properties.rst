@@ -32,7 +32,7 @@ forced builds
     A builder can set properties on all the builds it runs.
 :ref:`steps <Build-Steps>`
     The steps of a build can set properties that are available to subsequent steps.
-    In particular, source steps set the `got_revision` property.
+    In particular, source steps set the ``got_revision`` property.
 
 If the same property is supplied in multiple places, the final appearance takes precedence.
 For example, a property set in a builder configuration will override the one supplied by the scheduler.
@@ -63,7 +63,7 @@ The following build properties are set when the build is started, and are availa
        For some VC systems (Darcs in particular), the revision is a large string containing
        newlines, and is not suitable for interpolation into a filename.
 
-    For multi-codebase builds (where codebase is not the default `''`), this property is a
+    For multi-codebase builds (where codebase is not the default ``''``), this property is a
     dictionary, keyed by codebase.
 
 .. index:: single: Properties; buildername
@@ -99,7 +99,7 @@ The following build properties are set when the build is started, and are availa
 
 .. index:: single: Properties; builddir
 
-For single codebase builds, where the codebase is `''`, the following :ref:`Source-Stamp-Attributes`
+For single codebase builds, where the codebase is ``''``, the following :ref:`Source-Stamp-Attributes`
 are also available as properties: ``branch``, ``revision``, ``repository``, and ``project`` .
 
 .. _Source-Stamp-Attributes:
@@ -515,7 +515,7 @@ If the options described above are not sufficient, more complex substitutions ca
 writing custom renderables.
 
 The :class:`~buildbot.interfaces.IRenderable` interface is simple - objects must provide a
-`getRenderingFor` method. The method should take one argument - an
+:py:meth:`~buildbot.interfaces.IRenderable.getRenderingFor` method. The method should take one argument - an
 :class:`~buildbot.interfaces.IProperties` provider - and should return the rendered value or a
 deferred firing with one. You can pass instances of the class anywhere other renderables are
 accepted. For example:

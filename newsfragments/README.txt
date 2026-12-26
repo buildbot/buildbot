@@ -19,3 +19,4 @@ CI checks the spelling of news fragments. If it rejects a correct word, add the 
 
 Please point to the github bug using syntax: (:issue:`NNN`)
 please point to classes, build steps and reporters using roles: :py:class:`~buildbot.process.build.Build`, :bb:step:`Git`, :bb:reporter:`HttpStatusPush`.
+please use double backticks for other code, such as argument names and values: ``want_properties=False``.

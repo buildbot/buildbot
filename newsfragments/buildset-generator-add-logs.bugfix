@@ -1,1 +1,1 @@
-`BuildSetStatusGenerator` no longer ignores its deprecated ``add_logs`` argument.
+:bb:reportgen:`BuildSetStatusGenerator` no longer ignores its deprecated ``add_logs`` argument.

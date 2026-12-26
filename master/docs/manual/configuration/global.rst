@@ -994,7 +994,7 @@ BuildbotNetUsageData can be configured with 4 values:
     * Plugins usages:
       This counts the number of time each class of buildbot is used in your configuration.
       This counts workers, builders, steps, schedulers, change sources.
-      If the plugin is subclassed, then it will be prefixed with a `>`
+      If the plugin is subclassed, then it will be prefixed with a ``>``
 
     example of basic report (for the metabuildbot):
 
@@ -1072,24 +1072,24 @@ Users Options
                                                           port=9990))
 
 :bb:cfg:`user_managers` contains a list of ways to manually manage User Objects within Buildbot
-(see :ref:`User-Objects`). Currently implemented is a commandline tool `buildbot user`, described
+(see :ref:`User-Objects`). Currently implemented is a commandline tool ``buildbot user``, described
 at length in :bb:cmdline:`user`. In the future, a web client will also be able to manage User
 Objects and their attributes.
 
-As shown above, to enable the `buildbot user` tool, you must initialize a `CommandlineUserManager`
-instance in your `master.cfg`. `CommandlineUserManager` instances require the following arguments:
+As shown above, to enable the ``buildbot user`` tool, you must initialize a ``CommandlineUserManager``
+instance in your :file:`master.cfg`. ``CommandlineUserManager`` instances require the following arguments:
 
 ``username``
-    This is the `username` that will be registered on the PB connection and need to be used when
-    calling `buildbot user`.
+    This is the ``username`` that will be registered on the PB connection and need to be used when
+    calling ``buildbot user``.
 
 ``passwd``
-    This is the `passwd` that will be registered on the PB connection and need to be used when
-    calling `buildbot user`.
+    This is the ``passwd`` that will be registered on the PB connection and need to be used when
+    calling ``buildbot user``.
 
 ``port``
-    The PB connection `port` must be different than `c['protocols']['pb']['port']` and be specified
-    when calling `buildbot user`
+    The PB connection ``port`` must be different than ``c['protocols']['pb']['port']`` and be specified
+    when calling ``buildbot user``
 
 .. bb:cfg:: validation
 
@@ -1182,7 +1182,7 @@ different repositories, extra processing will be needed to determine the codebas
 change. This codebase will then be a logical name for the combination of repository and or branch
 etc.
 
-The `codebaseGenerator` accepts a change dictionary as produced by the :py:class:`buildbot.db.changes.ChangesConnectorComponent <changes connector component>`, with a changeid equal to `None`.
+The :bb:cfg:`codebaseGenerator` accepts a change dictionary as produced by the :py:class:`buildbot.db.changes.ChangesConnectorComponent <changes connector component>`, with a changeid equal to ``None``.
 
 .. _TwistedConch: http://twistedmatrix.com/trac/wiki/TwistedConch
 .. _InfluxDB: https://influxdata.com/time-series-platform/influxdb/

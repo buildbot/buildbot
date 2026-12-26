@@ -221,9 +221,9 @@ Upgrading worker
 
 Upgrading worker requires updating the :file:`buildbot.tac` file to use the new APIs.
 
-The easiest solution is to simply delete the worker directory and re-run ``buildbot-worker create-worker`` to get the stock `buildbot.tac`.
+The easiest solution is to simply delete the worker directory and re-run ``buildbot-worker create-worker`` to get the stock :file:`buildbot.tac`.
 
-If the loss of the cached worker state is a problem, then the `buildbot.tac` can be updated manually:
+If the loss of the cached worker state is a problem, then the :file:`buildbot.tac` can be updated manually:
 
 1. Replace:
 

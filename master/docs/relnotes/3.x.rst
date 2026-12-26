@@ -74,7 +74,7 @@ Bug fixes
   :issue:`7746`)
 - Fixed results color shown on builder's header in waterfall view
 - Fixed cases where waterfall view could be squashed to a pixel high
-- Improved flexibility of `scaling_waterfall` setting to support floating-point values for more
+- Improved flexibility of ``scaling_waterfall`` setting to support floating-point values for more
   condensed view.
 
 Buildbot ``3.11.5`` ( ``2024-06-24`` )
@@ -127,7 +127,7 @@ Bug fixes
 ---------
 
 - Fixed an error in HgPoller when repository initialization fails (:issue:`7488`)
-- Updated `Makefile` to handle Windows paths and Python.
+- Updated :file:`Makefile` to handle Windows paths and Python.
 - Added a web configuration setting to select whether build completion or start times are displayed.
 - Added revision info column in the web frontend.
 - Fixed steps raw log download button.
@@ -190,7 +190,7 @@ Bug fixes
 ---------
 
 - Fixed support for Twisted 23.10 and Python 3.12.
-- Fixed Data API to have "parent_buildid" key-value pair in messages for rebuilt buildsets (:issue `7222`).
+- Fixed Data API to have "parent_buildid" key-value pair in messages for rebuilt buildsets (:issue:`7222`).
 - Improved security of tarfile extraction to help avoid CVE-2007-4559. See more details in https://peps.python.org/pep-0706/. Buildbot uses filter='data' now. (:issue:`7294`)
 - Fixed web frontend package build on certain Python versions (e.g. 3.9).
 
@@ -216,8 +216,8 @@ Bug fixes
   enhancement is particularly beneficial when utilizing Systemd's LoadCredential
   feature, which configures secrets with group-readable (0o440) permissions.
 - ``MailNotifier`` now works correctly when SSL packages are installed but ``useTls=False`` and auth (``smtpUser``, ``smtpPassword``) is not set. (:issue:`5609`)
-- - `P4` now reports the correct `got_revision` when syncing a changelist that only delete files
-- - `P4` step now use the rev-spec format `//{p4client}/...@{revision}` when syncing with a revision
+- - :bb:step:`P4` now reports the correct ``got_revision`` when syncing a changelist that only delete files
+- - :bb:step:`P4` step now use the rev-spec format ``//{p4client}/...@{revision}`` when syncing with a revision
 - Fixed incorrect propagation of option ``--proxy-connection-string`` into buildbot.tac when creating new Worker.
 - Fixed link to Builder in React Grid View.
 - Addressed a number of timing errors in ``Nightly`` scheduler by upgrading ``croniter`` code.
@@ -238,7 +238,7 @@ Changes
 Improved Documentation
 ----------------------
 
-- Describe an existing bug with Libvirt latent workers that does not use a copy of the image (:issue `7122`).
+- Describe an existing bug with Libvirt latent workers that does not use a copy of the image (:issue:`7122`).
 
 Features
 --------
@@ -284,7 +284,7 @@ Deprecations and Removals
 
   Such changing of attributes has been deprecated and will become an error in the future release.
 
-  For customizing BuildStep after an instance has already been created `set_step_arg(name, value)` function has been added.
+  For customizing BuildStep after an instance has already been created ``set_step_arg(name, value)`` function has been added.
 
 Buildbot ``3.9.2`` ( ``2023-09-02`` )
 =====================================
@@ -304,7 +304,7 @@ Bug fixes
 
 - Fixed handling of primary key columns on Postgres in the ``copy-db`` script.
 - Fixed a race condition in the ``copy-db`` script which sometimes lead to no data being copied.
-- Options for `create-worker` that are converted to numbers are now also checked to be valid Python literals.
+- Options for ``create-worker`` that are converted to numbers are now also checked to be valid Python literals.
   This will prevent creating invalid worker configurations, e.g.: when using option ``--umask=022`` instead of ``--umask=0o022`` or ``--umask=18``. (:issue:`7047`)
 - Fixed worker not connecting error when there are files in WORKER/info folder that can not be decoded. (:issue:`3585`) (:issue:`4758`) (:issue:`6932`)
 - Fixed incorrect git command line parameters when using ``Git`` source step with ``mode="incremental"``, ``shallow=True``, ``submodules=True`` (regression since Buildbot 3.9.0) (:issue:`7054`).
@@ -374,7 +374,7 @@ Bug fixes
 
 - Fixed compatibility issues with Python 3.11.
 - Fixed compatibility with Autobahn v22.4.1 and newer.
-- Fixed issue with overriding `env` when calling `ShellMixin.makeRemoteShellCommand`
+- Fixed issue with overriding ``env`` when calling ``ShellMixin.makeRemoteShellCommand``
 - Buildbot will now include the previous location of moved files when evaluating a Github commit.
   This fixes an issue where a commit that moves a file out of a folder, would not be shown in the
   web UI for a builder that is tracking that same folder.
@@ -527,12 +527,12 @@ Bug fixes
 Improved Documentation
 ----------------------
 
-- Fixed brackets in section `2.4.2.4 - How to populate secrets in a build` (:issue:`6417`).
+- Fixed brackets in section "2.4.2.4 - How to populate secrets in a build" (:issue:`6417`).
 
 Features
 --------
 
-- The use of Renderables when constructing payload For `JSONStringDownload` is now allowed.
+- The use of Renderables when constructing payload For :bb:step:`JSONStringDownload` is now allowed.
 - Added ``alwaysPull`` support when using ``dockerfile`` parameter of ``DockerLatentWorker``.
 - Base Debian image has been upgraded to Debian Bullseye for the Buildbot master.
 - Added rendering support to ``docker_host`` and ``hostconfig`` parameters of ``DockerLatentWorker``.
@@ -683,8 +683,8 @@ Features
 Deprecations and Removals
 -------------------------
 
-- The `connection` argument of the LibVirtWorker constructor has been deprecated along with the related `Connection` class.
-  Use `uri` as replacement.
+- The ``connection`` argument of the LibVirtWorker constructor has been deprecated along with the related ``Connection`` class.
+  Use ``uri`` as replacement.
 - The ``*NewStyle`` build step aliases have been removed.
   Please use equivalent steps without the ``NewStyle`` suffix in the name.
 - Try client no longer supports protocol used by Buildbot older than v0.9.
@@ -792,7 +792,7 @@ Features
 
 - ``BitbucketPullrequestPoller``, ``BitbucketCloudEventHandler``, ``BitbucketServerEventHandler`` were enhanced to save PR entries matching provided masks as build properties.
 - ``BitbucketPullrequestPoller`` has been enhanced to optionally authorize Bitbucket API.
-- Added `pullrequesturl` property to the following pollers and change hooks: ``BitbucketPullrequestPoller``, ``GitHubPullrequestPoller``, ``GitHubEventHandler``.
+- Added ``pullrequesturl`` property to the following pollers and change hooks: ``BitbucketPullrequestPoller``, ``GitHubPullrequestPoller``, ``GitHubEventHandler``.
   This unifies all Bitbucket and GitHub pollers with the shared property interface.
 - AvatarGitHub class has been enhanced to handle avatar based on email requests and take size argument into account
 - Added support for Fossil user objects for use by the buildbot-fossil plugin.

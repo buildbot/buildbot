@@ -113,24 +113,24 @@ GitHub hook
 
 The GitHub hook has the following parameters:
 
-``secret`` (default `None`)
+``secret`` (default ``None``)
     Secret token to use to validate payloads.
-``strict`` (default `False`)
+``strict`` (default ``False``)
     If the hook must be strict regarding valid payloads.
-    If the value is `False` (default), the signature will only be checked if a secret is specified
-    and a signature was supplied with the payload. If the value is `True`, a secret must be provided,
+    If the value is ``False`` (default), the signature will only be checked if a secret is specified
+    and a signature was supplied with the payload. If the value is ``True``, a secret must be provided,
     and payloads without signature will be ignored.
-``codebase`` (default `None`)
+``codebase`` (default ``None``)
     The codebase value to include with created changes.
     If the value is a function (or any other callable), it will be called with the GitHub event payload as argument and the function must return the codebase value to use for the event.
-``github_property_whitelist`` (default `[]`)
+``github_property_whitelist`` (default ``[]``)
    A list of ``fnmatch`` expressions which match against the flattened pull request information JSON prefixed with ``github``. For example ``github.number`` represents the pull request number. Available entries can be looked up in the GitHub API Documentation or by examining the data returned for a pull request by the API.
-``class`` (default `None`)
+``class`` (default ``None``)
     A class to be used for processing incoming payloads.
-    If the value is `None` (default), the default class -- :py:class:`buildbot.www.hooks.github.GitHubEventHandler` -- will be used.
-    The default class handles `ping`, `push` and `pull_request` events only.
+    If the value is ``None`` (default), the default class -- :py:class:`buildbot.www.hooks.github.GitHubEventHandler` -- will be used.
+    The default class handles ``ping``, ``push`` and ``pull_request`` events only.
     If you'd like to handle other events (see `Event Types & Payloads <https://developer.github.com/v3/activity/events/types/>`_ for more information), you'd need to subclass ``GitHubEventHandler`` and add handler methods for the corresponding events.
-    For example, if you'd like to handle `blah` events, your code should look something like this:
+    For example, if you'd like to handle ``blah`` events, your code should look something like this:
 
     .. code-block:: python
 
@@ -254,7 +254,7 @@ The BitBucket hook is as simple as the GitHub one and takes no options.
         "change_hook_dialects": {'bitbucket': True},
     }
 
-When this is set up, you should add a `POST` service pointing to ``/change_hook/bitbucket``
+When this is set up, you should add a ``POST`` service pointing to ``/change_hook/bitbucket``
 relative to the root of the web status. For example, if the grid URL is
 ``http://builds.example.com/bbot/grid``, then point BitBucket to
 ``http://builds.example.com/change_hook/bitbucket``. To specify a project associated to the
@@ -295,11 +295,11 @@ According to the type of the event, the change category is set to ``push``, ``pu
 
 The Bitbucket Cloud hook may have the following optional parameters:
 
-``codebase`` (default `None`)
+``codebase`` (default ``None``)
     The codebase value to include with changes or a callable object that will be passed the payload
     in order to get it.
 
-``bitbucket_property_whitelist`` (default `[]`)
+``bitbucket_property_whitelist`` (default ``[]``)
    A list of ``fnmatch`` expressions which match against the flattened pull request information
    JSON prefixed with ``bitbucket``. For example ``bitbucket.id`` represents the pull request ID.
    Available entries can be looked up in the BitBucket API Documentation or by examining the data
@@ -329,11 +329,11 @@ According to the type of the event, the change category is set to ``push``, ``pu
 
 The Bitbucket Server hook may have the following optional parameters:
 
-``codebase`` (default `None`)
+``codebase`` (default ``None``)
     The codebase value to include with changes or a callable object that will be passed the payload
     in order to get it.
 
-``bitbucket_property_whitelist`` (default `[]`)
+``bitbucket_property_whitelist`` (default ``[]``)
    A list of ``fnmatch`` expressions which match against the flattened pull request information
    JSON prefixed with ``bitbucket``. For example ``bitbucket.id`` represents the pull request ID.
    Available entries can be looked up in the BitBucket API Documentation or by examining the data
@@ -421,10 +421,10 @@ GitLab hook
 
 The GitLab hook has the following parameters:
 
-``secret`` (default `None`)
+``secret`` (default ``None``)
     Secret token to use to validate payloads.
 
-When this is set up, you should add a `POST` service pointing to ``/change_hook/gitlab`` relative
+When this is set up, you should add a ``POST`` service pointing to ``/change_hook/gitlab`` relative
 to the root of the web status. For example, if the grid URL is
 ``http://builds.example.com/bbot/grid``, then point GitLab to
 ``http://builds.example.com/change_hook/gitlab``. The project and/or codebase can also be passed in
@@ -475,7 +475,7 @@ The Gitorious hook is as simple as GitHub one and it also takes no options.
         "change_hook_dialects": {'gitorious': True},
     }
 
-When this is set up, you should add a `POST` service pointing to ``/change_hook/gitorious``
+When this is set up, you should add a ``POST`` service pointing to ``/change_hook/gitorious``
 relative to the root of the web status. For example, if the grid URL is
 ``http://builds.example.com/bbot/grid``, then point Gitorious to
 ``http://builds.example.com/change_hook/gitorious``.

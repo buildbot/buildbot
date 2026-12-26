@@ -263,14 +263,14 @@ Each message usually contains a description of the change (who made the change, 
 affected) and sometimes a copy of the diff. Humans can subscribe to this list to stay informed
 about what's happening to the source tree.
 
-Buildbot can also subscribe to a `-commits` mailing list, and can trigger builds in response to
+Buildbot can also subscribe to a ``-commits`` mailing list, and can trigger builds in response to
 Changes that it hears about. The buildmaster admin needs to arrange for these email messages to
 arrive in a place where the buildmaster can find them, and configure the buildmaster to parse the
 messages correctly. Once that is in place, the email parser will create Change objects and deliver
 them to the schedulers (see :ref:`Schedulers`) just like any other ChangeSource.
 
 There are two components to setting up an email-based ChangeSource. The first is to route the email
-messages to the buildmaster, which is done by dropping them into a `maildir`. The second is to
+messages to the buildmaster, which is done by dropping them into a *maildir*. The second is to
 actually parse the messages, which is highly dependent upon the tool that was used to create them.
 Each VC system has a collection of favorite change-emailing tools with a slightly different format
 and its own parsing function. Buildbot has a separate ChangeSource variant for each of these
@@ -292,27 +292,27 @@ Subscribing the Buildmaster
 
 The recommended way to install Buildbot is to create a dedicated account for the buildmaster. If
 you do this, the account will probably have a distinct email address (perhaps
-`buildmaster@example.org`). Then just arrange for this account's email to be delivered to a
+``buildmaster@example.org``). Then just arrange for this account's email to be delivered to a
 suitable maildir (described in the next section).
 
-If Buildbot does not have its own account, `extension addresses` can be used to distinguish between
+If Buildbot does not have its own account, *extension addresses* can be used to distinguish between
 emails intended for the buildmaster and emails intended for the rest of the account. In most modern
-MTAs, the e.g. `foo@example.org` account has control over every email address at example.org which
-begins with "foo", such that emails addressed to `account-foo@example.org` can be delivered to a
-different destination than `account-bar@example.org`. qmail does this by using separate
+MTAs, the e.g. ``foo@example.org`` account has control over every email address at example.org which
+begins with "foo", such that emails addressed to ``account-foo@example.org`` can be delivered to a
+different destination than ``account-bar@example.org``. qmail does this by using separate
 :file:`.qmail` files for the two destinations (:file:`.qmail-foo` and :file:`.qmail-bar`, with
 :file:`.qmail` controlling the base address and :file:`.qmail-default` controlling all other
 extensions). Other MTAs have similar mechanisms.
 
-Thus you can assign an extension address like `foo-buildmaster@example.org` to the buildmaster and
-retain `foo@example.org` for your own use.
+Thus you can assign an extension address like ``foo-buildmaster@example.org`` to the buildmaster and
+retain ``foo@example.org`` for your own use.
 
 .. _Using-Maildirs:
 
 Using Maildirs
 ++++++++++++++
 
-A `maildir` is a simple directory structure originally developed for qmail that allows safe atomic
+A maildir is a simple directory structure originally developed for qmail that allows safe atomic
 update without locking. Create a base directory with three subdirectories: :file:`new`,
 :file:`tmp`, and :file:`cur`. When messages arrive, they are put into a uniquely-named file (using
 pids, timestamps, and random numbers) in :file:`tmp`. When the file is complete, it is atomically
@@ -350,7 +350,7 @@ will invoke it.
 
     !/usr/bin/procmail
 
-For MTAs which cannot put files into maildirs directly, the `safecat` tool can be executed from a
+For MTAs which cannot put files into maildirs directly, the :command:`safecat` tool can be executed from a
 :file:`.forward` file to accomplish the same thing.
 
 The Buildmaster uses the linux DNotify facility to receive immediate notification when the
@@ -504,7 +504,7 @@ The ``prefix`` option is not supported (it is silently ignored). Use the ``branc
 branches that are not of interest).
 
 The revision number is obtained from the email text. The bzr revision id is not available in the
-mails sent by Launchpad. However, it is possible to set the bzr `append_revisions_only` option for
+mails sent by Launchpad. However, it is possible to set the bzr ``append_revisions_only`` option for
 public shared repositories to avoid new pushes of merges changing the meaning of old revision
 numbers.
 
@@ -531,7 +531,7 @@ PBChangeSource
 :bb:chsrc:`PBChangeSource` actually listens on a TCP port for clients to connect and push change
 notices *into* the Buildmaster. This is used by the built-in ``buildbot sendchange`` notification
 tool, as well as several version-control hook scripts. This change is also useful for creating new
-kinds of change sources that work on a `push` model instead of some kind of subscription scheme,
+kinds of change sources that work on a *push* model instead of some kind of subscription scheme,
 for example a script which is run out of an email :file:`.forward` file. This ChangeSource always
 runs on the same TCP port as the workers. It shares the same protocol, and in fact shares the same
 space of "usernames", so you cannot configure a :bb:chsrc:`PBChangeSource` with the same name as a
@@ -668,7 +668,7 @@ It accepts the following arguments:
     An optional string parameter.
     Specify the location of the perforce command line binary (p4).
     You only need to do this if the perforce binary is not in the path of the Buildbot user.
-    Defaults to `p4`.
+    Defaults to ``p4``.
 
 ``split_file``
     A function that maps a pathname, without the leading ``p4base``, to a (branch, filename) tuple.
@@ -816,12 +816,12 @@ in a subshell. It can watch a single branch or multiple branches.
     <ChangeFilter>` for triggering particular builders.
 
 ``svnuser``
-    An optional string parameter. If set, the option `--user` argument will be added to all
+    An optional string parameter. If set, the ``--user`` argument will be added to all
     :command:`svn` commands. Use this if you have to authenticate to the svn server before you can
     do :command:`svn info` or :command:`svn log` commands. Can be a :ref:`Secret`.
 
 ``svnpasswd``
-    Like ``svnuser``, this will cause a option `--password` argument to be passed to all
+    Like ``svnuser``, this will cause a ``--password`` argument to be passed to all
     :command:`svn` commands. Can be a :ref:`Secret`.
 
 ``pollInterval``
@@ -859,7 +859,7 @@ in a subshell. It can watch a single branch or multiple branches.
 ``svnbin``
     This controls the :command:`svn` executable to use. If subversion is installed in a weird place
     on your system (outside of the buildmaster's :envvar:`PATH`), use this to tell
-    :bb:chsrc:`SVNPoller` where to find it. The default value of `svn` will almost always be
+    :bb:chsrc:`SVNPoller` where to find it. The default value of ``svn`` will almost always be
     sufficient.
 
 ``revlinktmpl``
@@ -978,7 +978,7 @@ The :bb:chsrc:`GitPoller` periodically fetches from a remote Git repository and 
 It requires its own working directory for operation.
 The default should be adequate, but it can be overridden via the ``workdir`` property.
 
-.. note:: There can only be a single `GitPoller` pointed at any given repository.
+.. note:: There can only be a single :bb:chsrc:`GitPoller` pointed at any given repository.
 
 The :bb:chsrc:`GitPoller` requires Git-1.7 and later.
 It accepts the following arguments:
@@ -1072,21 +1072,21 @@ It accepts the following arguments:
     Specifies private SSH key for git to use. This may be either a :ref:`Secret`
     or just a string. This option requires Git-2.3 or later. The master must
     either have the host in the known hosts file or the host key must be
-    specified via the `sshHostKey` option.
+    specified via the ``sshHostKey`` option.
 
 ``sshHostKey`` (optional)
     Specifies public host key to match when authenticating with SSH
     public key authentication. This may be either a :ref:`Secret` or just a
-    string. `sshPrivateKey` must be specified in order to use this option.
-    The host key must be in the form of `<key type> <base64-encoded string>`,
-    e.g. `ssh-rsa AAAAB3N<...>FAaQ==`.
+    string. ``sshPrivateKey`` must be specified in order to use this option.
+    The host key must be in the form of ``<key type> <base64-encoded string>``,
+    e.g. ``ssh-rsa AAAAB3N<...>FAaQ==``.
 
 ``sshKnownHosts`` (optional)
    Specifies the contents of the SSH known_hosts file to match when authenticating with SSH public
    key authentication.
    This may be either a :ref:`Secret` or just a string.
-   `sshPrivateKey` must be specified in order to use this option.
-   `sshHostKey` must not be specified in order to use this option.
+   ``sshPrivateKey`` must be specified in order to use this option.
+   ``sshHostKey`` must not be specified in order to use this option.
 
 ``auth_credentials``
 
@@ -1229,7 +1229,7 @@ GitHubPullrequestPoller
 .. py:class:: buildbot.changes.github.GitHubPullrequestPoller
 
 This :bb:chsrc:`GitHubPullrequestPoller` periodically polls the GitHub API for new or updated pull
-requests. The `author`, `revision`, `revlink`, `branch` and `files` fields in the recorded changes
+requests. The ``author``, ``revision``, ``revlink``, ``branch`` and ``files`` fields in the recorded changes
 are populated with information extracted from the pull request. This allows to filter for certain
 changes in files and create a blamelist based on the authors in the GitHub pull request.
 
@@ -1242,15 +1242,15 @@ The :bb:chsrc:`GitHubPullrequestPoller` accepts the following arguments:
     The name of the GitHub repository. This argument is required.
 
 ``branches``
-    List of branches to accept as base branch (e.g. master). Defaults to `None` and accepts all
+    List of branches to accept as base branch (e.g. master). Defaults to ``None`` and accepts all
     branches as base.
 
 ``pollInterval``
     Poll interval between polls in seconds. Default is 10 minutes.
 
 ``pollAtLaunch``
-    Whether to poll on startup of the buildbot master. Default is `False` and first poll will occur
-    `pollInterval` seconds after the master start.
+    Whether to poll on startup of the buildbot master. Default is ``False`` and first poll will occur
+    ``pollInterval`` seconds after the master start.
 
 ``category``
     Set the category to be used for the changes produced by the :bb:chsrc:`GitHubPullrequestPoller`.
@@ -1267,9 +1267,9 @@ The :bb:chsrc:`GitHubPullrequestPoller` accepts the following arguments:
     GitHub API endpoint. Default is ``https://api.github.com``.
 
 ``pullrequest_filter``
-    A callable which takes a `dict` which contains the decoded `JSON` object of the GitHub pull
+    A callable which takes a ``dict`` which contains the decoded JSON object of the GitHub pull
     request as argument. All fields specified by the GitHub API are accessible.
-    If the callable returns `False` the pull request is ignored. Default is `True` which does not
+    If the callable returns ``False`` the pull request is ignored. Default is ``True`` which does not
     filter any pull requests.
 
 ``token``
@@ -1278,15 +1278,15 @@ The :bb:chsrc:`GitHubPullrequestPoller` accepts the following arguments:
     significantly.
 
 ``repository_type``
-   Set which type of repository link will be in the `repository` property. Possible values
+   Set which type of repository link will be in the ``repository`` property. Possible values
    ``https``, ``svn``, ``git`` or ``svn``.
    This link can then be used in a Source Step to checkout the source.
 
 ``magic_link``
-   Set to `True` if the changes should contain ``refs/pulls/<PR #>/merge`` in the `branch` property
-   and a link to the base `repository` in the repository property. These properties can be used by
+   Set to ``True`` if the changes should contain ``refs/pulls/<PR #>/merge`` in the ``branch`` property
+   and a link to the base ``repository`` in the repository property. These properties can be used by
    the :bb:step:`GitHub` source to pull from the special branch in the base repository. Default is
-   `False`.
+   ``False``.
 
 ``github_property_whitelist``
    A list of ``fnmatch`` expressions which match against the flattened pull request information
@@ -1440,18 +1440,18 @@ The :bb:chsrc:`GerritChangeSource` accepts the following arguments:
 
 ``identity_file``
     Ssh identity file to for authentication (optional).
-    Pay attention to the `ssh passphrase`
+    Pay attention to the *ssh passphrase*
 
 ``handled_events``
     Event to be handled (optional).
-    By default processes `patchset-created` and `ref-updated`
+    By default processes ``patchset-created`` and ``ref-updated``
 
 ``get_files``
-    Populate the `files` attribute of emitted changes (default `False`).
+    Populate the ``files`` attribute of emitted changes (default ``False``).
     Buildbot will run an extra query command for each handled event to determine the changed files.
 
 ``ssh_server_alive_interval_s``
-    Sets the ``ServerAliveInterval`` option of the ssh client (default `15`).
+    Sets the ``ServerAliveInterval`` option of the ssh client (default ``15``).
     This causes client to emit periodic keepalive messages in case the connection is not otherwise
     active. If the server does not respond at least ``ssh_server_alive_count_max`` times, a
     reconnection is forced. This helps to avoid stuck connections in case network link is severed
@@ -1459,7 +1459,7 @@ The :bb:chsrc:`GerritChangeSource` accepts the following arguments:
     client command line.
 
 ``ssh_server_alive_count_max``
-    Sets the ``ServerAliveCountMax`` option of the ssh client (default `3`). If the server does not
+    Sets the ``ServerAliveCountMax`` option of the ssh client (default ``3``). If the server does not
     respond at least ``ssh_server_alive_count_max`` times, a reconnection is forced. This helps to
     avoid stuck connections in case network link is severed without notification in the TCP layer.
     Specifying ``None`` will omit the option from the ssh client command line.
@@ -1483,7 +1483,7 @@ The :bb:chsrc:`GerritChangeSource` accepts the following arguments:
     connection. The default is 30 seconds.
 
 ``debug``
-    Print Gerrit event in the log (default `False`).
+    Print Gerrit event in the log (default ``False``).
     This allows to debug event content, but will eventually fill your logs with useless Gerrit event logs.
 
 By default this class adds a change to the Buildbot system for each of the following events:
@@ -1658,7 +1658,7 @@ The :bb:chsrc:`GerritEventLogPoller` accepts the following arguments:
 
 ``handled_events``
     Event to be handled (optional).
-    By default processes `patchset-created` and `ref-updated`.
+    By default processes ``patchset-created`` and ``ref-updated``.
 
 ``pollInterval``
     Interval in seconds between polls (default is 30 sec).
@@ -1671,11 +1671,11 @@ The :bb:chsrc:`GerritEventLogPoller` accepts the following arguments:
     The git URL where Gerrit is accessible via git+ssh protocol.
 
 ``get_files``
-    Populate the `files` attribute of emitted changes (default `False`).
+    Populate the ``files`` attribute of emitted changes (default ``False``).
     Buildbot will run an extra query command for each handled event to determine the changed files.
 
 ``debug``
-    Print Gerrit event in the log (default `False`).
+    Print Gerrit event in the log (default ``False``).
     This allows to debug event content, but will eventually fill your logs with useless Gerrit event logs.
 
 The same customization can be done as :bb:chsrc:`GerritChangeSource` for handling special events.
@@ -1689,7 +1689,7 @@ GerritChangeFilter
 :class:`GerritChangeFilter` is a ready to use :class:`ChangeFilter` you can pass to
 :bb:sched:`AnyBranchScheduler` in order to filter changes, to create pre-commit builders or
 post-commit schedulers. It has the same api as :ref:`Change Filter <ChangeFilter>`, except it has
-additional `eventtype` set of filter (can as well be specified as value, list, regular expression,
+additional ``eventtype`` set of filter (can as well be specified as value, list, regular expression,
 or callable).
 
 An example is following:
@@ -1827,22 +1827,22 @@ These revisions are provided by the :class:`ChangeSource`.
 
 Revisions are always strings.
 
-`CVS`
+CVS
     :attr:`revision` is the seconds since the epoch as an integer.
 
-`SVN`
+SVN
     :attr:`revision` is the revision number
 
-`Darcs`
+Darcs
     :attr:`revision` is a large string, the output of :command:`darcs changes --context`
 
-`Mercurial`
+Mercurial
     :attr:`revision` is a short string (a hash ID), the output of :command:`hg identify`
 
-`P4`
+P4
     :attr:`revision` is the transaction number
 
-`Git`
+Git
     :attr:`revision` is a short string (a SHA1 hash), the output of e.g.  :command:`git rev-parse`
 
 Branches
@@ -1859,22 +1859,22 @@ combination of some base URL, the branch name, and the filename within the branc
 branch name and the filename inhabit the same namespace.) Darcs branches are subdirectories of a
 base URL just like SVN.
 
-`CVS`
+CVS
     branch='warner-newfeature', files=['src/foo.c']
 
-`SVN`
+SVN
     branch='branches/warner-newfeature', files=['src/foo.c']
 
-`Darcs`
+Darcs
     branch='warner-newfeature', files=['src/foo.c']
 
-`Mercurial`
+Mercurial
     branch='warner-newfeature', files=['src/foo.c']
 
-`Git`
+Git
     branch='warner-newfeature', files=['src/foo.c']
 
-`Monotone`
+Monotone
     branch='warner-newfeature', files=['src/foo.c']
 
 Change Properties

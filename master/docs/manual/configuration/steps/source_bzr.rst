@@ -7,7 +7,7 @@ Bzr
 
 .. py:class:: buildbot.steps.source.bzr.Bzr
 
-`bzr <http://bazaar.canonical.com/en/>`_ is a descendant of Arch/Baz, and is frequently referred to as simply `Bazaar`.
+`bzr <http://bazaar.canonical.com/en/>`_ is a descendant of Arch/Baz, and is frequently referred to as simply Bazaar.
 The repository-vs-workspace model is similar to Darcs, but it uses a strictly linear sequence of revisions (one history per branch) like Arch.
 Branches are put in subdirectories.
 This makes it look very much like Mercurial.

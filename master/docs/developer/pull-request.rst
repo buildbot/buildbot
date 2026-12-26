@@ -9,7 +9,7 @@ Guidelines
 ----------
 
 * Pull requests should be based on the latest development code, not on the most recent release.
-  That is, you should check out the `master` branch and develop on top of it.
+  That is, you should check out the ``master`` branch and develop on top of it.
 
 * Final pull requests should include code changes, relevant documentation changes, and relevant unit tests.
   Any patch longer than a few lines which does not have documentation or tests is unlikely to be merged as is.
@@ -33,7 +33,7 @@ Guidelines
   If you have trouble with tests that fail without any of your changes applied, get in touch with the developers for help.
 
 * Pull requests that add features or change existing behavior should include a brief description in the release notes.
-  See the `newsfragments` directory and read the `README.txt <https://github.com/buildbot/buildbot/blob/master/newsfragments/README.txt>`_ file therein.
+  See the :file:`newsfragments` directory and read the `README.txt <https://github.com/buildbot/buildbot/blob/master/newsfragments/README.txt>`_ file therein.
 
 * Git commit messages form the "ChangeLog" for Buildbot, and as such should be as descriptive as possible.
 
@@ -77,7 +77,7 @@ How to create a pull request
     git clone git@github.com:myusername/buildbot.git
     cd buildbot
 
-* Locally, create a new branch based on the `master` branch:
+* Locally, create a new branch based on the ``master`` branch:
 
 .. code-block:: bash
 
@@ -200,7 +200,7 @@ To run this check locally, execute the following:
 
     make docs-lint
 
-If you see spell check errors, but your words are perfectly correct, then you may need to add these words to a whitelist at `master/docs/spelling_wordlist.txt`.
+If you see spell check errors, but your words are perfectly correct, then you may need to add these words to a whitelist at :src:`master/docs/spelling_wordlist.txt`.
 
 End-to-end tests
 ~~~~~~~~~~~~~~~~

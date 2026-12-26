@@ -5,14 +5,14 @@ BuildFactory Implementation Note
 --------------------------------
 
 The default :class:`BuildFactory`, provided in the :mod:`buildbot.process.factory` module, contains
-an internal list of `BuildStep` factories. A `BuildStep` factory is simply a callable that produces
-a new `BuildStep` with the same arguments that were used during its construction. These `BuildStep`
-factories are constructed when the config file is read, by asking the instances passed to
-:meth:`addStep` for their factories.
+an internal list of :class:`~buildbot.process.buildstep.BuildStep` factories. A :class:`BuildStep`
+factory is simply a callable that produces a new :class:`BuildStep` with the same arguments that
+were used during its construction. These :class:`BuildStep` factories are constructed when the
+config file is read, by asking the instances passed to :meth:`addStep` for their factories.
 
 When asked to create a :class:`Build`, the :class:`BuildFactory` puts a copy of the list of
-`BuildStep` factories into the new :class:`Build` object. When the :class:`Build` is actually
-started, these `BuildStep` factories are used to create the actual set of :class:`BuildStep`\s,
+:class:`BuildStep` factories into the new :class:`Build` object. When the :class:`Build` is actually
+started, these :class:`BuildStep` factories are used to create the actual set of :class:`BuildStep`\s,
 which are then executed one at a time. This serves to give each Build an independent copy of each
 step.
 

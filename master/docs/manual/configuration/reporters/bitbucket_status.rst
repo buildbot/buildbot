@@ -19,7 +19,7 @@ It uses OAuth 2.x to authenticate with Bitbucket.
 To enable this, you need to go to your Bitbucket Settings -> OAuth page.
 Click "Add consumer".
 Give the new consumer a name, e.g. buildbot, and put in any URL as the callback (this is needed for Oauth 2.x, but it's not used by this reporter), e.g. http://localhost:8010/callback.
-Give the consumer `Repositories:Write` access.
+Give the consumer :guilabel:`Repositories:Write` access.
 After creating the consumer, you will then be able to see the OAuth key and secret.
 
 .. py:class:: BitbucketStatusPush(oauth_key=None, oauth_secret=None, auth=None, base_url='https://api.bitbucket.org/2.0/repositories', oauth_url='https://bitbucket.org/site/oauth2/access_token', status_key=None, status_name=None, generators=None)
