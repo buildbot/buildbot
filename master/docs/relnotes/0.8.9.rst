@@ -61,7 +61,7 @@ Features
 
 * :bb:step:`Git` source checkout step now supports reference repositories.
 
-* The :bb:step:`Git` step now uses the `git clean` option `-f` twice, to also remove untracked directories managed by another git repository.
+* The :bb:step:`Git` step now uses the ``git clean`` option ``-f`` twice, to also remove untracked directories managed by another git repository.
   See :bug:`2560`.
 
 * The ``branch`` and ``codebase`` arguments to the :bb:step:`Git` step are now renderable.
@@ -180,7 +180,7 @@ Features
 
 * An example of a declarative configuration is included in ``master/contrib/SimpleConfig.py``, with copious comments.
 
-* Systemd unit files for Buildbot are available in the `https://github.com/buildbot/buildbot-contrib/tree/master/master/contrib/` directory.
+* Systemd unit files for Buildbot are available in the https://github.com/buildbot/buildbot-contrib/tree/master/master/contrib/ directory.
 
 * We've added some extra checking to make sure that you have a valid locale before starting buildbot (#2608).
 
@@ -203,7 +203,7 @@ Fixes
 
 * The :bb:step:`CVS` source step now respects the timeout parameter.
 
-* The :bb:step:`Git` step now uses the `git submodule update` option `--init` when updating the submodules of an existing repository,
+* The :bb:step:`Git` step now uses the ``git submodule update`` option ``--init`` when updating the submodules of an existing repository,
   so that it will receive any newly added submodules.
 
 * The web status no longer relies on the current working directory, which is not set correctly by some initscripts, to find the ``templates/`` directory (:bug:`2586`).
@@ -242,9 +242,9 @@ Fixes
 
 * :bb:step:`Git` no longer fails when work dir exists but isn't a checkout (:bug:`2531`).
 
-* The `haltOnFailure` and `flunkOnFailure` attributes of :bb:step:`ShellCommand` are now renderable. (:bug:`2486`).
+* The ``haltOnFailure`` and ``flunkOnFailure`` attributes of :bb:step:`ShellCommand` are now renderable. (:bug:`2486`).
 
-* The `rotateLength` and `maxRotatedFile` arguments are no longer treated as strings in :file:`buildbot.tac`. This fixes log rotation. The upgrade_master command will notify users if they have this problem.
+* The ``rotateLength`` and ``maxRotatedFile`` arguments are no longer treated as strings in :file:`buildbot.tac`. This fixes log rotation. The upgrade_master command will notify users if they have this problem.
 
 * Buildbot no longer specifies a revision when pulling from a mercurial (:bug:`438`).
 
