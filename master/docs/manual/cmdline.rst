@@ -497,7 +497,7 @@ The ``--auth`` option specifies the credentials to use to connect to the master,
 the old default (username "change" and password "changepw") will be used. Note that this password
 is well-known, and should not be used on an internet-accessible port.
 
-The ``--master`` and ``--username`` arguments can also be given in the options file (see
+The ``--master`` and ``--who`` arguments can also be given in the options file (see
 :ref:`buildbot-config-directory`). There are other (optional) arguments which can influence the
 ``Change`` that gets submitted:
 
@@ -616,7 +616,7 @@ required to issue the :command:`user` command.
 
 The ``--master``, ``--username``, and ``--passwd`` options can be specified in the
 option file with keywords ``user_master``, ``user_username``, and ``user_passwd``, respectively. If
-``user_master`` is not specified, then ``--master`` from the options file will be used
+``user_master`` is not specified, then ``master`` from the options file will be used
 instead.
 
 Below are examples of how each command should look.
@@ -689,8 +689,8 @@ Note carefully that the names in the :file:`options` file usually do not match t
     Equivalent to ``--master`` for :bb:cmdline:`sendchange`.
     It is the location of the :class:`pb.PBChangeSource` for ```sendchange``.
 
-``username``
-    Equivalent to ``--username`` for the :bb:cmdline:`sendchange` command.
+``who``
+    Equivalent to ``--who`` for the :bb:cmdline:`sendchange` command.
 
 ``branch``
     Equivalent to ``--branch`` for the :bb:cmdline:`sendchange` command.
@@ -703,7 +703,7 @@ Note carefully that the names in the :file:`options` file usually do not match t
     deliver its request to the buildmaster. The currently accepted values are ``ssh`` and ``pb``.
 
 ``try_builders``
-    Equivalent to ``--builders``, specifies which builders should be used for the :bb:cmdline:`try` build.
+    Equivalent to ``--builder``, specifies which builders should be used for the :bb:cmdline:`try` build.
 
 ``try_vc``
     Equivalent to ``--vc`` for :bb:cmdline:`try`, this specifies the version control system being used.
