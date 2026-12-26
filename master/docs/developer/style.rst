@@ -29,6 +29,13 @@ Structure:
 * Write a procedure as a numbered list, with one instruction in each step.
 * Link classes, build steps and options with roles such as ``:py:class:``, ``:bb:step:`` or ``:option:``.
 
+Comments
+--------
+
+Keep comments short, and write them for the next person who reads the code.
+Explain why the code does something, when the code itself does not show it.
+Context that explains why a change is made goes into the commit message.
+
 Symbol names
 ------------
 
