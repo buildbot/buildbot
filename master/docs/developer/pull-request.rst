@@ -192,6 +192,13 @@ To run locally, execute the following:
 
     make docs
 
+The test also checks the markup of the documentation and the news fragments with ``sphinx-lint``.
+To run this check locally, execute the following:
+
+.. code-block:: bash
+
+    make docs-lint
+
 If you see spell check errors, but your words are perfectly correct, then you may need to add these words to a whitelist at `master/docs/spelling_wordlist.txt`.
 
 End-to-end tests

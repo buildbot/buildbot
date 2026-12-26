@@ -210,6 +210,14 @@ script:
       uv lock --check
       uv lock --check --project worker
 
+  # Check the documentation markup
+  - title: docs lint
+    condition: TESTS == "docs"
+    cmd:  |
+      set -e
+      export PATH=/tmp/uvvenv/bin/:/tmp/bbvenv/bin/:$PATH
+      make docs-lint
+
   # Build documentation
   - title: docs
     condition: TESTS == "docs"

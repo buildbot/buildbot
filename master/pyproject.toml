@@ -103,6 +103,7 @@ docs = [
     'sphinxcontrib-websupport',
     'pyenchant',
     'sphinx-jinja',
+    'sphinx-lint>=1.0.0',
     'towncrier',
 ]
 brotli = [
