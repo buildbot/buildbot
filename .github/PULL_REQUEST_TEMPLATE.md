@@ -4,9 +4,9 @@ If you don't remove this paragraph from the pull request description, this means
 
 Please have a look at our developer documentation before submitting your Pull Request.
 
-https://docs.buildbot.net/latest/developer/quickstart.html
+https://buildbot.readthedocs.io/en/latest/developer/quickstart.html
 
-And especially: https://docs.buildbot.net/latest/developer/pull-request.html
+And especially: https://buildbot.readthedocs.io/en/latest/developer/pull-request.html and https://buildbot.readthedocs.io/en/latest/developer/style.html
 
 
 # Contributor Checklist:
