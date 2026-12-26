@@ -26,7 +26,6 @@ import sqlalchemy as sa
 from twisted.internet import defer
 
 from buildbot import config as config_module
-from buildbot.db import connector
 from buildbot.db import exceptions
 from buildbot.db import model
 from buildbot.master import BuildMaster
@@ -90,9 +89,8 @@ def _copy_database_in_reactor(config: dict) -> InlineCallbacksType[int]:
         master_src.config = master_src_cfg
         try:
             yield master_src.db.setup(check_version=True, verbose=not config["quiet"])
-        except exceptions.DatabaseNotReadyError:
-            for l in connector.upgrade_message.format(basedir=config['basedir']).split('\n'):
-                print(l)
+        except exceptions.DatabaseNotReadyError as e:
+            print(e)
             return 1
 
         master_dst = BuildMaster(config['basedir'])
