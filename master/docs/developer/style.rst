@@ -16,6 +16,22 @@ affect the generated output, it makes git diffs between versions of the document
 read, as they are not obscured by changes due to re-wrapping. This convention is not followed
 everywhere, but we are slowly migrating documentation from the old (wrapped) style as we update it.
 
+Writing style
+~~~~~~~~~~~~~
+
+Follow the `Python documentation style guide <https://devguide.python.org/documentation/style-guide/>`_, with the additions and changes below.
+These rules apply to new and modified text: you don't need to fix the rest of a page to change one part of it.
+
+Words and sentences:
+
+* Prefer the active voice, which says who or what does the action.
+* Aim for short sentences (25 words or less).
+
+Structure:
+
+* Write a procedure as a numbered list, with one instruction in each step.
+* Link classes, build steps and options with roles such as ``:py:class:``, ``:bb:step:`` or ``:option:``.
+
 Symbol Names
 ------------
 
