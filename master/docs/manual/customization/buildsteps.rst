@@ -17,7 +17,7 @@ can be used in the :file:`master.cfg` file.
 The best reason for writing a custom :class:`BuildStep` is to better parse the results of the
 command being run. For example, a :class:`~buildbot.process.buildstep.BuildStep` that knows about
 JUnit could look at the logfiles to determine which tests had been run, how many passed and how
-many failed, and then report more detailed information than a simple ``rc==0`` -based `good/bad`
+many failed, and then report more detailed information than a simple ``rc==0``-based good/bad
 decision.
 
 Buildbot has acquired a large fleet of build steps, and sports a number of knobs and hooks to make
@@ -172,16 +172,16 @@ the step along with a summary for the build.
 About Logfiles
 ~~~~~~~~~~~~~~
 
-Each BuildStep has a collection of log files. Each one has a short name, like `stdio` or
-`warnings`. Each log file contains an arbitrary amount of text, usually the contents of some output
+Each BuildStep has a collection of log files. Each one has a short name, like ``stdio`` or
+``warnings``. Each log file contains an arbitrary amount of text, usually the contents of some output
 file generated during a build or test step, or a record of everything that was printed to
 :file:`stdout`/:file:`stderr` during the execution of some command.
 
-Each can contain multiple `channels`, generally limited to three basic ones: stdout, stderr, and
-`headers`. For example, when a shell command runs, it writes a few lines to the headers channel to
+Each can contain multiple *channels*, generally limited to three basic ones: stdout, stderr, and
+headers. For example, when a shell command runs, it writes a few lines to the headers channel to
 indicate the exact argv strings being run, which directory the command is being executed in, and
 the contents of the current environment variables. Then, as the command runs, it adds a lot of
-:file:`stdout` and :file:`stderr` messages. When the command finishes, a final `header` line is
+:file:`stdout` and :file:`stderr` messages. When the command finishes, a final header line is
 added with the exit code of the process.
 
 Status display plugins can format these different channels in different ways. For example, the web
@@ -279,7 +279,7 @@ Adding LogObservers
 ~~~~~~~~~~~~~~~~~~~
 
 Most shell commands emit messages to stdout or stderr as they operate, especially if you ask them
-nicely with a option `--verbose` flag of some sort. They may also write text to a log file while
+nicely with a ``--verbose`` flag of some sort. They may also write text to a log file while
 they run. Your :class:`BuildStep` can watch this output as it arrives, to keep track of how much
 progress the command has made or to process log output for later summarization.
 
@@ -304,9 +304,9 @@ the following:
     buildbot.test.test_config.ConfigTest.testIRC ... [FAIL]
     buildbot.test.test_config.ConfigTest.testLocks ... [OK]
 
-When the tests are finished, trial emits a long line of `======` and then some lines which
+When the tests are finished, trial emits a long line of ``======`` and then some lines which
 summarize the tests that failed. We want to avoid parsing these trailing lines, because their
-format is less well-defined than the `[OK]` lines.
+format is less well-defined than the ``[OK]`` lines.
 
 A simple version of the parser for this output looks like this.
 The full version is in :src:`master/buildbot/steps/python_twisted.py`.
@@ -408,7 +408,7 @@ aggregate over all steps in a Build.
 BuildStep URLs
 ~~~~~~~~~~~~~~
 
-Each BuildStep has a collection of `links`. Each has a name and a target URL. The web display
+Each BuildStep has a collection of *links*. Each has a name and a target URL. The web display
 displays clickable links for each link, making them a useful way to point to extra information
 about a step. For example, a step that uploads a build result to an external service might include
 a link to the uploaded file.
@@ -478,13 +478,13 @@ test for the existence (and type) of files and directories.
 
 The worker provides the following file-discovery related commands:
 
-* `stat` calls :func:`os.stat` for a file in the worker's build directory.
+* ``stat`` calls :func:`os.stat` for a file in the worker's build directory.
   This can be used to check if a known file exists and whether it is a regular file, directory or symbolic link.
 
-* `listdir` calls :func:`os.listdir` for a directory on the worker.
+* ``listdir`` calls :func:`os.listdir` for a directory on the worker.
   It can be used to obtain a list of files that are present in a directory on the worker.
 
-* `glob` calls :func:`glob.glob` on the worker, with a given shell-style pattern containing wildcards.
+* ``glob`` calls :func:`glob.glob` on the worker, with a given shell-style pattern containing wildcards.
 
 For example, we could use stat to check if a given path exists and contains ``*.pyc`` files. If the
 path does not exist (or anything fails) we mark the step as failed; if the path exists but is not a
