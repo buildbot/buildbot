@@ -225,6 +225,16 @@ There are several common arguments for schedulers, although not all are availabl
     A string that will be used as the reason for the triggered build.
     By default it lists the type and name of the scheduler triggering the build.
 
+.. _Scheduler-Attr-CreateAbsoluteSourceStamps:
+
+``createAbsoluteSourceStamps`` (optional)
+
+    Choose the revision to build when a codebase has no new changes.
+
+    * If ``True``, use the revision from the last change the scheduler saw for that codebase.
+      If it has not seen a change for that codebase, use the revision from ``codebases``.
+    * If ``False`` (the default), use the revision from ``codebases``.
+
 .. _Scheduler-Attr-Priority:
 
 ``priority`` (optional)
@@ -588,10 +598,7 @@ The arguments to this scheduler are:
 
 ``createAbsoluteSourceStamps`` (optional)
 
-    When a codebase has no new changes, setting this option to ``True`` reuses the revision from
-    the last change the scheduler saw for that codebase. This also applies to the default codebase
-    when it is the only one. If the scheduler has not seen a change for the codebase, or if this
-    option is ``False`` (the default), the revision comes from the ``codebases`` argument.
+    See :ref:`createAbsoluteSourceStamps scheduler argument <Scheduler-Attr-CreateAbsoluteSourceStamps>`.
 
 ``onlyIfChanged`` (optional)
 
@@ -673,10 +680,7 @@ full list of parameters is:
 
 ``createAbsoluteSourceStamps`` (optional)
 
-    When a codebase has no new changes, setting this option to ``True`` reuses the revision from
-    the last change the scheduler saw for that codebase. This also applies to the default codebase
-    when it is the only one. If the scheduler has not seen a change for the codebase, or if this
-    option is ``False`` (the default), the revision comes from the ``codebases`` argument.
+    See :ref:`createAbsoluteSourceStamps scheduler argument <Scheduler-Attr-CreateAbsoluteSourceStamps>`.
 
 ``onlyIfChanged`` (optional)
 
