@@ -190,7 +190,7 @@ Bug fixes
 ---------
 
 - Fixed support for Twisted 23.10 and Python 3.12.
-- Fixed Data API to have "parent_buildid" key-value pair in messages for rebuilt buildsets (:issue `7222`).
+- Fixed Data API to have "parent_buildid" key-value pair in messages for rebuilt buildsets (:issue:`7222`).
 - Improved security of tarfile extraction to help avoid CVE-2007-4559. See more details in https://peps.python.org/pep-0706/. Buildbot uses filter='data' now. (:issue:`7294`)
 - Fixed web frontend package build on certain Python versions (e.g. 3.9).
 
@@ -238,7 +238,7 @@ Changes
 Improved Documentation
 ----------------------
 
-- Describe an existing bug with Libvirt latent workers that does not use a copy of the image (:issue `7122`).
+- Describe an existing bug with Libvirt latent workers that does not use a copy of the image (:issue:`7122`).
 
 Features
 --------

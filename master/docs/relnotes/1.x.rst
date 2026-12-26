@@ -380,7 +380,7 @@ Bug fixes
 - Fixed issue with steps not correctly ending in ``CANCELLED`` status when
   interrupted.
 - Fix maximum recursion limit issue when transferring large files with
-  ``LocalWorker`` (issue:`3014`).
+  ``LocalWorker`` (:issue:`3014`).
 - Added an argument to P4Source that allows users to provide a callable to
   convert Perforce branch and revision to a valid revlink URL. Perforce
   supplies a p4web server for resolving urls into change lists.

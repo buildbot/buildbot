@@ -807,7 +807,7 @@ Bug fixes
   Thanks to ``mik317`` and ``mariadb`` for reporting it.
 
 - Fix lockup during master shutdown when there's a build with unanswered ping
-  from the worker and the TCP connection to worker is severed (issue:`4575`).
+  from the worker and the TCP connection to worker is severed (:issue:`4575`).
 - Fix RemoteUserAuth.maybeAutLogin consumes bytes object as str leading to
   TypeError during JSON serialization. (:issue:`4402`)
 - Various database integrity problems were fixed. Most notably, it is now
