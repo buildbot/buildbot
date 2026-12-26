@@ -32,7 +32,7 @@ Bug fixes
 - The demo repo in sample configuration files and the tutorial is now fetched
   via ``https:`` instead of ``git:`` to make life easier for those behind
   firewalls and/or using proxies.
-- `buildbot sendchange` has been fixed on Python 3 (:issue:`4138`)
+- ``buildbot sendchange`` has been fixed on Python 3 (:issue:`4138`)
 
 Features
 --------
@@ -77,7 +77,7 @@ Features
 - An API to check whether an already started instance of a latent worker is
   compatible with what's required by a build that is about to be started.
 - Add support for v2 of the Vault key-value secret engine in the
-  `SecretInVault` secret provider.
+  ``SecretInVault`` secret provider.
 
 Deprecations and Removals
 -------------------------
@@ -164,7 +164,7 @@ Features
 Reverts
 -------
 
-- Reverted: Fix git submodule support when using `sshPrivateKey` and `sshHostKey` because it broke other use cases (:issue:`4316`)
+- Reverted: Fix git submodule support when using ``sshPrivateKey`` and ``sshHostKey`` because it broke other use cases (:issue:`4316`)
   In order to have this feature to work, you need to keep your master in 1.4.0, and make sure your worker ``buildbot.tac`` are installed in the same path as your master.
 
 Release Notes for Buildbot ``1.4.0`` ( ``2018-09-02`` )
@@ -173,10 +173,10 @@ Release Notes for Buildbot ``1.4.0`` ( ``2018-09-02`` )
 Bug fixes
 ---------
 
-- Fix `Build.getUrl()` to not ignore virtual builders.
-- Fix git submodule support when using `sshPrivateKey` and `sshHostKey`
+- Fix ``Build.getUrl()`` to not ignore virtual builders.
+- Fix git submodule support when using ``sshPrivateKey`` and ``sshHostKey``
   settings by passing ssh data as absolute, not relative paths.
-- Fixed :bb:step:`P4` for change in latest version of `p4 login -p`.
+- Fixed :bb:step:`P4` for change in latest version of ``p4 login -p``.
 - :py:class:`buildbot.reporters.irc.IrcStatusBot` no longer encodes messages
   before passing them on to methods of its Twisted base class to avoid posting
   the ``repr()`` of a bytes object when running on Python 3.
@@ -186,7 +186,7 @@ Features
 
 - Added new :bb:step:`GitPush` step to perform git push operations.
 - Objects returned by :ref:`renderer` now are able to pass extra arguments to
-  the rendered function via `withArgs` method.
+  the rendered function via ``withArgs`` method.
 
 Test Suite
 ----------
@@ -209,14 +209,14 @@ Bug fixes
 Features
 --------
 
-- -:bb:step:`Git` now supports `sshHostKey` parameter to specify ssh public
+- -:bb:step:`Git` now supports ``sshHostKey`` parameter to specify ssh public
   host key for fetch operations.
-- -:bb:step:`Git` now supports `sshPrivateKey` parameter to specify private ssh
+- -:bb:step:`Git` now supports ``sshPrivateKey`` parameter to specify private ssh
   key for fetch operations.
-- -:bb:chsrc:`GitPoller` now supports `sshHostKey` parameter to specify ssh
+- -:bb:chsrc:`GitPoller` now supports ``sshHostKey`` parameter to specify ssh
   public host key for fetch operations. This feature is supported on git 2.3
   and newer.
-- -:bb:chsrc:`GitPoller` now supports `sshPrivateKey` parameter to specify
+- -:bb:chsrc:`GitPoller` now supports ``sshPrivateKey`` parameter to specify
   private ssh key for fetch operations. This feature is supported on git 2.3
   and newer.
 - Github hook token validation now uses ``hmac.compare_digest()`` for better security
@@ -341,7 +341,7 @@ Bug fixes
 
 - Fixed buildrequests API doesn't provide properties data (:issue:`3929`)
 - Fix missing owner on builder build table (:issue:`3311`)
-- Include `hipchat` as reporter.
+- Include ``hipchat`` as reporter.
 - Fix encoding issues of commands with Windows workers (:issue:`3799`).
 - Fixed Relax builder name length restriction (:issue:`3413`).
 - Fix the configuration order so that services can actually use secrets (:issue:`3985`)
