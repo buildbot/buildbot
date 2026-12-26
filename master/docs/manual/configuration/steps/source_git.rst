@@ -138,34 +138,34 @@ The Git step takes the following arguments:
       It performs all the incremental checkout behavior in ``source`` directory.
 
 ``getDescription`` (optional)
-   After checkout, invoke a `git describe` on the revision and save the result in a property; the property's name is either ``commit-description`` or ``commit-description-foo``, depending on whether the ``codebase`` argument was also provided.
-   The argument should either be a ``bool`` or ``dict``, and will change how `git describe` is called:
+   After checkout, invoke a ``git describe`` on the revision and save the result in a property; the property's name is either ``commit-description`` or ``commit-description-foo``, depending on whether the ``codebase`` argument was also provided.
+   The argument should either be a ``bool`` or ``dict``, and will change how ``git describe`` is called:
 
    * ``getDescription=False``: disables this feature explicitly
-   * ``getDescription=True`` or empty ``{}``: runs `git describe` with no args
+   * ``getDescription=True`` or empty ``{}``: runs ``git describe`` with no args
    * ``getDescription={...}``: a dict with keys named the same as the Git option.
      Each key's value can be ``False`` or ``None`` to explicitly skip that argument.
 
      For the following keys, a value of ``True`` appends the same-named Git argument:
 
-      * ``all`` : `--all`
-      * ``always``: `--always`
-      * ``contains``: `--contains`
-      * ``debug``: `--debug`
-      * ``long``: `--long`
-      * ``exact-match``: `--exact-match`
-      * ``first-parent``: `--first-parent`
-      * ``tags``: `--tags`
-      * ``dirty``: `--dirty`
+      * ``all`` : ``--all``
+      * ``always``: ``--always``
+      * ``contains``: ``--contains``
+      * ``debug``: ``--debug``
+      * ``long``: ``--long``
+      * ``exact-match``: ``--exact-match``
+      * ``first-parent``: ``--first-parent``
+      * ``tags``: ``--tags``
+      * ``dirty``: ``--dirty``
 
      For the following keys, an integer or string value (depending on what Git expects) will set the argument's parameter appropriately.
      Examples show the key-value pair:
 
-      * ``match=foo``: `--match foo`
-      * ``exclude=foo``: `--exclude foo`
-      * ``abbrev=7``: `--abbrev=7`
-      * ``candidates=7``: `--candidates=7`
-      * ``dirty=foo``: `--dirty=foo`
+      * ``match=foo``: ``--match foo``
+      * ``exclude=foo``: ``--exclude foo``
+      * ``abbrev=7``: ``--abbrev=7``
+      * ``candidates=7``: ``--candidates=7``
+      * ``dirty=foo``: ``--dirty=foo``
 
 ``config`` (optional)
    A dict of Git configuration settings to pass to the remote Git commands.
@@ -174,19 +174,19 @@ The Git step takes the following arguments:
    The private key to use when running Git for fetch operations.
    The ssh utility must be in the system path in order to use this option.
    On Windows, only Git distribution that embeds MINGW has been tested (as of July 2017, the official distribution is MINGW-based).
-   The worker must either have the host in the known hosts file or the host key must be specified via the `sshHostKey` option.
+   The worker must either have the host in the known hosts file or the host key must be specified via the ``sshHostKey`` option.
 
 ``sshHostKey`` (optional)
    Specifies public host key to match when authenticating with SSH public key authentication.
    This may be either a :ref:`Secret` or just a string.
-   `sshPrivateKey` must be specified in order to use this option.
-   The host key must be in the form of `<key type> <base64-encoded string>`, e.g. `ssh-rsa AAAAB3N<...>FAaQ==`.
+   ``sshPrivateKey`` must be specified in order to use this option.
+   The host key must be in the form of ``<key type> <base64-encoded string>``, e.g. ``ssh-rsa AAAAB3N<...>FAaQ==``.
 
 ``sshKnownHosts`` (optional)
    Specifies the contents of the SSH known_hosts file to match when authenticating with SSH public key authentication.
    This may be either a :ref:`Secret` or just a string.
-   `sshPrivateKey` must be specified in order to use this option.
-   `sshHostKey` must not be specified in order to use this option.
+   ``sshPrivateKey`` must be specified in order to use this option.
+   ``sshHostKey`` must not be specified in order to use this option.
 
 ``auth_credentials``
 
