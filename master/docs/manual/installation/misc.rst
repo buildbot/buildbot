@@ -129,7 +129,7 @@ Launching worker as Windows service
 Windows service setup
 `````````````````````
 In this description, we assume that the buildbot worker account is the
-local domain account `worker`.
+local domain account ``worker``.
 
 In case worker should run under domain user account please replace ``.\worker`` with ``<domain>\worker``.
 Please replace ``<worker.passwd>`` with given user password.
