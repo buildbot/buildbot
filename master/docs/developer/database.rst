@@ -309,6 +309,10 @@ The schema is tracked by a revision number, stored in the ``alembic_version`` ta
 anything, but by convention Buildbot uses revision numbers that are numbers incremented by one for
 each revision. The master will refuse to run with an outdated database.
 
+Migration scripts are in :src:`master/buildbot/db/migrations/versions`.
+Name each script ``<revision>_v<version>_<description>.py``, where ``<version>`` is the Buildbot release that will first include it.
+For example: :file:`067_v4.3_add_codebase_data.py`.
+
 To make a change to the schema, first consider how to handle any existing data.
 When adding new columns, this may not be necessary, but table refactorings can
 be complex and require caution so as not to lose information.
