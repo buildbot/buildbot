@@ -15,6 +15,10 @@ Guidelines
   Any patch longer than a few lines which does not have documentation or tests is unlikely to be merged as is.
   The developers will most likely ask to add documentation or tests.
 
+* Make a distinct pull request, on a distinct branch in your repository, for each unrelated change.
+  If a feature needs bug fixes or refactoring first, submit them in their own pull request.
+  Small pull requests are easier to review, and some can be merged while others still need changes.
+
 * Individual commits should, to the extent possible, be single-purpose.
   Please do not lump all of the changes you made to get Buildbot working the way you like into a single commit.
 
@@ -41,9 +45,6 @@ Additional suggestions
 
 The Buildbot developers are quite busy, and it can take a while to review a patch.
 While the following are not required, they will make things easier for you and the developers:
-
-* Make a distinct pull request, on a distinct branch in your repository, for each unrelated change.
-  Some pull request may get merged immediately, while others will require revision, and this can get very confusing in a single branch.
 
 * Smaller, incremental commits are better than one large commit, as they can be considered on their own merits.
   It's OK for a commit to add code that is unused (except for tests, of course) until a subsequent commit is applied.
