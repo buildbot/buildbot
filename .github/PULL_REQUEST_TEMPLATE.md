@@ -6,7 +6,7 @@ Please have a look at our developer documentation before submitting your Pull Re
 
 https://buildbot.readthedocs.io/en/latest/developer/quickstart.html
 
-And especially: https://buildbot.readthedocs.io/en/latest/developer/pull-request.html
+And especially: https://buildbot.readthedocs.io/en/latest/developer/pull-request.html and https://buildbot.readthedocs.io/en/latest/developer/style.html
 
 
 # Contributor Checklist:
