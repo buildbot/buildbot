@@ -958,19 +958,14 @@ class Try(pb.Referenceable):
             self.exitcode = e.code  # type: ignore[assignment]
         except Exception as e:
             log.err(e)
-            raise
+            self.exitcode = 1
 
     def run(self) -> NoReturn:
         d = self.run_impl()
-        d.addErrback(self._run_failed)
         d.addCallback(lambda res: reactor.stop())  # type: ignore[call-overload,attr-defined]
 
         reactor.run()  # type: ignore[attr-defined]
         sys.exit(self.exitcode)
-
-    def _run_failed(self, why: Failure) -> None:
-        # run_impl() has already logged the error
-        self.exitcode = 1
 
     def trapSystemExit(self, why: Failure) -> None:
         why.trap(SystemExit)
