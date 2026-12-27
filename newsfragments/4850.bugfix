@@ -1,1 +1,1 @@
-Removed the internal header, stdout and stderr markers from stream logs attached by `MailNotifier` (:issue:`4850`).
+Log files attached by `MailNotifier` no longer have an extra ``h``, ``o`` or ``e`` at the start of each line (:issue:`4850`).
