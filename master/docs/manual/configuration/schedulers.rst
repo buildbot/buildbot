@@ -229,11 +229,15 @@ There are several common arguments for schedulers, although not all are availabl
 
 ``createAbsoluteSourceStamps`` (optional)
 
-    Choose the revision to build when a codebase has no new changes.
+    Choose the source to build when a codebase has no new changes.
 
-    * If ``True``, use the revision from the last change the scheduler saw for that codebase.
-      If it has not seen a change for that codebase, use the revision from ``codebases``.
-    * If ``False`` (the default), use the revision from ``codebases``.
+    * If ``True``, use the repository, branch and revision of the last change accepted by the
+      scheduler (see ``change_filter``) for that codebase.
+      If there is none, use the values from ``codebases``.
+    * If ``False`` (the default), use the values from ``codebases``.
+      If no revision is given there, the latest one is built.
+      :bb:sched:`Periodic` and :bb:sched:`Nightly` ignore changes when ``onlyIfChanged`` is also
+      ``False``, so they always use ``codebases``.
 
 .. _Scheduler-Attr-Priority:
 
