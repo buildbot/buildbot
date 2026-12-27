@@ -367,6 +367,10 @@ The arguments to this scheduler are:
 
     See :ref:`reason scheduler argument <Scheduler-Attr-Reason>`.
 
+``createAbsoluteSourceStamps`` (optional)
+
+    See :ref:`createAbsoluteSourceStamps scheduler argument <Scheduler-Attr-CreateAbsoluteSourceStamps>`.
+
 ``treeStableTimer``
 
     The scheduler will wait for this many seconds before starting the build.
