@@ -179,6 +179,7 @@ page at GitHub <https://developer.github.com/webhooks/creating/>`_). The paramet
     For example, if the base URL is ``http://builds.example.com/buildbot``, then point GitHub to
     ``http://builds.example.com/buildbot/change_hook/github``.
     To specify a project associated to the repository, append ``?project=name`` to the URL.
+    Otherwise, the project is the full name of the repository, e.g. ``buildbot/buildbot``.
 
 :guilabel:`Content Type`
     Specify ``application/x-www-form-urlencoded`` or ``application/json``.
@@ -429,7 +430,7 @@ to the root of the web status. For example, if the grid URL is
 ``http://builds.example.com/bbot/grid``, then point GitLab to
 ``http://builds.example.com/change_hook/gitlab``. The project and/or codebase can also be passed in
 the URL by appending ``?project=name`` or ``?codebase=foo`` to the URL. These parameters will be
-passed along to the scheduler.
+passed along to the scheduler. Without ``project``, the project is the name of the repository.
 
 .. note::
 
