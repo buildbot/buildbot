@@ -430,7 +430,7 @@ to the root of the web status. For example, if the grid URL is
 ``http://builds.example.com/bbot/grid``, then point GitLab to
 ``http://builds.example.com/change_hook/gitlab``. The project and/or codebase can also be passed in
 the URL by appending ``?project=name`` or ``?codebase=foo`` to the URL. These parameters will be
-passed along to the scheduler.
+passed along to the scheduler. Without ``project``, the project is the name of the repository.
 
 .. note::
 
