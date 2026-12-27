@@ -15,7 +15,6 @@ The :class:`MailNotifier` reporter is used to accomplish this.
 You configure it by specifying who should receive mail, under what circumstances mail should be sent, and how to deliver the mail.
 It can be configured to only send out mail for certain builders, and only send them when a build fails or when the builder transitions from success to failure.
 It can also be configured to include various build logs in each message.
-Attached stream logs include header, stdout and stderr lines in order, without the internal channel markers.
 
 If a proper lookup function is configured, the message will be sent to the "interested users" list (:ref:`Doing-Things-With-Users`), which includes all developers who made changes in the build.
 By default, however, Buildbot does not know how to construct an email address based on the information from the version control system.
