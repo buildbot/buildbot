@@ -1,1 +1,1 @@
-Clarified that Periodic and Nightly schedulers can reuse the last seen revision for a single codebase with ``createAbsoluteSourceStamps`` (:issue:`7055`).
+The ``createAbsoluteSourceStamps`` documentation of :bb:sched:`Periodic` and :bb:sched:`Nightly` no longer says that the option only has effect with multiple codebases (:issue:`7055`).
