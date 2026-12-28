@@ -17,8 +17,9 @@ from __future__ import annotations
 
 import datetime
 from typing import TYPE_CHECKING
-from typing import Any
 from typing import ClassVar
+from typing import TypedDict
+from typing import Union
 
 import croniter
 from twisted.internet import defer
@@ -38,7 +39,43 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Sequence
 
+    from twisted.internet.interfaces import IDelayedCall
+    from typing_extensions import Unpack
+
+    from buildbot.changes.changes import Change
+    from buildbot.interfaces import IMaybeRenderableType
     from buildbot.util.twisted import InlineCallbacksType
+
+    _CronField = Union[int, str, Sequence[Union[int, str]]]
+    _SourceStampDict = dict[str, Union[str, int, bytes, None]]
+
+    class _BaseSchedulerKwargs(TypedDict, total=False):
+        properties: dict[str, object] | None
+        codebases: dict[str, dict[str, str]] | list[str] | None
+        priority: int | Callable[..., int] | None
+
+    class _TimedKwargs(_BaseSchedulerKwargs, total=False):
+        createAbsoluteSourceStamps: bool
+        onlyIfChanged: bool
+        branch: str | type[Timed.NoBranch] | None
+        change_filter: ChangeFilter | None
+        fileIsImportant: Callable[[Change], bool] | None
+        onlyImportant: bool
+
+    class _NightlyBaseKwargs(_TimedKwargs, total=False):
+        reason: str
+
+    class _NightlyKwargs(_TimedKwargs, total=False):
+        minute: _CronField
+        hour: _CronField
+        dayOfMonth: _CronField
+        month: _CronField
+        dayOfWeek: _CronField
+        force_at_minute: _CronField | None
+        force_at_hour: _CronField | None
+        force_at_day_of_month: _CronField | None
+        force_at_month: _CronField | None
+        force_at_day_of_week: _CronField | None
 
 # States of objects which have to be observed are registered in the data base table `object_state`.
 # `objectid` in the `object_state` refers to the object from the `object` table.
@@ -88,7 +125,7 @@ class Timed(AbsoluteSourceStampsMixin, base.ReconfigurableBaseScheduler):
     before the service stops.
     """
 
-    codebases: Any
+    codebases: dict[str, dict[str, str]]  # type: ignore[assignment]
 
     compare_attrs: ClassVar[Sequence[str]] = (
         'reason',
@@ -104,7 +141,12 @@ class Timed(AbsoluteSourceStampsMixin, base.ReconfigurableBaseScheduler):
     class NoBranch:
         pass
 
-    def __init__(self, name: str, builderNames: Any, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        name: str,
+        builderNames: IMaybeRenderableType[list[str]],
+        **kwargs: object,
+    ) -> None:
         super().__init__(name=name, builderNames=builderNames, **kwargs)
 
         self.lastActuated: float | None = None
@@ -114,21 +156,21 @@ class Timed(AbsoluteSourceStampsMixin, base.ReconfigurableBaseScheduler):
         self.actuationLock = defer.DeferredLock()
         self.actuateOk = False
         self.actuateAt: float | None = None
-        self.actuateAtTimer: Any = None
+        self.actuateAtTimer: IDelayedCall | None = None
 
         self.is_first_build: bool | None = None
 
     def checkConfig(  # type: ignore[override]
         self,
-        builderNames: Any,
+        builderNames: IMaybeRenderableType[list[str]],
         reason: str = '',
         createAbsoluteSourceStamps: bool = False,
         onlyIfChanged: bool = False,
-        branch: Any = NoBranch,
-        change_filter: Any = None,
-        fileIsImportant: Callable[..., bool] | None = None,
+        branch: str | type[NoBranch] | None = NoBranch,
+        change_filter: ChangeFilter | None = None,
+        fileIsImportant: Callable[[Change], bool] | None = None,
         onlyImportant: bool = False,
-        **kwargs: Any,
+        **kwargs: Unpack[_BaseSchedulerKwargs],
     ) -> None:
         super().checkConfig(builderNames=builderNames, **kwargs)
 
@@ -138,15 +180,15 @@ class Timed(AbsoluteSourceStampsMixin, base.ReconfigurableBaseScheduler):
     @defer.inlineCallbacks
     def reconfigService(  # type: ignore[override]
         self,
-        builderNames: Any,
+        builderNames: IMaybeRenderableType[list[str]],
         reason: str = '',
         createAbsoluteSourceStamps: bool = False,
         onlyIfChanged: bool = False,
-        branch: Any = NoBranch,
-        change_filter: Any = None,
-        fileIsImportant: Callable[..., bool] | None = None,
+        branch: str | type[NoBranch] | None = NoBranch,
+        change_filter: ChangeFilter | None = None,
+        fileIsImportant: Callable[[Change], bool] | None = None,
         onlyImportant: bool = False,
-        **kwargs: Any,
+        **kwargs: Unpack[_BaseSchedulerKwargs],
     ) -> InlineCallbacksType[None]:
         yield super().reconfigService(builderNames=builderNames, **kwargs)
 
@@ -226,7 +268,7 @@ class Timed(AbsoluteSourceStampsMixin, base.ReconfigurableBaseScheduler):
     # Scheduler methods
 
     @defer.inlineCallbacks
-    def gotChange(self, change: Any, important: bool) -> InlineCallbacksType[None]:  # type: ignore[override]
+    def gotChange(self, change: Change, important: bool) -> InlineCallbacksType[None]:  # type: ignore[override]
         # both important and unimportant changes on our branch are recorded, as
         # we will include all such changes in any buildsets we start.  Note
         # that we must check the branch here because it is not included in the
@@ -301,7 +343,9 @@ class Timed(AbsoluteSourceStampsMixin, base.ReconfigurableBaseScheduler):
             )
         self.is_first_build = False
 
-    def getCodebaseDict(self, codebase: str) -> defer.Deferred[Any]:
+    def getCodebaseDict(  # type: ignore[override]
+        self, codebase: str
+    ) -> defer.Deferred[AbsoluteSourceStampsMixin._CodeBase] | dict[str, str]:
         if self.createAbsoluteSourceStamps:
             return super().getCodebaseDict(codebase)
         return self.codebases[codebase]
@@ -409,10 +453,10 @@ class Periodic(Timed):
 
     def checkConfig(  # type: ignore[override]
         self,
-        builderNames: Any,
+        builderNames: IMaybeRenderableType[list[str]],
         periodicBuildTimer: int,
         reason: str = "The Periodic scheduler named '%(name)s' triggered this build",
-        **kwargs: Any,
+        **kwargs: Unpack[_TimedKwargs],
     ) -> None:
         super().checkConfig(builderNames=builderNames, reason=reason, **kwargs)
 
@@ -422,10 +466,10 @@ class Periodic(Timed):
     @defer.inlineCallbacks
     def reconfigService(  # type: ignore[override]
         self,
-        builderNames: Any,
+        builderNames: IMaybeRenderableType[list[str]],
         periodicBuildTimer: int,
         reason: str = "The Periodic scheduler named '%(name)s' triggered this build",
-        **kwargs: Any,
+        **kwargs: Unpack[_TimedKwargs],
     ) -> InlineCallbacksType[None]:
         yield super().reconfigService(builderNames=builderNames, reason=reason, **kwargs)
         self.periodicBuildTimer = periodicBuildTimer
@@ -452,36 +496,62 @@ class NightlyBase(Timed):
 
     def checkConfig(  # type: ignore[override]
         self,
-        builderNames: Any,
-        minute: Any = 0,
-        hour: Any = '*',
-        dayOfMonth: Any = '*',
-        month: Any = '*',
-        dayOfWeek: Any = '*',
-        force_at_minute: Any = None,
-        force_at_hour: Any = None,
-        force_at_day_of_month: Any = None,
-        force_at_month: Any = None,
-        force_at_day_of_week: Any = None,
-        **kwargs: Any,
+        builderNames: IMaybeRenderableType[list[str]],
+        minute: _CronField = 0,
+        hour: _CronField = '*',
+        dayOfMonth: _CronField = '*',
+        month: _CronField = '*',
+        dayOfWeek: _CronField = '*',
+        force_at_minute: _CronField | None = None,
+        force_at_hour: _CronField | None = None,
+        force_at_day_of_month: _CronField | None = None,
+        force_at_month: _CronField | None = None,
+        force_at_day_of_week: _CronField | None = None,
+        **kwargs: Unpack[_NightlyBaseKwargs],
     ) -> None:
         super().checkConfig(builderNames=builderNames, **kwargs)
+
+        force_at = (
+            force_at_minute,
+            force_at_hour,
+            force_at_day_of_month,
+            force_at_month,
+            force_at_day_of_week,
+        )
+        for cron_line in (
+            self._times_to_cron_line(minute, hour, dayOfMonth, month, dayOfWeek),
+            self._times_to_cron_line(*('*' if value is None else value for value in force_at)),
+        ):
+            if not croniter.croniter.is_valid(cron_line):
+                config.error(f"Scheduler '{self.name}' has an invalid schedule: '{cron_line}'")
+
+        for days in (dayOfWeek, '*' if force_at_day_of_week is None else force_at_day_of_week):
+            for value in str(self._timeToCron(days)).split(','):
+                try:
+                    day = int(value)
+                except ValueError:
+                    continue
+                if not (0 <= day <= 6):
+                    config.error(
+                        f"Scheduler '{self.name}' has an invalid day of week: {day}, "
+                        "it must be between 0 (Monday) and 6 (Sunday)"
+                    )
 
     @defer.inlineCallbacks
     def reconfigService(  # type: ignore[override]
         self,
-        builderNames: Any,
-        minute: Any = 0,
-        hour: Any = '*',
-        dayOfMonth: Any = '*',
-        month: Any = '*',
-        dayOfWeek: Any = '*',
-        force_at_minute: Any = None,
-        force_at_hour: Any = None,
-        force_at_day_of_month: Any = None,
-        force_at_month: Any = None,
-        force_at_day_of_week: Any = None,
-        **kwargs: Any,
+        builderNames: IMaybeRenderableType[list[str]],
+        minute: _CronField = 0,
+        hour: _CronField = '*',
+        dayOfMonth: _CronField = '*',
+        month: _CronField = '*',
+        dayOfWeek: _CronField = '*',
+        force_at_minute: _CronField | None = None,
+        force_at_hour: _CronField | None = None,
+        force_at_day_of_month: _CronField | None = None,
+        force_at_month: _CronField | None = None,
+        force_at_day_of_week: _CronField | None = None,
+        **kwargs: Unpack[_NightlyBaseKwargs],
     ) -> InlineCallbacksType[None]:
         yield super().reconfigService(builderNames=builderNames, **kwargs)
 
@@ -499,7 +569,7 @@ class NightlyBase(Timed):
             or force_at_day_of_week is not None
         )
 
-        def default_if_none(value: Any, default: Any) -> Any:
+        def default_if_none(value: _CronField | None, default: int | str) -> _CronField:
             if value is None:
                 return default
             return value
@@ -510,7 +580,7 @@ class NightlyBase(Timed):
         self.force_at_month = default_if_none(force_at_month, "*")
         self.force_at_day_of_week = default_if_none(force_at_day_of_week, "*")
 
-    def _timeToCron(self, time: Any, isDayOfWeek: bool = False) -> Any:
+    def _timeToCron(self, time: _CronField, isDayOfWeek: bool = False) -> int | str:
         if isinstance(time, int):
             if isDayOfWeek:
                 # Convert from Mon = 0 format to Sun = 0 format for use in
@@ -521,7 +591,7 @@ class NightlyBase(Timed):
         if isinstance(time, str):
             if isDayOfWeek:
                 # time could be a comma separated list of values, e.g. "5,sun"
-                time_array: list[Any] = str(time).split(',')
+                time_array: list[int | str] = [*time.split(',')]
                 for i, time_val in enumerate(time_array):
                     try:
                         # try to convert value in place
@@ -537,12 +607,17 @@ class NightlyBase(Timed):
 
         if isDayOfWeek:
             # Conversion for croniter (see above)
-            time = [(t + 1) % 7 for t in time]
+            time = [(t + 1) % 7 for t in time]  # type: ignore[operator]
 
         return ','.join([str(s) for s in time])  # Convert the list to a string
 
     def _times_to_cron_line(
-        self, minute: Any, hour: Any, day_of_month: Any, month: Any, day_of_week: Any
+        self,
+        minute: _CronField,
+        hour: _CronField,
+        day_of_month: _CronField,
+        month: _CronField,
+        day_of_week: _CronField,
     ) -> str:
         return " ".join([
             str(self._timeToCron(minute)),
@@ -594,29 +669,34 @@ class NightlyBase(Timed):
 class Nightly(NightlyBase):
     def checkConfig(  # type: ignore[override]
         self,
-        *args: Any,
+        builderNames: IMaybeRenderableType[list[str]],
         reason: str = "The Nightly scheduler named '%(name)s' triggered this build",
-        **kwargs: Any,
+        **kwargs: Unpack[_NightlyKwargs],
     ) -> None:
-        super().checkConfig(*args, reason=reason, **kwargs)
+        super().checkConfig(builderNames=builderNames, reason=reason, **kwargs)
 
     @defer.inlineCallbacks
-    def reconfigService(
+    def reconfigService(  # type: ignore[override]
         self,
-        *args: Any,
+        builderNames: IMaybeRenderableType[list[str]],
         reason: str = "The Nightly scheduler named '%(name)s' triggered this build",
-        **kwargs: Any,
+        **kwargs: Unpack[_NightlyKwargs],
     ) -> InlineCallbacksType[None]:
-        yield super().reconfigService(*args, reason=reason, **kwargs)
+        yield super().reconfigService(builderNames=builderNames, reason=reason, **kwargs)
 
 
 @implementer(ITriggerableScheduler)
 class NightlyTriggerable(NightlyBase):
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
+    def __init__(
+        self,
+        name: str,
+        builderNames: IMaybeRenderableType[list[str]],
+        **kwargs: object,
+    ) -> None:
+        super().__init__(name=name, builderNames=builderNames, **kwargs)
         self._lastTrigger: (
             tuple[
-                list[Any],
+                list[_SourceStampDict],
                 properties.Properties | None,
                 int | None,
                 str | None,
@@ -627,20 +707,20 @@ class NightlyTriggerable(NightlyBase):
 
     def checkConfig(  # type: ignore[override]
         self,
-        *args: Any,
+        builderNames: IMaybeRenderableType[list[str]],
         reason: str = "The NightlyTriggerable scheduler named '%(name)s' triggered this build",
-        **kwargs: Any,
+        **kwargs: Unpack[_NightlyKwargs],
     ) -> None:
-        super().checkConfig(*args, reason=reason, **kwargs)
+        super().checkConfig(builderNames=builderNames, reason=reason, **kwargs)
 
     @defer.inlineCallbacks
-    def reconfigService(
+    def reconfigService(  # type: ignore[override]
         self,
-        *args: Any,
+        builderNames: IMaybeRenderableType[list[str]],
         reason: str = "The NightlyTriggerable scheduler named '%(name)s' triggered this build",
-        **kwargs: Any,
+        **kwargs: Unpack[_NightlyKwargs],
     ) -> InlineCallbacksType[None]:
-        yield super().reconfigService(*args, reason=reason, **kwargs)
+        yield super().reconfigService(builderNames=builderNames, reason=reason, **kwargs)
 
     @defer.inlineCallbacks
     def activate(self) -> InlineCallbacksType[None]:
@@ -685,12 +765,12 @@ class NightlyTriggerable(NightlyBase):
     def trigger(
         self,
         waited_for: bool,
-        sourcestamps: list[Any] | None = None,
+        sourcestamps: list[_SourceStampDict] | None = None,
         set_props: properties.Properties | None = None,
         parent_buildid: int | None = None,
         parent_relationship: str | None = None,
         priority: int | None = None,
-    ) -> tuple[defer.Deferred[Any], defer.Deferred[Any]]:
+    ) -> tuple[defer.Deferred[tuple[None, dict[int, int]]], defer.Deferred[int]]:
         """Trigger this scheduler with the given sourcestamp ID. Returns a
         deferred that will fire when the buildset is finished."""
         assert isinstance(sourcestamps, list), "trigger requires a list of sourcestamps"
