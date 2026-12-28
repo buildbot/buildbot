@@ -1,0 +1,1 @@
+The build view now shows responsible users from the ``owner`` and ``owners`` build properties (:issue:`3476`).

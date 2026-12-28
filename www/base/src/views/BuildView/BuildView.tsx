@@ -121,28 +121,40 @@ const buildTopbarActions = (
   return actions;
 };
 
-const getResponsibleUsers = (
+export const getResponsibleUsers = (
   propertiesQuery: DataPropertiesCollection,
   changesAuthors: Set<string>,
 ) => {
   const responsibleUsers: {[name: string]: string | null} = {};
-  if (getPropertyValueOrDefault(propertiesQuery.properties, 'scheduler', '') === 'force') {
-    const owner = getPropertyValueOrDefault(propertiesQuery.properties, 'owner', '');
-    if (owner.match(/^.+<.+@.+\..+>.*$/)) {
-      const splitResult = owner.split(new RegExp('<|>'));
-      if (splitResult.length === 2) {
-        const name = splitResult[0];
-        const email = splitResult[1];
-        responsibleUsers[name] = email;
-      }
-    }
-  }
 
-  for (const author of changesAuthors) {
+  const addUser = (author: string) => {
+    if (author === '') {
+      return;
+    }
     const [name, email] = parseChangeAuthorNameAndEmail(author);
     if (email !== null || !(name in responsibleUsers)) {
       responsibleUsers[name] = email;
     }
+  };
+
+  const owner = getPropertyValueOrDefault(propertiesQuery.properties, 'owner', null);
+  if (typeof owner === 'string') {
+    addUser(owner);
+  }
+
+  const owners = getPropertyValueOrDefault(propertiesQuery.properties, 'owners', null);
+  if (Array.isArray(owners)) {
+    for (const o of owners) {
+      if (typeof o === 'string') {
+        addUser(o);
+      }
+    }
+  } else if (typeof owners === 'string') {
+    addUser(owners);
+  }
+
+  for (const author of changesAuthors) {
+    addUser(author);
   }
 
   return responsibleUsers;
