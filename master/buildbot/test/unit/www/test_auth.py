@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
+from parameterized import parameterized
+from twisted.cred.checkers import FilePasswordDB
 from twisted.cred.checkers import InMemoryUsernamePasswordDatabaseDontUse
 from twisted.cred.credentials import UsernamePassword
 from twisted.cred.error import UnauthorizedLogin
@@ -32,6 +34,8 @@ from twisted.web.resource import IResource
 
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import www
+from buildbot.test.util.warnings import assertProducesWarning
+from buildbot.warnings import DeprecatedApiWarning
 from buildbot.www import auth
 
 if TYPE_CHECKING:
@@ -207,6 +211,79 @@ class UserPasswordAuth(www.WwwTestMixin, unittest.TestCase):
         correct_login = {b"user_string": b"password", b"user_bytes": b"password"}
         self.auth = auth.UserPasswordAuth(login_2)
         self.assertEqual(self.auth.checkers[0].users, correct_login)
+
+
+class HTPasswdAuth(unittest.TestCase):
+    def setUp(self) -> None:
+        if auth.HtpasswdFile is None:
+            raise unittest.SkipTest("passlib not installed")
+
+    def _write_htpasswd(self, lines: list[bytes]) -> str:
+        path = self.mktemp()
+        with open(path, "wb") as f:
+            f.write(b"\n".join(lines) + b"\n")
+        return path
+
+    async def _assert_login(
+        self, path: str, username: bytes, password: bytes, expect_ok: bool
+    ) -> None:
+        htauth = auth.HTPasswdAuth(path)
+        cred = UsernamePassword(username, password)
+        if expect_ok:
+            result = await htauth.checkers[0].requestAvatarId(cred)
+            self.assertEqual(result, username)
+        else:
+            with self.assertRaises(UnauthorizedLogin):
+                await htauth.checkers[0].requestAvatarId(cred)
+
+    @parameterized.expand([
+        # htpasswd -nbB -C 4 carol secret
+        (
+            'bcrypt',
+            [b'carol:$2y$04$vbthHGURXF7XLvpdiaskh.KmiCfaUvXtAGgAz0WhWKe1VTcJV2mwi'],
+            b'carol',
+            b'secret',
+            b'wrong',
+        ),
+        # openssl passwd -apr1 -salt rteraewr secret
+        (
+            'apr1',
+            [b'alice:$apr1$rteraewr$QCNvIneK2KRDYTTm0ZcTf.'],
+            b'alice',
+            b'secret',
+            b'wrong',
+        ),
+        (
+            'plaintext',
+            [b'bob:secret'],
+            b'bob',
+            b'secret',
+            b'wrong',
+        ),
+    ])
+    async def test_login(
+        self,
+        name: str,
+        lines: list[bytes],
+        username: bytes,
+        good_password: bytes,
+        bad_password: bytes,
+    ) -> None:
+        path = self._write_htpasswd(lines)
+        await self._assert_login(path, username, good_password, True)
+        await self._assert_login(path, username, bad_password, False)
+
+    def test_missing_file(self) -> None:
+        path = self.mktemp()
+        with self.assertRaises(OSError):
+            auth.HTPasswdAuth(path)
+
+    def test_legacy_fallback_without_passlib(self) -> None:
+        path = self._write_htpasswd([b'bob:secret'])
+        with mock.patch.object(auth, 'HtpasswdFile', None):
+            with assertProducesWarning(DeprecatedApiWarning, message_pattern='passlib'):
+                htauth = auth.HTPasswdAuth(path)
+        self.assertIsInstance(htauth.checkers[0], FilePasswordDB)
 
 
 class CustomAuth(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):

@@ -1,0 +1,1 @@
+``HTPasswdAuth`` now accepts bcrypt and other standard ``htpasswd`` password hashes when the ``buildbot[htpasswd]`` extra is installed; the previous plaintext-only behaviour remains as a deprecated fallback (:issue:`9124`).

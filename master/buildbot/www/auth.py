@@ -43,10 +43,17 @@ from twisted.web.guard import HTTPAuthSessionWrapper
 from twisted.web.resource import IResource
 from zope.interface import implementer
 
+from buildbot.config import error as config_error
 from buildbot.util import bytes2unicode
 from buildbot.util import config
 from buildbot.util import unicode2bytes
+from buildbot.warnings import warn_deprecated
 from buildbot.www import resource
+
+try:
+    from passlib.apache import HtpasswdFile
+except ImportError:  # pragma: no cover
+    HtpasswdFile = None
 
 if TYPE_CHECKING:
     from buildbot.util.twisted import InlineCallbacksType
@@ -193,8 +200,61 @@ class TwistedICredAuthBase(AuthBase):
         )
 
 
+@implementer(ICredentialsChecker)
+class _HTPasswdChecker:
+    """Check credentials against a standard Apache ``.htpasswd`` file."""
+
+    credentialInterfaces = (IUsernamePassword,)
+
+    def __init__(self, passwd_file: str) -> None:
+        if HtpasswdFile is None:
+            config_error(
+                "The 'passlib' package is required for hashed htpasswd support; "
+                "install with: pip install 'buildbot[htpasswd]'"
+            )
+            return
+        self.passwd_file = passwd_file
+        # Fail fast at config time if the file is missing or unreadable.
+        HtpasswdFile(passwd_file)
+
+    def requestAvatarId(self, credentials: IUsernamePassword) -> defer.Deferred[Any]:
+        assert HtpasswdFile is not None
+        try:
+            # Reload on each check so password-file updates apply without restart.
+            htpasswd = HtpasswdFile(self.passwd_file)
+        except (OSError, ValueError) as e:
+            log.msg(f"Unable to read htpasswd file {self.passwd_file!r}: {e}")
+            return defer.fail(UnauthorizedLogin())
+
+        try:
+            matched = htpasswd.check_password(credentials.username, credentials.password)
+        except (OSError, ValueError) as e:
+            log.msg(f"Unable to verify password against htpasswd file {self.passwd_file!r}: {e}")
+            return defer.fail(UnauthorizedLogin())
+
+        if matched:
+            return defer.succeed(credentials.username)
+        return defer.fail(UnauthorizedLogin())
+
+
 class HTPasswdAuth(TwistedICredAuthBase):
     def __init__(self, passwdFile: str, **kwargs: Any) -> None:
+        if HtpasswdFile is not None:
+            # Basic only: Digest needs a plaintext secret, incompatible with hashed
+            # htpasswd entries (bcrypt, apr1, …).
+            super().__init__(
+                [BasicCredentialFactory(b"buildbot")],
+                [_HTPasswdChecker(passwdFile)],
+                **kwargs,
+            )
+            return
+
+        warn_deprecated(
+            '4.4.0',
+            "HTPasswdAuth without the 'passlib' package is deprecated and only "
+            "supports plaintext passwords; install with: "
+            "pip install 'buildbot[htpasswd]'",
+        )
         super().__init__(
             [DigestCredentialFactory(b"MD5", b"buildbot"), BasicCredentialFactory(b"buildbot")],
             [FilePasswordDB(passwdFile)],
