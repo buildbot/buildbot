@@ -266,8 +266,6 @@ class Trial(buildstep.ShellMixin, buildstep.BuildStep):
 
         if tests is not None:
             self.tests = tests
-        if isinstance(self.tests, str):
-            self.tests = [self.tests]
         if testChanges is not None:
             self.testChanges = testChanges
             # self.recurse = True  # not sure this is necessary
