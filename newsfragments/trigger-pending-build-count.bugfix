@@ -1,0 +1,1 @@
+Fixed the pending build count shown for :bb:step:`Trigger` steps in the web UI, which did not go down as triggered builds finished or were cancelled, skipped or retried.
