@@ -98,10 +98,28 @@ describe('StepBuildCounts', () => {
     await flushEffects();
     expect(container.textContent).toBe('1 build, 1 pending build');
 
-    mock.onGet('http://localhost/api/buildrequests').replyOnce(() => new Promise(() => {}));
+    let reply: (response: [number, object]) => void = () => {};
+    mock.onGet('http://localhost/api/buildrequests').replyOnce(
+      () =>
+        new Promise((resolve) => {
+          reply = resolve;
+        }),
+    );
     render(['11', '12']);
     await flushEffects();
     expect(mock.history.get.length).toBe(2);
     expect(container.textContent).toBe('2 builds, 1 pending build');
+
+    reply([
+      200,
+      {
+        buildrequests: [
+          {buildrequestid: 11, complete: false},
+          {buildrequestid: 12, complete: false},
+        ],
+      },
+    ]);
+    await flushEffects();
+    expect(container.textContent).toBe('2 builds, 2 pending builds');
   });
 });
