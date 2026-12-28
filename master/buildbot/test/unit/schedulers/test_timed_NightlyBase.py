@@ -84,6 +84,20 @@ class NightlyBase(scheduler.SchedulerMixin, ConfigErrorsMixin, TestReactorMixin,
             timed.NightlyBase(name='test', builderNames=['test'], **schedule)
 
     @parameterized.expand([
+        ("int", {"dayOfWeek": 7}, 7),
+        ("negative", {"dayOfWeek": -1}, -1),
+        ("string", {"dayOfWeek": "mon,7"}, 7),
+        ("list", {"dayOfWeek": [0, 7]}, 7),
+        ("force_at", {"force_at_day_of_week": 7}, 7),
+    ])
+    def test_checkConfig_day_of_week_out_of_range(
+        self, _name: str, schedule: dict[str, Any], day: int
+    ) -> None:
+        with self.assertRaisesConfigError(f"Scheduler 'test' has an invalid day of week: {day},"):
+            timed.NightlyBase(name='test', builderNames=['test'], **schedule)
+
+    @parameterized.expand([
+        ("days_of_week", {"dayOfWeek": [0, 6]}),
         ("month_range", {"month": "jan-feb"}),
         ("month_list", {"month": "jan,dec"}),
         ("day_name_range", {"dayOfWeek": "mon-fri"}),

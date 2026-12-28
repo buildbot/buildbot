@@ -525,6 +525,18 @@ class NightlyBase(Timed):
             if not croniter.croniter.is_valid(cron_line):
                 config.error(f"Scheduler '{self.name}' has an invalid schedule: '{cron_line}'")
 
+        for days in (dayOfWeek, '*' if force_at_day_of_week is None else force_at_day_of_week):
+            for value in str(self._timeToCron(days)).split(','):
+                try:
+                    day = int(value)
+                except ValueError:
+                    continue
+                if not (0 <= day <= 6):
+                    config.error(
+                        f"Scheduler '{self.name}' has an invalid day of week: {day}, "
+                        "it must be between 0 (Monday) and 6 (Sunday)"
+                    )
+
     @defer.inlineCallbacks
     def reconfigService(  # type: ignore[override]
         self,
