@@ -118,7 +118,9 @@ export function useDataApiDynamicQueryResolved<Collection extends IDataCollectio
       storedCollection.current = callback();
     }
     storedDependency.current = [...dependency];
-  } else if (storedNewCollection.current !== null && storedNewCollection.current.isResolved()) {
+  }
+
+  if (storedNewCollection.current !== null && storedNewCollection.current.isResolved()) {
     if (storedCollection.current !== null) {
       storedCollection.current.close();
     }

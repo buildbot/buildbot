@@ -59,6 +59,17 @@ describe('Stream', () => {
     expect(listeners.second).toHaveBeenCalled();
   });
 
+  it('should call all listeners when one unsubscribes during push', () => {
+    const stream = new Stream();
+    const unsubscribe = stream.subscribe(() => unsubscribe());
+    const otherListener = vi.fn();
+    stream.subscribe(otherListener);
+
+    stream.push({});
+
+    expect(otherListener).toHaveBeenCalledTimes(1);
+  });
+
   it('should remove all listeners on destroy call', () => {
     const stream = new Stream();
     expect(stream.listeners.length).toBe(0);

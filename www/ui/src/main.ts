@@ -28,6 +28,7 @@ export * from './components/ChangeDetails/ChangeDetails';
 export * from './components/ChangeUserAvatar/ChangeUserAvatar';
 export * from './components/FixedSizeList/FixedSizeList';
 export * from './components/LoadingIndicator/LoadingIndicator';
+export * from './components/StepBuildCounts/StepBuildCounts';
 export * from './components/WorkerBadge/WorkerBadge';
 
 export * from './contexts/Config';
