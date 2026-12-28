@@ -23,6 +23,7 @@ from twisted.trial import unittest
 if TYPE_CHECKING:
     from twisted.internet import defer
 
+from buildbot.process.properties import Interpolate
 from buildbot.process.properties import Property
 from buildbot.process.results import FAILURE
 from buildbot.process.results import SKIPPED
@@ -229,6 +230,37 @@ class Trial(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
             ExpectShell(
                 workdir='build',
                 command=['trial', '--reporter=bwverbose', 'testname'],
+                logfiles={'test.log': '_trial_temp/test.log'},
+            )
+            .stdout("Ran 2 tests\n")
+            .exit(0)
+        )
+        self.expect_outcome(result=SUCCESS, state_string='2 tests passed')
+        return self.run_step()
+
+    def test_renderable_tests_string(self) -> defer.Deferred[None]:
+        self.setup_step(
+            python_twisted.Trial(workdir='build', tests=Property('test_name'), testpath=None)
+        )
+        self.build.setProperty('test_name', 'testname', 'Test')
+        self.expect_commands(
+            ExpectShell(
+                workdir='build',
+                command=['trial', '--reporter=bwverbose', 'testname'],
+                logfiles={'test.log': '_trial_temp/test.log'},
+            )
+            .stdout("Ran 2 tests\n")
+            .exit(0)
+        )
+        self.expect_outcome(result=SUCCESS, state_string='2 tests passed')
+        return self.run_step()
+
+    def test_renderable_tests_empty_string(self) -> defer.Deferred[None]:
+        self.setup_step(python_twisted.Trial(workdir='build', tests=Interpolate(''), testpath=None))
+        self.expect_commands(
+            ExpectShell(
+                workdir='build',
+                command=['trial', '--reporter=bwverbose'],
                 logfiles={'test.log': '_trial_temp/test.log'},
             )
             .stdout("Ran 2 tests\n")
