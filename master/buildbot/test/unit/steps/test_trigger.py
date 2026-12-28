@@ -187,7 +187,6 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
 
         self.get_nth_step(0).getAllGotRevisions = getAllGotRevisions  # type: ignore[attr-defined]
 
-        self.exp_add_sourcestamp = None
         self.exp_a_trigger = None
         self.exp_b_trigger = None
         self.exp_c_trigger = None
@@ -213,23 +212,19 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         yield d
         self.assertEqual(self.scheduler_a.triggered_with, self.exp_a_trigger)
         self.assertEqual(self.scheduler_b.triggered_with, self.exp_b_trigger)
+        self.assertEqual(self.scheduler_c.triggered_with, self.exp_c_trigger)
 
         # check the URLs
         step_data = yield self.master.data.get(('steps', self.get_nth_step(0).stepid))
         step_urls = [(url['name'], url['url']) for url in step_data['urls']]
         self.assertEqual(step_urls, sorted(self.exp_added_urls))
 
-        if self.exp_add_sourcestamp:
-            self.assertEqual(self.addSourceStamp_kwargs, self.exp_add_sourcestamp)
-
         # pause run_step's completion until after any other callLater's are done
         d = defer.Deferred()
         reactor.callLater(0, d.callback, None)  # type: ignore[attr-defined]
         yield d
 
-    def expectTriggeredWith(
-        self, a: Any = None, b: Any = None, c: Any = None, d: Any = None
-    ) -> None:
+    def expectTriggeredWith(self, a: Any = None, b: Any = None, c: Any = None) -> None:
         self.exp_a_trigger = a
         if a is not None:
             self.expectTriggeredLinks('a_br')
@@ -239,9 +234,6 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.exp_c_trigger = c
         if c is not None:
             self.expectTriggeredLinks('c_br')
-
-    def expectAddedSourceStamp(self, **kwargs: Any) -> None:
-        self.exp_add_sourcestamp = kwargs  # type: ignore[assignment]
 
     def expectTriggeredLinks(self, *args: Any) -> None:
         if 'a_br' in args:
