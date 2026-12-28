@@ -511,6 +511,20 @@ class NightlyBase(Timed):
     ) -> None:
         super().checkConfig(builderNames=builderNames, **kwargs)
 
+        force_at = (
+            force_at_minute,
+            force_at_hour,
+            force_at_day_of_month,
+            force_at_month,
+            force_at_day_of_week,
+        )
+        for cron_line in (
+            self._times_to_cron_line(minute, hour, dayOfMonth, month, dayOfWeek),
+            self._times_to_cron_line(*('*' if value is None else value for value in force_at)),
+        ):
+            if not croniter.croniter.is_valid(cron_line):
+                config.error(f"Scheduler '{self.name}' has an invalid schedule: '{cron_line}'")
+
     @defer.inlineCallbacks
     def reconfigService(  # type: ignore[override]
         self,

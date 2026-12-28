@@ -20,18 +20,20 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import cast
 
+from parameterized import parameterized
 from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.schedulers import timed
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import scheduler
+from buildbot.test.util.config import ConfigErrorsMixin
 
 if TYPE_CHECKING:
     from buildbot.util.twisted import InlineCallbacksType
 
 
-class NightlyBase(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
+class NightlyBase(scheduler.SchedulerMixin, ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
     """detailed getNextBuildTime tests"""
 
     OBJECTID = 133
@@ -66,6 +68,31 @@ class NightlyBase(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
             self.assertEqual(
                 got_ep, expected_ep, f"{lastActuated} -> {time.localtime(got_ep)} != {expected}"
             )
+
+    @parameterized.expand([
+        ("minute_out_of_range", {"minute": 60}, "60 * * * *"),
+        ("empty_list", {"hour": []}, "0  * * *"),
+        ("unknown_day_name", {"dayOfWeek": "mon,mno"}, "0 * * * mon,mno"),
+        ("force_at", {"force_at_hour": 24}, "* 24 * * *"),
+    ])
+    def test_checkConfig_invalid_schedule(
+        self, _name: str, schedule: dict[str, Any], cron_line: str
+    ) -> None:
+        with self.assertRaisesConfigError(
+            f"Scheduler 'test' has an invalid schedule: '{cron_line}'"
+        ):
+            timed.NightlyBase(name='test', builderNames=['test'], **schedule)
+
+    @parameterized.expand([
+        ("month_range", {"month": "jan-feb"}),
+        ("month_list", {"month": "jan,dec"}),
+        ("day_name_range", {"dayOfWeek": "mon-fri"}),
+        ("first_monday_of_month", {"dayOfWeek": "1#1"}),
+        ("last_monday_of_month", {"dayOfWeek": "L1"}),
+        ("force_at_day_name_list", {"force_at_day_of_week": "mon,4"}),
+    ])
+    def test_checkConfig_valid_schedule(self, _name: str, schedule: dict[str, Any]) -> None:
+        timed.NightlyBase(name='test', builderNames=['test'], **schedule)
 
     @defer.inlineCallbacks
     def test_getNextBuildTime_hourly(self) -> InlineCallbacksType[None]:
