@@ -85,6 +85,13 @@ describe('DataPropertiesCollection', () => {
     await vi.runAllTimersAsync();
   };
 
+  it('should stop listening to events when closed', () => {
+    const properties = client.open().getProperties('tests/12/properties', {});
+    expect(webSocketClient.eventStream.listeners.length).toEqual(1);
+    properties.close();
+    expect(webSocketClient.eventStream.listeners.length).toEqual(0);
+  });
+
   it('new properties to empty properties', async () => {
     mock.onGet(rootUrl + 'tests').reply(200, {
       tests: [

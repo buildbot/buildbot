@@ -21,6 +21,7 @@ export class DataPropertiesCollection implements IDataCollection {
   socketPathRE!: RegExp;
   queryExecutor!: DataQuery;
   webSocketClient!: WebSocketClient;
+  unsubscribeFromEvents!: () => void;
   isOpen: boolean = false;
 
   @observable resolved: boolean = false;
@@ -75,7 +76,7 @@ export class DataPropertiesCollection implements IDataCollection {
     this.socketPathRE = socketPathRE(this.socketPath);
     this.queryExecutor = new DataQuery(this.query);
 
-    webSocketClient.eventStream.subscribe(this.listener.bind(this));
+    this.unsubscribeFromEvents = webSocketClient.eventStream.subscribe(this.listener.bind(this));
     this.accessor.registerCollection(this);
     this.isOpen = true;
   }
@@ -84,6 +85,7 @@ export class DataPropertiesCollection implements IDataCollection {
     if (this.isOpen) {
       this.isOpen = false;
       this.accessor.unregisterCollection(this);
+      this.unsubscribeFromEvents();
       this.webSocketClient
         .unsubscribe(this.socketPath, this)
         .catch((error) => console.error('Unsubscription error:', error));

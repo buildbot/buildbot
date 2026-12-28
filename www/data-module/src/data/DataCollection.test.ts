@@ -95,6 +95,13 @@ describe('DataCollection', () => {
     });
   });
 
+  it('should stop listening to events when closed', () => {
+    const c = createCollection('tests', {});
+    expect(c.webSocketClient.eventStream.listeners.length).toEqual(1);
+    c.close();
+    expect(c.webSocketClient.eventStream.listeners.length).toEqual(0);
+  });
+
   describe('queried collection', () => {
     it('should have a initial function, which iteratively inserts data', () => {
       const c = createCollection('tests', {testdata__eq: 0});

@@ -37,6 +37,7 @@ export class DataCollection<DataType extends BaseClass> implements IDataCollecti
   queryExecutor!: DataQuery;
   descriptor!: IDataDescriptor<DataType>;
   webSocketClient!: WebSocketClient;
+  unsubscribeFromEvents!: () => void;
   isOpen: boolean = false;
   internalId: number = 0;
 
@@ -97,7 +98,7 @@ export class DataCollection<DataType extends BaseClass> implements IDataCollecti
     this.queryExecutor = new DataQuery(this.query);
     this.descriptor = descriptor;
 
-    webSocketClient.eventStream.subscribe(this.listener.bind(this));
+    this.unsubscribeFromEvents = webSocketClient.eventStream.subscribe(this.listener.bind(this));
     this.accessor.registerCollection(this);
     this.isOpen = true;
   }
@@ -106,6 +107,7 @@ export class DataCollection<DataType extends BaseClass> implements IDataCollecti
     if (this.isOpen) {
       this.isOpen = false;
       this.accessor.unregisterCollection(this);
+      this.unsubscribeFromEvents();
       this.webSocketClient
         .unsubscribe(this.socketPath, this)
         .catch((error) => console.error('Unsubscription error:', error));
