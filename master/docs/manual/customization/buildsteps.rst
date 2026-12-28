@@ -110,6 +110,7 @@ instance in your step's ``run`` method and run it with
 
 The :py:class:`~buildbot.process.buildstep.CommandMixin` class offers a simple interface to several
 common worker-side commands.
+To read the content of a file on the worker, use :py:class:`~buildbot.steps.worker.CompositeStepMixin`.
 
 For the much more common task of running a shell command on the worker, use
 :py:class:`~buildbot.process.buildstep.ShellMixin`. This class provides a method to handle the
