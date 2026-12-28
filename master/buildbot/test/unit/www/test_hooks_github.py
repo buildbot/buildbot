@@ -1325,15 +1325,14 @@ class TestChangeHookConfiguredWithoutVerify(TestReactorMixin, unittest.TestCase)
         yield self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def test_pull_request(self) -> InlineCallbacksType[None]:
+    async def test_pull_request(self) -> None:
         commit_endpoint = '/repos/defunkt/github/commits/05c588ba8cd510ecbe112d020f215facb17817a7'
         files_endpoint = '/repos/defunkt/github/pulls/50/files'
         self._http.expect('get', commit_endpoint, content_json=gitJsonPayloadCommit)
         self._http.expect('get', files_endpoint, content_json=gitJsonPayloadFiles)
 
         self.request = _prepare_request(b'pull_request', gitJsonPayloadPullRequest)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change['files'], ['README.md', 'old_README.md'])
