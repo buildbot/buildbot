@@ -106,6 +106,16 @@ class TestObfuscateUrlUserinfo(unittest.TestCase):
             'https://XXXXXX@example.com/repo.git',
         ),
         (
+            'http_hash_in_token',
+            'https://tok#en@example.com/repo.git',
+            'https://XXXXXX@example.com/repo.git',
+        ),
+        (
+            'http_at_and_hash_in_password',
+            'https://user:p@s#s@example.com/repo.git',
+            'https://XXXXXX@example.com/repo.git',
+        ),
+        (
             'ipv6_host',
             'https://user:secret@[::1]:8080/repo.git',
             'https://XXXXXX@[::1]:8080/repo.git',
@@ -117,7 +127,6 @@ class TestObfuscateUrlUserinfo(unittest.TestCase):
             '9helper::https://XXXXXX@example.com/repo.git',
         ),
         ('git_plus_ssh_username_only', 'git+ssh://git@example.com/repo.git', None),
-        # Git ends an ssh authority only at '/'
         (
             'ssh_question_mark_in_password',
             'ssh://user:pa?ss@example.com/repo.git',
@@ -129,13 +138,12 @@ class TestObfuscateUrlUserinfo(unittest.TestCase):
             'git+ssh://XXXXXX@example.com/repo.git',
         ),
         ('ssh_question_mark_in_username', 'ssh://us?er@example.com/repo.git', None),
-        # for curl it also ends at '?' or '#'
         (
             'http_at_after_query',
             'https://user:secret@example.com?x=a@b/c',
-            'https://XXXXXX@example.com?x=a@b/c',
+            'https://XXXXXX@b/c',
         ),
-        ('ftps_at_after_fragment', 'ftps://example.com#a@b/c', None),
+        ('ftps_at_after_fragment', 'ftps://example.com#a@b/c', 'ftps://XXXXXX@b/c'),
         ('scp_style', 'git@example.com:buildbot/buildbot.git', None),
         ('local_path', '/srv/repos/buildbot.git', None),
         ('not_a_string', 5, None),

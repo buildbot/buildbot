@@ -58,11 +58,8 @@ RC_SUCCESS = 0
 OBFUSCATED_VALUE = 'XXXXXX'
 # the schemes Git maps to its ssh transport, whose URLs have no password field
 USERNAME_ONLY_URL_SCHEMES = frozenset({'ssh', 'git+ssh', 'ssh+git'})
-# like Git: '/' ends the authority, and for curl's schemes '?' or '#' too
 URL_AUTHORITY_RE = re.compile(
-    r'(?:[A-Za-z0-9+.-]+::)?'
-    r'(?P<scheme>(?P<curl>(?i:https?|ftps?))|[A-Za-z0-9+.-]+)://'
-    r'(?P<authority>(?(curl)[^/?#]*|[^/]*))'
+    r'(?:[A-Za-z0-9+.-]+::)?(?P<scheme>[A-Za-z0-9+.-]+)://(?P<authority>[^/]*)'
 )
 GitObjectFormat: TypeAlias = Literal['sha1', 'sha256']
 
