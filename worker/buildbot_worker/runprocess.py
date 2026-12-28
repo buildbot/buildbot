@@ -411,6 +411,7 @@ class RunProcess:
 
         self.deferred: defer.Deferred[int | None] | None = None
         self.sigtermTimer: IDelayedCall | None = None
+        self._pending_finish: tuple[int | None, int | None] | None = None
 
         assert usePTY in (
             True,
@@ -757,6 +758,15 @@ class RunProcess:
             self.ioTimeoutTimer.reset(self.timeout)
 
     def finished(self, sig: int | None, rc: int | None) -> None:
+        if self.sigtermTimer is not None and self._isProcessGroupAlive():
+            # The main process died during the SIGTERM grace period, but some
+            # process-group members are still alive. Keep the sigterm timer
+            # armed so checkProcess() sends the final signal to the group.
+            self._pending_finish = (sig, rc)
+            return
+        self._finish_command(sig, rc)
+
+    def _finish_command(self, sig: int | None, rc: int | None) -> None:
         assert self.startTime is not None
         self.elapsedTime = util.now(self._reactor) - self.startTime
         self.log_msg(
@@ -834,13 +844,28 @@ class RunProcess:
             return True  # dead
         return False  # alive
 
+    def _isProcessGroupAlive(self) -> bool:
+        if runtime.platformType != "posix" or not self.useProcGroup:
+            return False
+        if self.process is None or self.process.pgid is None:  # type: ignore[attr-defined]
+            return False
+        try:
+            os.killpg(self.process.pgid, 0)  # type: ignore[attr-defined]
+        except OSError:
+            return False
+        return True
+
     def checkProcess(self) -> None:
         self.sigtermTimer = None
-        if not self.isDead():
+        if not self.isDead() or self._isProcessGroupAlive():
             hit = self.sendSig(self.interruptSignal)
         else:
             hit = 1
         self.cleanUp(hit)
+        if self._pending_finish is not None:
+            sig, rc = self._pending_finish
+            self._pending_finish = None
+            self._finish_command(sig, rc)
 
     def cleanUp(self, hit: int) -> None:
         if not hit:
@@ -862,7 +887,7 @@ class RunProcess:
             # set a timer which will abandon the command.
             self.killTimer = self._reactor.callLater(self.BACKUP_TIMEOUT, self.doBackupTimeout)
 
-    def sendSig(self, interruptSignal: str) -> int:
+    def sendSig(self, interruptSignal: str, keepPgid: bool = False) -> int:
         hit = 0
         # try signalling the process group
         if not hit and self.useProcGroup and runtime.platformType == "posix":
@@ -880,7 +905,8 @@ class RunProcess:
                 try:
                     os.killpg(self.process.pgid, sig)  # type: ignore[attr-defined]
                     self.log_msg(f" signal {sig} sent successfully")
-                    self.process.pgid = None  # type: ignore[attr-defined]
+                    if not keepPgid:
+                        self.process.pgid = None  # type: ignore[attr-defined]
                     hit = 1
                 except OSError:
                     self.log_msg(f'failed to kill process group (ignored): {sys.exc_info()[1]}')
@@ -960,7 +986,7 @@ class RunProcess:
 
         sendSigterm = self.sigtermTime is not None
         if sendSigterm:
-            self.sendSig("TERM")
+            self.sendSig("TERM", keepPgid=True)
             assert self.sigtermTime is not None
             self.sigtermTimer = self._reactor.callLater(self.sigtermTime, self.checkProcess)
         else:

@@ -17,8 +17,10 @@ from __future__ import annotations
 import os
 import pprint
 import re
+import signal
 import sys
 import time
+from unittest import mock
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import NoReturn
@@ -918,6 +920,69 @@ class TestPOSIXKilling(_TestPlatformKillingBase):
             self.assertAlive(self.child_pid)
         else:
             self.assertDead(self.child_pid)
+
+
+class TestSigtermProcessGroup(BasedirMixin, unittest.TestCase):
+    def setUp(self) -> None:
+        self.setUpBasedir()
+
+    def tearDown(self) -> None:
+        self.tearDownBasedir()
+
+    def make_runprocess(self, sigtermTime: float = 1) -> runprocess.RunProcess:
+        s = runprocess.RunProcess(
+            0,
+            ['echo', 'hi'],
+            self.basedir,
+            'utf-8',
+            lambda status: None,
+            sigtermTime=sigtermTime,
+        )
+        s.pp = mock.Mock(transport=mock.Mock())
+        s._reactor = mock.Mock()
+        s._reactor.callLater.return_value = mock.Mock()
+        s._reactor.seconds.return_value = 0.0
+        return s
+
+    def test_sigterm_keeps_pgid_and_check_process_kills_surviving_group(self) -> None:
+        with mock.patch.object(runprocess.runtime, "platformType", "posix"), mock.patch.object(
+            runprocess.os, "killpg", create=True
+        ) as killpg, mock.patch.object(runprocess.signal, "SIGKILL", 9, create=True):
+            s = self.make_runprocess()
+            s.process = mock.Mock(pid=4242, pgid=4242)
+            s.kill("timeout")
+            self.assertEqual(s.process.pgid, 4242)
+            killpg.assert_called_once_with(4242, signal.SIGTERM)
+
+            killpg.reset_mock()
+            s.isDead = lambda: True  # leader shell is gone, group is still alive
+            s.checkProcess()
+
+            killpg.assert_any_call(4242, signal.SIGKILL)
+            self.assertIsNone(s.process.pgid)
+            self.assertIsNone(s.sigtermTimer)
+
+    def test_finished_waits_for_sigterm_timer_while_group_alive(self) -> None:
+        with mock.patch.object(runprocess.runtime, "platformType", "posix"), mock.patch.object(
+            runprocess.os, "killpg", create=True
+        ) as killpg, mock.patch.object(runprocess.signal, "SIGKILL", 9, create=True):
+            s = self.make_runprocess()
+            s.process = mock.Mock(pid=4242, pgid=4242)
+            s.startTime = 0
+            finished = defer.Deferred()
+            s.deferred = finished
+            s.kill("timeout")
+            killpg.reset_mock()
+
+            s.isDead = lambda: True
+            s.finished(signal.SIGTERM, None)
+            self.assertFalse(finished.called)
+            self.assertEqual(s._pending_finish, (signal.SIGTERM, None))
+
+            s.checkProcess()
+            killpg.assert_any_call(4242, signal.SIGKILL)
+            self.assertTrue(finished.called)
+            self.assertEqual(finished.result, -1)
 
 
 class TestWindowsKilling(_TestPlatformKillingBase):

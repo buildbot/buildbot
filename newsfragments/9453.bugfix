@@ -1,0 +1,1 @@
+Worker commands with ``sigtermTime`` now send the final interrupt signal to any remaining processes in the process group after the grace period, so children that ignore the termination signal no longer keep running. (:issue:`9453`)
