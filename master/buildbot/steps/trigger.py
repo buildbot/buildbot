@@ -290,6 +290,8 @@ class Trigger(BuildStep):
         triggered_names: list[str] = []
         unimportant_brids: list[int] = []
         for sch, props_to_set, unimportant in triggers:
+            if self.ended:
+                return CANCELLED
             ids_deferred, results_deferred = sch.trigger(
                 waited_for=self.waitForFinish,
                 sourcestamps=ss_for_trigger,
@@ -300,12 +302,13 @@ class Trigger(BuildStep):
             )
             # we are not in a hurry of starting all in parallel and managing
             # the deferred lists, just let the db writes be serial.
-            brids: dict[int, int] = {}
             try:
                 _, brids = await ids_deferred
             except Exception as e:
+                # results_deferred never fires in this case
                 await self.addLogWithException(e)
                 results = EXCEPTION
+                continue
             triggered_names.append(sch.name)
             if unimportant:
                 unimportant_brids.extend(brids.values())
@@ -317,8 +320,8 @@ class Trigger(BuildStep):
                 # not awaited since we let this happen as the builds complete
                 defer.ensureDeferred(self._add_results(brid))
             waits.append(results_deferred)
-            if self.ended:
-                return CANCELLED
+        if self.ended:
+            return CANCELLED
         self.triggeredNames = triggered_names
 
         if not self.waitForFinish:
