@@ -351,12 +351,6 @@ class Trigger(BuildStep):
     def getCurrentSummary(self) -> dict[str, str]:
         if not self.triggeredNames:
             return {'step': 'running'}
-        summary = ""
-        if self._result_list:
-            for status in ALL_RESULTS:
-                count = self._result_list.count(status)
-                if count:
-                    summary = summary + (
-                        f", {self._result_list.count(status)} {statusToString(status, count)}"
-                    )
+        counts = [(status, self._result_list.count(status)) for status in ALL_RESULTS]
+        summary = ''.join(f", {n} {statusToString(status, n)}" for status, n in counts if n)
         return {'step': f"triggered {', '.join(self.triggeredNames)}{summary}"}
