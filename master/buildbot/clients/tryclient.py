@@ -958,7 +958,7 @@ class Try(pb.Referenceable):
             self.exitcode = e.code  # type: ignore[assignment]
         except Exception as e:
             log.err(e)
-            raise
+            self.exitcode = 1
 
     def run(self) -> NoReturn:
         d = self.run_impl()

@@ -28,6 +28,9 @@ from buildbot.clients import tryclient
 from buildbot.util import bytes2unicode
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import Any
+
     from buildbot.util.twisted import InlineCallbacksType
 
 
@@ -206,3 +209,48 @@ class createJobfile(unittest.TestCase):
                 setattr(sys, sys_streamattr, saved_stream)
             self.assertEqual(len(teststream.writes), 1)
             self.assertTrue(isinstance(teststream.writes[0], str))
+
+
+class FakeReactor:
+    """Calls `on_run` instead of running an event loop and records whether it was stopped"""
+
+    def __init__(self, on_run: Callable[[], Any]) -> None:
+        self.on_run = on_run
+        self.stopped = False
+
+    def run(self) -> None:
+        self.on_run()
+
+    def stop(self) -> None:
+        self.stopped = True
+
+
+class TestTryRun(unittest.TestCase):
+    def run_try(self, create_job: Callable[[], Any]) -> int | str | None:
+        # run_impl() continues only once the reactor is running
+        started: defer.Deferred[None] = defer.Deferred()
+        reactor = FakeReactor(lambda: started.callback(None))
+        self.patch(tryclient, 'fireEventually', lambda _: started)
+        self.patch(tryclient, 'reactor', reactor)
+        self.patch(tryclient, 'output', lambda *_: None)
+
+        client = tryclient.Try({'connect': 'pb'})
+        self.patch(client, 'createJob', create_job)
+        self.patch(client, 'deliverJob', lambda: defer.succeed(None))
+
+        with self.assertRaises(SystemExit) as cm:
+            client.run()
+        self.assertTrue(reactor.stopped)
+        return cm.exception.code
+
+    def test_success(self) -> None:
+        self.assertEqual(self.run_try(lambda: defer.succeed(None)), 0)
+
+    def test_failure(self) -> None:
+        exitcode = self.run_try(lambda: defer.fail(RuntimeError('oh noes')))
+        self.assertEqual(exitcode, 1)
+        # the error is reported exactly once
+        self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
+
+    def test_system_exit(self) -> None:
+        self.assertEqual(self.run_try(lambda: sys.exit(3)), 3)
