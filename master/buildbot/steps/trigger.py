@@ -176,32 +176,25 @@ class Trigger(BuildStep):
 
     def prepareSourcestampListForTrigger(self) -> list[dict[str, Any]]:
         if self.sourceStamps:
-            ss_for_trigger: dict[str, Any] = {}
-            for ss in self.sourceStamps:
-                codebase = ss.get('codebase', '')
-                assert codebase not in ss_for_trigger, "codebase specified multiple times"
-                ss_for_trigger[codebase] = ss
-            trigger_values = [ss_for_trigger[k] for k in sorted(ss_for_trigger.keys())]
-            return trigger_values
+            codebases = {ss.get('codebase', '') for ss in self.sourceStamps}
+            assert len(codebases) == len(self.sourceStamps), "codebase specified multiple times"
+            return sorted(self.sourceStamps, key=lambda ss: ss.get('codebase', ''))
 
         if self.alwaysUseLatest:
             return []
 
         # start with the sourcestamps from current build
-        ss_for_trigger2: dict[str, Any] = {}
-        objs_from_build = self.build.getAllSourceStamps()  # type: ignore[union-attr]
-        for ss in objs_from_build:  # type: ignore[assignment]
-            ss_for_trigger2[ss.codebase] = ss.asDict()  # type: ignore[attr-defined]
+        assert self.build is not None
+        sourcestamps = [ss.asDict() for ss in self.build.getAllSourceStamps()]
 
         # overrule revision in sourcestamps with got revision
         if self.updateSourceStamp:
             got = self.getAllGotRevisions()
-            for codebase, ss in ss_for_trigger2.items():
-                if codebase in got:
-                    ss['revision'] = got[codebase]
+            for ss in sourcestamps:
+                if ss['codebase'] in got:
+                    ss['revision'] = got[ss['codebase']]
 
-        trigger_values2 = [ss_for_trigger2[k] for k in sorted(ss_for_trigger2.keys())]
-        return trigger_values2
+        return sorted(sourcestamps, key=lambda ss: ss['codebase'])
 
     def getAllGotRevisions(self) -> dict[str, str]:
         all_got_revisions = self.getProperty('got_revision', {})
