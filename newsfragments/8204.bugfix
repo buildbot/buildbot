@@ -1,0 +1,1 @@
+The :bb:step:`Trigger` step with ``waitForFinish=False`` now links to the triggered builds once they finish (:issue:`8204`).
