@@ -40,6 +40,7 @@ from buildbot.util.twisted import any_to_async
 from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
+    from twisted.python.failure import Failure
     from typing_extensions import NotRequired
 
     from buildbot.interfaces import IMaybeRenderableType
@@ -115,15 +116,14 @@ class Trigger(BuildStep):
             **{name: Property(name) for name in copy_properties or []},
         }
         self.parent_relationship = parent_relationship
-        self.running = False
-        self.ended = False
         self.brids: list[int] = []
         self.triggeredNames: list[str] = []
         self.waitForFinishDeferred: defer.Deferred[list[tuple[bool, Any]]] | None = None
         self._result_list: list[int | None] = []
         super().__init__(**kwargs)
 
-    def interrupt(self, reason: Any) -> None:  # type: ignore[override]
+    def interrupt(self, reason: str | Failure) -> defer.Deferred[None]:
+        d = super().interrupt(reason)
         # We cancel the buildrequests, as the data api handles
         # both cases:
         # - build started: stop is sent,
@@ -134,11 +134,10 @@ class Trigger(BuildStep):
             self.master.data.control(  # type: ignore[union-attr]
                 "cancel", {'reason': 'parent build was interrupted'}, ("buildrequests", brid)
             )
-        if self.running and not self.ended:
-            self.ended = True
-            # if we are interrupted because of a connection lost, we interrupt synchronously
-            if self.build.conn is None and self.waitForFinishDeferred is not None:  # type: ignore[union-attr]
-                self.waitForFinishDeferred.cancel()
+        # if we are interrupted because of a connection lost, we interrupt synchronously
+        if self.build.conn is None and self.waitForFinishDeferred is not None:  # type: ignore[union-attr]
+            self.waitForFinishDeferred.cancel()
+        return d
 
     # Create the properties that are used for the trigger
     def createTriggerProperties(self, properties: dict[str, Any]) -> Properties:
@@ -284,13 +283,12 @@ class Trigger(BuildStep):
         # triggered buildrequests
         priority = max(r.priority for r in self.build.requests)
 
-        self.running = True
         results = SUCCESS
         waits: list[defer.Deferred[Any]] = []
         triggered_names: list[str] = []
         unimportant_brids: list[int] = []
         for sch, props_to_set, unimportant in triggers:
-            if self.ended:
+            if self.stopped:
                 return CANCELLED
             ids_deferred, results_deferred = sch.trigger(
                 waited_for=self.waitForFinish,
@@ -320,7 +318,7 @@ class Trigger(BuildStep):
                 # not awaited since we let this happen as the builds complete
                 defer.ensureDeferred(self._add_results(brid))
             waits.append(results_deferred)
-        if self.ended:
+        if self.stopped:
             return CANCELLED
         self.triggeredNames = triggered_names
 
@@ -330,17 +328,14 @@ class Trigger(BuildStep):
             return results
 
         self.waitForFinishDeferred = defer.DeferredList(waits, consumeErrors=True)
-        try:
-            outcomes = await self.waitForFinishDeferred
-        except defer.CancelledError:
-            pass
-        if self.ended:
+        outcomes = await self.waitForFinishDeferred
+        if self.stopped:
             return CANCELLED
         await self.addBuildUrls(outcomes)
         return await self.worstStatus(results, outcomes, unimportant_brids)
 
     def getResultSummary(self) -> dict[str, str]:
-        if self.ended:
+        if self.stopped:
             return {'step': 'interrupted'}
         return {'step': self.getCurrentSummary()['step']} if self.triggeredNames else {}
 

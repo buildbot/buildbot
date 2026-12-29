@@ -28,6 +28,7 @@ from zope.interface import implementer
 
 from buildbot import config
 from buildbot import interfaces
+from buildbot import locks
 from buildbot.process import properties
 from buildbot.process.results import CANCELLED
 from buildbot.process.results import EXCEPTION
@@ -714,6 +715,66 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
             [call.args[2] for call in control.call_args_list],
             [('buildrequests', 11), ('buildrequests', 22)],
         )
+
+    async def test_waitForFinish_interrupt_then_no_connection(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
+        self.scheduler_a.never_finish = True
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        self.expectTriggeredWith(a=(True, [], {}))
+        d = self.run_step()
+
+        step = self.get_nth_step(0)
+        _ = step.interrupt('stopped by user')
+        self.assertFalse(d.called)
+        self.build.conn = None  # type: ignore[attr-defined]
+        _ = step.interrupt(failure.Failure(error.ConnectionLost()))
+
+        await d
+
+    async def test_interrupt_before_run(self) -> None:
+        do_step: defer.Deferred[bool] = defer.Deferred()
+        await self.setup_step(
+            trigger.Trigger(schedulerNames=['a'], waitForFinish=True, doStepIf=lambda _: do_step)
+        )
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        d = self.run_step()
+
+        _ = self.get_nth_step(0).interrupt('stopped by user')
+        do_step.callback(True)
+
+        await d
+
+    async def test_interrupt_waiting_for_lock(self) -> None:
+        access = locks.MasterLock('lock').access('exclusive')
+        await self.setup_step(
+            trigger.Trigger(schedulerNames=['a'], waitForFinish=True, locks=[access])
+        )
+        step = self.get_nth_step(0)
+        await step._setup_locks()
+        real_lock, real_access = step._locks_to_acquire[0]
+        real_lock.claim(self, real_access)
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        d = self.run_step()
+
+        _ = step.interrupt('stopped by user')
+
+        await d
+
+    async def test_interrupt_during_getSchedulersAndProperties(self) -> None:
+        schedulers: defer.Deferred[list[dict[str, Any]]] = defer.Deferred()
+
+        class DynamicTrigger(trigger.Trigger):
+            def getSchedulersAndProperties(self) -> Any:
+                return schedulers
+
+        await self.setup_step(DynamicTrigger(schedulerNames=['a'], waitForFinish=True))
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        d = self.run_step()
+
+        _ = self.get_nth_step(0).interrupt('stopped by user')
+        schedulers.callback([{'sched_name': 'a', 'props_to_set': {}, 'unimportant': False}])
+
+        await d
 
     async def test_waitForFinish_counts_builds_as_they_finish(self) -> None:
         await self.setup_step(trigger.Trigger(schedulerNames=['c'], waitForFinish=True))
