@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import TypedDict
 
 from twisted.internet import defer
 from twisted.python import log
@@ -39,8 +40,16 @@ from buildbot.util.twisted import any_to_async
 from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
+    from typing_extensions import NotRequired
+
     from buildbot.interfaces import IMaybeRenderableType
     from buildbot.util.twisted import InlineCallbacksType
+
+
+class _SchedulerAndProperties(TypedDict):
+    sched_name: str
+    props_to_set: dict[str, Any]
+    unimportant: NotRequired[bool]
 
 
 class Trigger(BuildStep):
@@ -152,7 +161,7 @@ class Trigger(BuildStep):
 
     # This customization endpoint allows users to dynamically select which
     # scheduler and properties to trigger
-    def getSchedulersAndProperties(self) -> list[dict[str, Any]]:
+    def getSchedulersAndProperties(self) -> list[_SchedulerAndProperties]:
         return [
             {
                 'sched_name': sched,
@@ -258,9 +267,7 @@ class Trigger(BuildStep):
 
         entries = [
             # Old-style back compatibility: tuples are always important
-            entry
-            if isinstance(entry, dict)
-            else {'sched_name': entry[0], 'props_to_set': entry[1], 'unimportant': False}
+            entry if isinstance(entry, dict) else {'sched_name': entry[0], 'props_to_set': entry[1]}
             for entry in await any_to_async(self.getSchedulersAndProperties())
         ]
         # resolve everything before triggering, as this can result in errors
@@ -268,7 +275,7 @@ class Trigger(BuildStep):
             (
                 self.getSchedulerByName(entry['sched_name']),
                 self.createTriggerProperties(entry['props_to_set']),
-                entry['unimportant'],
+                entry.get('unimportant', False),
             )
             for entry in entries
         ]

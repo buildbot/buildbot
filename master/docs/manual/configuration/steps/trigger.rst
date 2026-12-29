@@ -84,7 +84,7 @@ For this purpose, the Trigger step supports a method that you can customize in o
 
 .. py:method:: getSchedulersAndProperties()
 
-    :returns: list of dictionaries containing the keys 'sched_name', 'props_to_set' and 'unimportant' optionally via deferred.
+    :returns: list of dictionaries containing the keys 'sched_name', 'props_to_set' and, optionally, 'unimportant' (``False`` by default), optionally via deferred.
 
     This method returns a list of dictionaries describing what scheduler to trigger, with which properties and if the scheduler is unimportant.
     The properties should already be rendered (ie, concrete value, not objects wrapped by ``Interpolate`` or

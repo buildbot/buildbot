@@ -734,6 +734,18 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expectTriggeredWith(a=(False, [], {}), b=(False, [], {}))
         yield self.run_step()
 
+    async def test_getSchedulersAndProperties_unimportant_is_optional(self) -> None:
+        class DynamicTrigger(trigger.Trigger):
+            def getSchedulersAndProperties(self) -> Any:
+                return [{'sched_name': 'a', 'props_to_set': {}}]
+
+        await self.setup_step(DynamicTrigger(schedulerNames=['a'], waitForFinish=True))
+        self.scheduler_a.result = FAILURE
+        self.expect_outcome(result=FAILURE, state_string='triggered a, 1 failure')
+        self.expectTriggeredWith(a=(True, [], {}))
+        self.expectTriggeredLinks('afailed')
+        await self.run_step(results_dict={11: FAILURE})
+
     @defer.inlineCallbacks
     def test_unimportantSchedulerNames(self) -> InlineCallbacksType[None]:
         yield self.setup_step(
