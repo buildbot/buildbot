@@ -776,6 +776,40 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
 
         await d
 
+    async def test_interrupt_while_triggering_cancels_new_buildrequests(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
+        control = Mock()
+        self.patch(self.master.data, 'control', control)
+        ids: defer.Deferred[tuple[int, dict[int, int]]] = defer.Deferred()
+        self.scheduler_a.ids_deferred = ids
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        self.expectTriggeredWith(a=(True, [], {}))
+        d = self.run_step()
+
+        _ = self.get_nth_step(0).interrupt('stopped by user')
+        control.assert_not_called()
+        ids.callback((self.scheduler_a.bsid, self.scheduler_a.brids))
+
+        await d
+        control.assert_called_once_with(
+            'cancel', {'reason': 'parent build was interrupted'}, ('buildrequests', 11)
+        )
+
+    async def test_no_connection_while_triggering_last_scheduler(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
+        ids: defer.Deferred[tuple[int, dict[int, int]]] = defer.Deferred()
+        self.scheduler_a.ids_deferred = ids
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        self.expectTriggeredWith(a=(True, [], {}))
+        d = self.run_step()
+
+        self.build.conn = None  # type: ignore[attr-defined]
+        _ = self.get_nth_step(0).interrupt(failure.Failure(error.ConnectionLost()))
+        ids.callback((self.scheduler_a.bsid, self.scheduler_a.brids))
+
+        # the builds never finish, so the step must not wait for them
+        await d
+
     async def test_waitForFinish_counts_builds_as_they_finish(self) -> None:
         await self.setup_step(trigger.Trigger(schedulerNames=['c'], waitForFinish=True))
         self.scheduler_c.never_finish = True

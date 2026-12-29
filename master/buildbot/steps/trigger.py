@@ -40,6 +40,8 @@ from buildbot.util.twisted import any_to_async
 from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from twisted.python.failure import Failure
     from typing_extensions import NotRequired
 
@@ -124,20 +126,23 @@ class Trigger(BuildStep):
 
     def interrupt(self, reason: str | Failure) -> defer.Deferred[None]:
         d = super().interrupt(reason)
+        self._cancel_buildrequests(self.brids)
+        # if we are interrupted because of a connection lost, we interrupt synchronously
+        if self.build.conn is None and self.waitForFinishDeferred is not None:  # type: ignore[union-attr]
+            self.waitForFinishDeferred.cancel()
+        return d
+
+    def _cancel_buildrequests(self, brids: Iterable[int]) -> None:
         # We cancel the buildrequests, as the data api handles
         # both cases:
         # - build started: stop is sent,
         # - build not created yet: related buildrequests are set to CANCELLED.
         # Note that there is an identified race condition though (more details
         # are available at buildbot.data.buildrequests).
-        for brid in self.brids:
+        for brid in brids:
             self.master.data.control(  # type: ignore[union-attr]
                 "cancel", {'reason': 'parent build was interrupted'}, ("buildrequests", brid)
             )
-        # if we are interrupted because of a connection lost, we interrupt synchronously
-        if self.build.conn is None and self.waitForFinishDeferred is not None:  # type: ignore[union-attr]
-            self.waitForFinishDeferred.cancel()
-        return d
 
     # Create the properties that are used for the trigger
     def createTriggerProperties(self, properties: dict[str, Any]) -> Properties:
@@ -311,6 +316,9 @@ class Trigger(BuildStep):
             if unimportant:
                 unimportant_brids.extend(brids.values())
             self.brids.extend(brids.values())
+            if self.stopped:
+                # interrupt() did not know about these buildrequests yet
+                self._cancel_buildrequests(brids.values())
             for brid in brids.values():
                 # put the url to the brids, so that we can have the status from
                 # the beginning
