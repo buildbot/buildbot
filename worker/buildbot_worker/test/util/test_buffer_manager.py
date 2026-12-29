@@ -429,8 +429,12 @@ class BufferManager(TestReactorMixin, unittest.TestCase):
         manager.flush()
         self.assert_sent_messages([])
 
-    def test_append_timeout_fits_in_buffer_timeout_expires_with_message(self) -> None:
+    def test_first_log_is_sent_on_next_tick_then_normal_timeout_resumes(self) -> None:
         manager = buffer_manager.BufferManager(self.reactor, self.message_consumer, 20, 5)
+
+        manager.append("header", ('hi\n', [2], [0.0]))
+        self.reactor.advance(0)
+        self.assert_sent_messages([[("header", ('hi\n', [2], [0.0]))]])
 
         manager.append("stdout", ('12\n', [2], [1.0]))
         self.assert_sent_messages([])
@@ -447,8 +451,25 @@ class BufferManager(TestReactorMixin, unittest.TestCase):
         manager.flush()
         self.assert_sent_messages([])
 
+    def test_first_log_expedites_pending_status_and_batches_startup_lines(self) -> None:
+        manager = buffer_manager.BufferManager(self.reactor, self.message_consumer, 100, 5)
+        manager.append("rc", 0)
+        self.reactor.advance(1)
+        self.assert_sent_messages([])
+
+        manager.append("header", ("cmd\n", [3], [1.0]))
+        manager.append("stdout", ("ok\n", [2], [1.0]))
+        self.reactor.advance(0)
+        self.assert_sent_messages([
+            [("rc", 0), ("header", ("cmd\n", [3], [1.0])), ("stdout", ("ok\n", [2], [1.0]))]
+        ])
+
     def test_append_timeout_fits_in_buffer_two_messages_before_timeout_expires(self) -> None:
         manager = buffer_manager.BufferManager(self.reactor, self.message_consumer, 40, 5)
+
+        manager.append("header", ('hi\n', [2], [0.0]))
+        self.reactor.advance(0)
+        self.assert_sent_messages([[("header", ('hi\n', [2], [0.0]))]])
 
         manager.append("stdout", ('12\n', [2], [1.0]))
         self.assert_sent_messages([])

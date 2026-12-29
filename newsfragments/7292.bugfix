@@ -1,0 +1,1 @@
+The worker now sends a command's initial log batch on the next reactor turn so that startup output appears promptly (:issue:`7292`).

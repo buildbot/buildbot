@@ -40,6 +40,7 @@ class BufferManager:
         self._buffered: list[tuple[str, Any]] = []
         self._buffer_size = buffer_size
         self._buffer_timeout = buffer_timeout
+        self._waiting_for_first_log = True
         self._send_message_timer: IDelayedCall | None = None
         self._message_consumer = message_consumer
 
@@ -88,11 +89,14 @@ class BufferManager:
                 return
         self._buffered.append((logname, msg_data))
 
-    def setup_timeout(self) -> None:
+    def setup_timeout(self, first_log: bool) -> None:
+        # Collect startup lines from this reactor turn without waiting for the batch timeout.
         if not self._send_message_timer:
             self._send_message_timer = self._reactor.callLater(
-                self._buffer_timeout, self.send_message_from_buffer
+                0 if first_log else self._buffer_timeout, self.send_message_from_buffer
             )
+        elif first_log:
+            self._send_message_timer.reset(0)
 
     def append(self, logname: str, data: LineInfo | tuple[str, LineInfo] | int) -> None:
         # add data to the buffer for logname
@@ -100,6 +104,9 @@ class BufferManager:
         # which requires emptying the buffer by sending the message to the master
 
         is_log_message = logname in ("log", "stdout", "stderr", "header")
+        first_log = is_log_message and self._waiting_for_first_log
+        if first_log:
+            self._waiting_for_first_log = False
 
         if not is_log_message:
             len_data = 20
@@ -123,7 +130,7 @@ class BufferManager:
                 assert not isinstance(data, int)
                 self.buffered_append_maybe_join_lines(logname, data)
             self._buflen += len_data
-            self.setup_timeout()
+            self.setup_timeout(first_log)
             return
 
         self.send_message_from_buffer()
@@ -131,7 +138,7 @@ class BufferManager:
         if len_data <= self._buffer_size:
             self._buffered.append((logname, data))
             self._buflen += len_data
-            self.setup_timeout()
+            self.setup_timeout(first_log)
             return
 
         if not is_log_message:
