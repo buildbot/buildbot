@@ -23,6 +23,7 @@ from typing import Callable
 from typing import TypeVar
 from typing import Union
 from typing import cast
+from typing import overload
 
 from twisted.internet import defer
 from twisted.internet import reactor
@@ -30,6 +31,7 @@ from twisted.python import threadpool
 from typing_extensions import ParamSpec
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
     from collections.abc import Coroutine
     from collections.abc import Generator
     from collections.abc import Iterable
@@ -55,7 +57,13 @@ def async_to_deferred(
     return wrapper
 
 
-async def any_to_async(value: Coroutine[Any, Any, _T] | defer.Deferred[_T] | _T) -> _T:
+# without the explicit overload, mypy get confused about Deferred and
+# make the return type `Never`.
+@overload
+async def any_to_async(value: Awaitable[_T]) -> _T: ...
+@overload
+async def any_to_async(value: Awaitable[_T] | _T) -> _T: ...
+async def any_to_async(value: Awaitable[_T] | _T) -> _T:
     if inspect.isawaitable(value):
         # defer.Deferred is awaitable too
         return await value
