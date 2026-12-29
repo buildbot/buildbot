@@ -19,6 +19,7 @@ from typing import Any
 from typing import Optional
 from unittest.mock import Mock
 
+from parameterized import parameterized
 from twisted.internet import defer
 from twisted.internet import error
 from twisted.internet import reactor
@@ -668,6 +669,20 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         await self.run_step()
         self.assertIn('err.text', self.get_nth_step(0).logs)
 
+    async def test_waitForFinish_build_url_exception(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
+        step = self.get_nth_step(0)
+        step.addLogWithFailure = Mock(  # type: ignore[method-assign]
+            return_value=defer.succeed(None)
+        )
+        error = RuntimeError('oh noes')
+        self.patch(trigger, 'getURLForBuild', Mock(side_effect=error))
+        self.expect_outcome(result=EXCEPTION, state_string='triggered a, 1 success')
+        self.expectTriggeredWith(a=(True, [], {}))
+        await self.run_step()
+        step.addLogWithFailure.assert_called_once()
+        self.assertIs(step.addLogWithFailure.call_args.args[0].value, error)
+
     @defer.inlineCallbacks
     def test_virtual_builder(self) -> InlineCallbacksType[None]:
         yield self.setup_step(trigger.Trigger(schedulerNames=['c'], waitForFinish=True))
@@ -931,6 +946,30 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
             self.scheduler_a, 'trigger', lambda **kwargs: (defer.succeed((None, {})), results)
         )
         self.expect_outcome(result=SUCCESS, state_string='triggered a')
+        await self.run_step()
+
+    @parameterized.expand([
+        ('important', [], (FAILURE, {}), FAILURE),
+        ('unimportant_result_only', ['a'], FAILURE, SUCCESS),
+    ])
+    async def test_waitForFinish_failure_without_brids(
+        self,
+        _: str,
+        unimportant: list[str],
+        scheduler_results: int | tuple[int, dict[int, int]],
+        expected: int,
+    ) -> None:
+        await self.setup_step(
+            trigger.Trigger(
+                schedulerNames=['a'], unimportantSchedulerNames=unimportant, waitForFinish=True
+            )
+        )
+        results: defer.Deferred[int | tuple[int, dict[int, int]]] = defer.Deferred()
+        reactor.callLater(0, results.callback, scheduler_results)  # type: ignore[attr-defined]
+        self.patch(
+            self.scheduler_a, 'trigger', lambda **kwargs: (defer.succeed((None, {})), results)
+        )
+        self.expect_outcome(result=expected, state_string='triggered a')
         await self.run_step()
 
     async def test_unimportantSchedulerNames_waitForFinish_failure(self) -> None:

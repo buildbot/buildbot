@@ -38,6 +38,7 @@ from buildbot.reporters.utils import getURLForBuild
 from buildbot.reporters.utils import getURLForBuildrequest
 from buildbot.util.twisted import any_to_async
 from buildbot.util.twisted import async_to_deferred
+from buildbot.util.twisted import gather
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -46,7 +47,6 @@ if TYPE_CHECKING:
     from typing_extensions import NotRequired
 
     from buildbot.interfaces import IMaybeRenderableType
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class _SchedulerAndProperties(TypedDict):
@@ -205,27 +205,6 @@ class Trigger(BuildStep):
             all_got_revisions = {'': all_got_revisions}
         return all_got_revisions
 
-    @defer.inlineCallbacks
-    def worstStatus(
-        self, overall_results: int, rclist: list[Any], unimportant_brids: list[int]
-    ) -> InlineCallbacksType[int]:
-        for was_cb, results in rclist:
-            if isinstance(results, tuple):
-                results, brids_dict = results
-
-                # brids_dict.values() represents the list of brids kicked by a certain scheduler.
-                # We want to ignore the result of ANY brid that was kicked off
-                # by an UNimportant scheduler.
-                if set(unimportant_brids).issuperset(set(brids_dict.values())):
-                    continue
-
-            if not was_cb:
-                yield self.addLogWithFailure(results)
-                results = EXCEPTION
-
-            overall_results = worst_status(overall_results, results)
-        return overall_results
-
     async def _add_results(self, brid: int) -> None:
         assert self.master is not None
         db = self.master.db
@@ -246,6 +225,20 @@ class Trigger(BuildStep):
                 getURLForBuild(self.master, build.builderid, build.number),
             )
         self.updateSummary()
+
+    async def _wait_scheduler(
+        self,
+        results_deferred: defer.Deferred[tuple[int, dict[int, int]]] | defer.Deferred[int],
+        brids: Iterable[int],
+        unimportant: bool,
+    ) -> int:
+        add_results = defer.ensureDeferred(gather(self._add_results(brid) for brid in brids))
+        results = await results_deferred
+        if isinstance(results, tuple):
+            results, _ = results
+        # make sure the build URLs are added before the step finishes
+        await add_results
+        return SUCCESS if unimportant else results
 
     @async_to_deferred
     async def run(self) -> int:
@@ -272,11 +265,8 @@ class Trigger(BuildStep):
         priority = max(r.priority for r in self.build.requests)
 
         results = SUCCESS
-        waits: list[defer.Deferred[Any]] = []
-        # deferreds of _add_results, one list per entry of waits
-        add_results_waits: list[list[defer.Deferred[None]]] = []
+        waits: list[defer.Deferred[int]] = []
         triggered_names: list[str] = []
-        unimportant_brids: list[int] = []
         for sch, props_to_set, unimportant in triggers:
             if self.stopped:
                 break
@@ -298,21 +288,19 @@ class Trigger(BuildStep):
                 results = EXCEPTION
                 continue
             triggered_names.append(sch.name)
-            if unimportant:
-                unimportant_brids.extend(brids.values())
             self.brids.extend(brids.values())
             if self.stopped:
                 # interrupt() did not know about these buildrequests yet
                 self._cancel_buildrequests(brids.values())
-            sch_add_results: list[defer.Deferred[None]] = []
             for brid in brids.values():
                 # put the url to the brids, so that we can have the status from
                 # the beginning
                 await self.addURL(f"{sch.name} #{brid}", getURLForBuildrequest(self.master, brid))
-                # not awaited since we let this happen as the builds complete
-                sch_add_results.append(defer.ensureDeferred(self._add_results(brid)))
-            waits.append(results_deferred)
-            add_results_waits.append(sch_add_results)
+            waits.append(
+                defer.ensureDeferred(
+                    self._wait_scheduler(results_deferred, brids.values(), unimportant)
+                )
+            )
         self.triggeredNames = triggered_names
 
         if self.stopped or not self.waitForFinish:
@@ -324,19 +312,11 @@ class Trigger(BuildStep):
         outcomes = await self.waitForFinishDeferred
         if self.stopped:
             return CANCELLED
-        # make sure the build URLs are added before the step finishes
-        await defer.gatherResults(
-            [
-                add_results_d
-                for (was_cb, _), sch_add_results in zip(outcomes, add_results_waits)
-                if was_cb  # errors are logged in worstStatus
-                for add_results_d in sch_add_results
-            ],
-            consumeErrors=True,
-        )
-        if self.stopped:
-            return CANCELLED
-        return await self.worstStatus(results, outcomes, unimportant_brids)
+        for success, result in outcomes:
+            if not success:
+                await self.addLogWithFailure(result)
+            results = worst_status(results, result if success else EXCEPTION)
+        return results
 
     def getResultSummary(self) -> dict[str, str]:
         if self.stopped:

@@ -1,0 +1,1 @@
+Fixed the :bb:step:`Trigger` step with ``waitForFinish=True`` ignoring the failure of a custom scheduler that created no build requests, and counting the result of an unimportant custom scheduler that returns only a result.
