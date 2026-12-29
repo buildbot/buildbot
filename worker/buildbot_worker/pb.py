@@ -202,8 +202,21 @@ class ProtocolCommandPb(ProtocolCommandBase):
     async def protocol_complete(self, failure: Failure | None) -> None:
         self.flush_command_output()
         assert self.command_ref is not None
+        command_ref = self.command_ref
+        # Release the reference as soon as the master has the result. Otherwise the master has to
+        # keep its side until this object is garbage collected.
+        self.command_ref = None
+        command_ref.dontNotifyOnDisconnect(self.on_lost_remote_step)
+        await command_ref.callRemote("complete", failure)
+
+    def protocol_release_command_ref(self) -> None:
+        if self.command_ref is None:
+            # the connection to the master was lost
+            return
+        # what is in the buffer can't be sent later
+        self.buffer.flush()
         self.command_ref.dontNotifyOnDisconnect(self.on_lost_remote_step)
-        await self.command_ref.callRemote("complete", failure)
+        self.command_ref = None
 
     def protocol_update_upload_file_close(self, writer: RemoteReference) -> Deferred:
         return writer.callRemote("close")
@@ -302,6 +315,8 @@ class WorkerForBuilderPbLike(WorkerForBuilderBase):
         service.Service.stopService(self)
         if self.protocol_command:
             self.protocol_command.builder_is_running = False
+            # the result of the command will not be sent to the master anymore
+            self.protocol_command.protocol_release_command_ref()
         if self.stopCommandOnShutdown:
             self.stopCommand()
 
