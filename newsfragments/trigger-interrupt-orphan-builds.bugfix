@@ -1,0 +1,1 @@
+Interrupting the :bb:step:`Trigger` step while it is creating its builds now cancels these builds too.
