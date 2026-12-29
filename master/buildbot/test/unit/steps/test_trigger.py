@@ -773,6 +773,33 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
             [('buildrequests', 11), ('buildrequests', 22)],
         )
 
+    async def test_waitForFinish_no_connection_still_adds_build_urls(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
+        results_fired: defer.Deferred[None] = defer.Deferred()
+        send_complete_events = self.scheduler_a._send_complete_events
+
+        async def hold_complete_events(brids: list[int]) -> None:
+            results_fired.callback(None)
+
+        self.patch(self.scheduler_a, '_send_complete_events', hold_complete_events)
+        self.scheduler_a.complete_events_after_results = True
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        self.expectTriggeredWith(a=(True, [], {}))
+        d = self.run_step()
+
+        await results_fired
+        self.build.conn = None  # type: ignore[attr-defined]
+        _ = self.get_nth_step(0).interrupt(failure.Failure(error.ConnectionLost()))
+        await d
+
+        await send_complete_events([11])
+        self.reactor.advance(1)
+        step_data = await self.master.data.get(('steps', self.get_nth_step(0).stepid))
+        self.assertIn(
+            ('success: A #4011', 'baseurl/#/builders/77/builds/4011'),
+            [(url['name'], url['url']) for url in step_data['urls']],
+        )
+
     async def test_waitForFinish_interrupt_then_no_connection(self) -> None:
         await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
         self.scheduler_a.never_finish = True

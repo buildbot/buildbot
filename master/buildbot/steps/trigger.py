@@ -120,7 +120,7 @@ class Trigger(BuildStep):
         self.parent_relationship = parent_relationship
         self.brids: list[int] = []
         self.triggeredNames: list[str] = []
-        self.waitForFinishDeferred: defer.Deferred[list[tuple[bool, Any]]] | None = None
+        self._connection_lost: defer.Deferred[None] = defer.Deferred()
         self._result_list: list[int | None] = []
         super().__init__(**kwargs)
 
@@ -128,8 +128,8 @@ class Trigger(BuildStep):
         d = super().interrupt(reason)
         self._cancel_buildrequests(self.brids)
         # if we are interrupted because of a connection lost, we interrupt synchronously
-        if self.build.conn is None and self.waitForFinishDeferred is not None:  # type: ignore[union-attr]
-            self.waitForFinishDeferred.cancel()
+        if self.build.conn is None and not self._connection_lost.called:  # type: ignore[union-attr]
+            self._connection_lost.callback(None)
         return d
 
     def _cancel_buildrequests(self, brids: Iterable[int]) -> None:
@@ -308,10 +308,11 @@ class Trigger(BuildStep):
                 d.addErrback(log.err, '(ignored) while invoking Triggerable schedulers:')
             return CANCELLED if self.stopped else results
 
-        self.waitForFinishDeferred = defer.DeferredList(waits, consumeErrors=True)
-        outcomes = await self.waitForFinishDeferred
+        finished: defer.Deferred[Any] = defer.DeferredList(waits, consumeErrors=True)
+        await defer.DeferredList([finished, self._connection_lost], fireOnOneCallback=True)
         if self.stopped:
             return CANCELLED
+        outcomes = await finished
         for success, result in outcomes:
             if not success:
                 await self.addLogWithFailure(result)
