@@ -294,7 +294,7 @@ class Trigger(BuildStep):
         unimportant_brids: list[int] = []
         for sch, props_to_set, unimportant in triggers:
             if self.stopped:
-                return CANCELLED
+                break
             ids_deferred, results_deferred = sch.trigger(
                 waited_for=self.waitForFinish,
                 sourcestamps=ss_for_trigger,
@@ -326,14 +326,12 @@ class Trigger(BuildStep):
                 # not awaited since we let this happen as the builds complete
                 defer.ensureDeferred(self._add_results(brid))
             waits.append(results_deferred)
-        if self.stopped:
-            return CANCELLED
         self.triggeredNames = triggered_names
 
-        if not self.waitForFinish:
+        if self.stopped or not self.waitForFinish:
             for d in waits:
                 d.addErrback(log.err, '(ignored) while invoking Triggerable schedulers:')
-            return results
+            return CANCELLED if self.stopped else results
 
         self.waitForFinishDeferred = defer.DeferredList(waits, consumeErrors=True)
         outcomes = await self.waitForFinishDeferred

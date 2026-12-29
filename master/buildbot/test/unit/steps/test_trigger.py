@@ -810,6 +810,23 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         # the builds never finish, so the step must not wait for them
         await d
 
+    async def test_interrupt_while_triggering_logs_later_errors(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
+        log = Mock()
+        self.patch(trigger, 'log', log)
+        self.scheduler_a.exception = True
+        ids: defer.Deferred[tuple[int, dict[int, int]]] = defer.Deferred()
+        self.scheduler_b.ids_deferred = ids
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
+        d = self.run_step()
+
+        _ = self.get_nth_step(0).interrupt('stopped by user')
+        ids.callback((self.scheduler_b.bsid, self.scheduler_b.brids))
+
+        await d
+        log.err.assert_called_once()
+
     async def test_waitForFinish_counts_builds_as_they_finish(self) -> None:
         await self.setup_step(trigger.Trigger(schedulerNames=['c'], waitForFinish=True))
         self.scheduler_c.never_finish = True
