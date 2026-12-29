@@ -35,6 +35,8 @@ from buildbot.process.results import statusToString
 from buildbot.process.results import worst_status
 from buildbot.reporters.utils import getURLForBuild
 from buildbot.reporters.utils import getURLForBuildrequest
+from buildbot.util.twisted import any_to_async
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from buildbot.interfaces import IMaybeRenderableType
@@ -107,9 +109,9 @@ class Trigger(BuildStep):
         self.running = False
         self.ended = False
         self.brids: list[int] = []
-        self.triggeredNames: list[str] | None = None
+        self.triggeredNames: list[str] = []
         self.waitForFinishDeferred: defer.Deferred[list[tuple[bool, Any]]] | None = None
-        self._result_list: list[int] = []
+        self._result_list: list[int | None] = []
         super().__init__(**kwargs)
 
     def interrupt(self, reason: Any) -> None:  # type: ignore[override]
@@ -235,113 +237,97 @@ class Trigger(BuildStep):
                             url,
                         )
 
-    @defer.inlineCallbacks
-    def _add_results(self, brid: int) -> InlineCallbacksType[None]:
-        @defer.inlineCallbacks
-        def _is_buildrequest_complete(brid: int) -> InlineCallbacksType[bool]:
-            buildrequest = yield self.master.db.buildrequests.getBuildRequest(brid)  # type: ignore[union-attr]
+    async def _add_results(self, brid: int) -> None:
+        assert self.master is not None
+        db = self.master.db
+
+        async def is_complete() -> bool:
+            buildrequest = await db.buildrequests.getBuildRequest(brid)
+            assert buildrequest is not None
             return buildrequest.complete
 
-        event = ('buildrequests', str(brid), 'complete')
-        yield self.master.mq.waitUntilEvent(event, lambda: _is_buildrequest_complete(brid))  # type: ignore[union-attr]
-        builds = yield self.master.db.builds.getBuilds(buildrequestid=brid)  # type: ignore[union-attr]
-        for build in builds:
+        await self.master.mq.waitUntilEvent(('buildrequests', str(brid), 'complete'), is_complete)
+        for build in await db.builds.getBuilds(buildrequestid=brid):
             self._result_list.append(build.results)
         self.updateSummary()
 
-    @defer.inlineCallbacks
-    def run(self) -> InlineCallbacksType[int]:
-        schedulers_and_props = yield self.getSchedulersAndProperties()
+    @async_to_deferred
+    async def run(self) -> int:
+        assert self.master is not None
+        assert self.build is not None
 
-        schedulers_and_props_list: list[dict[str, Any]] = []
-
-        # To be back compatible we need to differ between old and new style
-        # schedulers_and_props can either consist of 2 elements tuple or
-        # dictionary
-        for element in schedulers_and_props:
-            if isinstance(element, dict):
-                schedulers_and_props_list = schedulers_and_props
-                break
-            # Old-style back compatibility: Convert tuple to dict and make
-            # it important
-            d = {'sched_name': element[0], 'props_to_set': element[1], 'unimportant': False}
-            schedulers_and_props_list.append(d)
-
-        # post process the schedulernames, and raw properties
-        # we do this out of the loop, as this can result in errors
-        schedulers_and_props = [
-            (
-                self.getSchedulerByName(entry_dict['sched_name']),
-                self.createTriggerProperties(entry_dict['props_to_set']),
-                entry_dict['unimportant'],
-            )
-            for entry_dict in schedulers_and_props_list
+        entries = [
+            # Old-style back compatibility: tuples are always important
+            entry
+            if isinstance(entry, dict)
+            else {'sched_name': entry[0], 'props_to_set': entry[1], 'unimportant': False}
+            for entry in await any_to_async(self.getSchedulersAndProperties())
         ]
-
+        # resolve everything before triggering, as this can result in errors
+        triggers = [
+            (
+                self.getSchedulerByName(entry['sched_name']),
+                self.createTriggerProperties(entry['props_to_set']),
+                entry['unimportant'],
+            )
+            for entry in entries
+        ]
         ss_for_trigger = self.prepareSourcestampListForTrigger()
-
-        dl: list[defer.Deferred[Any]] = []
-        triggeredNames: list[str] = []
-        results = SUCCESS
-        self.running = True
-
-        unimportant_brids: list[int] = []
-
         # Transmit the maximum priority of the buildrequest of this build to the
         # triggered buildrequests
-        priority = max(r.priority for r in self.build.requests)  # type: ignore[union-attr]
+        priority = max(r.priority for r in self.build.requests)
 
-        for sch, props_to_set, unimportant in schedulers_and_props:
-            idsDeferred, resultsDeferred = sch.trigger(
+        self.running = True
+        results = SUCCESS
+        waits: list[defer.Deferred[Any]] = []
+        triggered_names: list[str] = []
+        unimportant_brids: list[int] = []
+        for sch, props_to_set, unimportant in triggers:
+            ids_deferred, results_deferred = sch.trigger(
                 waited_for=self.waitForFinish,
                 sourcestamps=ss_for_trigger,
                 set_props=props_to_set,
-                parent_buildid=self.build.buildid,  # type: ignore[union-attr]
+                parent_buildid=self.build.buildid,
                 parent_relationship=self.parent_relationship,
                 priority=priority,
             )
             # we are not in a hurry of starting all in parallel and managing
             # the deferred lists, just let the db writes be serial.
-            brids: dict[Any, Any] = {}
+            brids: dict[int, int] = {}
             try:
-                _, brids = yield idsDeferred
+                _, brids = await ids_deferred
             except Exception as e:
-                yield self.addLogWithException(e)
+                await self.addLogWithException(e)
                 results = EXCEPTION
+            triggered_names.append(sch.name)
             if unimportant:
                 unimportant_brids.extend(brids.values())
             self.brids.extend(brids.values())
             for brid in brids.values():
                 # put the url to the brids, so that we can have the status from
                 # the beginning
-                url = getURLForBuildrequest(self.master, brid)  # type: ignore[arg-type]
-                yield self.addURL(f"{sch.name} #{brid}", url)
-                # No yield since we let this happen as the builds complete
-                self._add_results(brid)
-
-            dl.append(resultsDeferred)
-            triggeredNames.append(sch.name)
+                await self.addURL(f"{sch.name} #{brid}", getURLForBuildrequest(self.master, brid))
+                # not awaited since we let this happen as the builds complete
+                defer.ensureDeferred(self._add_results(brid))
+            waits.append(results_deferred)
             if self.ended:
                 return CANCELLED
-        self.triggeredNames = triggeredNames
+        self.triggeredNames = triggered_names
 
-        if self.waitForFinish:
-            self.waitForFinishDeferred = defer.DeferredList(dl, consumeErrors=True)
-            try:
-                rclist = yield self.waitForFinishDeferred
-            except defer.CancelledError:
-                pass
-            # we were interrupted, don't bother update status
-            if self.ended:
-                return CANCELLED
-            yield self.addBuildUrls(rclist)
-            results = yield self.worstStatus(results, rclist, unimportant_brids)
-        else:
-            # do something to handle errors
-            for deferred in dl:
-                deferred.addErrback(log.err, '(ignored) while invoking Triggerable schedulers:')
+        if not self.waitForFinish:
+            for d in waits:
+                d.addErrback(log.err, '(ignored) while invoking Triggerable schedulers:')
+            return results
 
-        return results
+        self.waitForFinishDeferred = defer.DeferredList(waits, consumeErrors=True)
+        try:
+            outcomes = await self.waitForFinishDeferred
+        except defer.CancelledError:
+            pass
+        if self.ended:
+            return CANCELLED
+        await self.addBuildUrls(outcomes)
+        return await self.worstStatus(results, outcomes, unimportant_brids)
 
     def getResultSummary(self) -> dict[str, str]:
         if self.ended:
