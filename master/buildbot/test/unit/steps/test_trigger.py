@@ -515,6 +515,37 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expectTriggeredWith(b=(False, [ss1, ss2], {}))
         yield self.run_step()
 
+    async def test_sourceStamps_sorted_by_codebase(self) -> None:
+        ss1, ss2, ss3 = ({'codebase': f'cb{i}', 'revision': i} for i in (1, 2, 3))
+        await self.setup_step(trigger.Trigger(schedulerNames=['b'], sourceStamps=[ss2, ss3, ss1]))
+        self.expect_outcome(result=SUCCESS)
+        self.expectTriggeredWith(b=(False, [ss1, ss2, ss3], {}))
+        await self.run_step()
+
+    async def test_build_sourcestamps_sorted_by_codebase(self) -> None:
+        ss1, ss2, ss3 = ({'codebase': f'cb{i}', 'revision': i} for i in (1, 2, 3))
+        await self.setup_step(
+            trigger.Trigger(schedulerNames=['b']),
+            sourcestampsInBuild=[FakeSourceStamp(**ss) for ss in (ss2, ss3, ss1)],
+        )
+        self.expect_outcome(result=SUCCESS)
+        self.expectTriggeredWith(b=(False, [ss1, ss2, ss3], {}))
+        await self.run_step()
+
+    async def test_sourceStamps_duplicate_codebase(self) -> None:
+        await self.setup_step(
+            trigger.Trigger(
+                schedulerNames=['b'],
+                sourceStamps=[
+                    {'codebase': 'cb1', 'revision': 1},
+                    {'codebase': 'cb1', 'revision': 2},
+                ],
+            )
+        )
+        self.expect_outcome(result=EXCEPTION)
+        await self.run_step()
+        self.assertEqual(len(self.flushLoggedErrors(AssertionError)), 1)
+
     @defer.inlineCallbacks
     def test_set_of_sourceStamps_override_build(self) -> InlineCallbacksType[None]:
         ss1 = {"codebase": 'cb1', "repository": 'r1', "revision": 9876, "branch": 'dev'}
