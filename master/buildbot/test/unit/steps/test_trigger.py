@@ -119,9 +119,9 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
     @defer.inlineCallbacks
     def setup_step(  # type: ignore[override]
         self,
-        step: Any,
-        sourcestampsInBuild: Any = None,
-        gotRevisionsInBuild: Any = None,
+        step: trigger.Trigger,
+        sourcestampsInBuild: list[FakeSourceStamp] | None = None,
+        gotRevisionsInBuild: dict[str, int] | None = None,
         *args: Any,
         **kwargs: Any,
     ) -> InlineCallbacksType[None]:
@@ -184,20 +184,20 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
             make_fake_build(44, builderid=79),
         ])
 
-        def getAllSourceStamps() -> Any:
+        def getAllSourceStamps() -> list[FakeSourceStamp]:
             return sourcestamps
 
         self.build.getAllSourceStamps = getAllSourceStamps  # type: ignore[method-assign]
 
-        def getAllGotRevisions() -> Any:
+        def getAllGotRevisions() -> dict[str, int]:
             return got_revisions
 
         self.get_nth_step(0).getAllGotRevisions = getAllGotRevisions  # type: ignore[attr-defined]
 
-        self.exp_a_trigger = None
-        self.exp_b_trigger = None
-        self.exp_c_trigger = None
-        self.exp_added_urls = []  # type: ignore[var-annotated]
+        self.exp_a_trigger: _TriggeredWith | None = None
+        self.exp_b_trigger: _TriggeredWith | None = None
+        self.exp_c_trigger: _TriggeredWith | None = None
+        self.exp_added_urls: list[tuple[str, str]] = []
 
     @defer.inlineCallbacks
     def run_step(self, results_dict: dict[int, int] | None = None) -> InlineCallbacksType[None]:
@@ -231,7 +231,12 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         reactor.callLater(0, d.callback, None)  # type: ignore[attr-defined]
         yield d
 
-    def expectTriggeredWith(self, a: Any = None, b: Any = None, c: Any = None) -> None:
+    def expectTriggeredWith(
+        self,
+        a: _TriggeredWith | None = None,
+        b: _TriggeredWith | None = None,
+        c: _TriggeredWith | None = None,
+    ) -> None:
         self.exp_a_trigger = a
         if a is not None:
             self.expectTriggeredLinks('a_br')
@@ -242,7 +247,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         if c is not None:
             self.expectTriggeredLinks('c_br')
 
-    def expectTriggeredLinks(self, *args: Any) -> None:
+    def expectTriggeredLinks(self, *args: str) -> None:
         if 'a_br' in args:
             self.exp_added_urls.append(('a #11', 'baseurl/#/buildrequests/11'))
         if 'b_br' in args:
