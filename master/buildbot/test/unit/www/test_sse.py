@@ -19,6 +19,7 @@ import datetime
 import json
 from typing import TYPE_CHECKING
 from typing import Any
+from unittest import mock
 
 from twisted.internet import defer
 from twisted.trial import unittest
@@ -30,6 +31,9 @@ from buildbot.util import bytes2unicode
 from buildbot.util import datetime2epoch
 from buildbot.util import unicode2bytes
 from buildbot.www import sse
+from buildbot.www.authz import Authz
+from buildbot.www.authz.endpointmatchers import AnyEndpointMatcher
+from buildbot.www.authz.roles import RolesFromUsername
 
 if TYPE_CHECKING:
     from buildbot.util.twisted import InlineCallbacksType
@@ -40,6 +44,7 @@ class EventResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
     def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
         self.setup_test_reactor()
         self.master = master = yield self.make_master(url=b'h:/a/b/')  # type: ignore[arg-type]
+        master.www.authz = master.authz
         self.sse = sse.EventResource(master)
 
     def test_simpleapi(self) -> None:
@@ -95,6 +100,60 @@ class EventResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         self.assertEqual(self.request.finished, True)
         self.assertEqual(self.request.responseCode, 400)
         self.assertIn(b"unknown uuid", self.request.written)
+
+    def only_allow_admins(self) -> None:
+        self.master.www.authz = Authz(
+            allowRules=[AnyEndpointMatcher(role='admins')],
+            roleMatchers=[RolesFromUsername(roles=['admins'], usernames=['admin'])],
+        )
+        self.master.www.authz.setMaster(self.master)
+
+    async def assert_forbidden(self, path: bytes) -> None:
+        await self.render_resource(self.sse, path)
+        self.assertEqual(self.request.finished, True)
+        self.assertEqual(self.request.responseCode, 403)
+        self.assertEqual(self.request.written, b"Forbidden")
+
+    async def test_listen_not_allowed(self) -> None:
+        self.only_allow_admins()
+        for user_info in ({'anonymous': True}, {'username': 'viewer'}):
+            self.master.session.user_info = user_info
+            for path in (b'/listen', b'/listen/changes/*/*', b'/changes/*/*'):
+                await self.assert_forbidden(path)
+        self.assertEqual(self.sse.consumers, {})
+        self.assertEqual(self.master.mq.qrefs, [])
+
+    async def test_add_and_remove_not_allowed(self) -> None:
+        self.only_allow_admins()
+        self.master.session.user_info = {'username': 'admin'}
+        _ = self.render_resource(self.sse, b'/listen/changes/*/*')
+        request = self.request
+        uuid = unicode2bytes(self.readUUID(request))
+
+        self.master.session.user_info = {'anonymous': True}
+        await self.assert_forbidden(b'/add/' + uuid + b'/builds/*/*')
+        await self.assert_forbidden(b'/remove/' + uuid + b'/changes/*/*')
+        self.assertReceivesChangeNewMessage(request)
+        self.assertEqual(len(self.master.mq.qrefs), 1)
+
+    def test_listen_allowed(self) -> None:
+        self.only_allow_admins()
+        self.master.session.user_info = {'username': 'admin'}
+        _ = self.render_resource(self.sse, b'/listen/changes/*/*')
+        self.readUUID(self.request)
+        self.assertReceivesChangeNewMessage(self.request)
+        self.assertEqual(self.request.finished, False)
+
+    def test_client_disconnects_during_access_check(self) -> None:
+        access_check: defer.Deferred[None] = defer.Deferred()
+        self.master.www.authz = mock.Mock(spec=Authz, unsafe=True)
+        self.master.www.authz.assertUserAllowed = mock.Mock(return_value=access_check)
+        _ = self.render_resource(self.sse, b'/listen/changes/*/*')
+        self.request.channel = None
+        access_check.callback(None)
+        self.assertEqual(self.request.written, b"")
+        self.assertEqual(self.sse.consumers, {})
+        self.assertEqual(self.master.mq.qrefs, [])
 
     def readEvent(self, request: Any) -> dict[bytes, bytes]:
         kw: dict[bytes, bytes] = {}
