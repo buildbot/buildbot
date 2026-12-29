@@ -31,6 +31,12 @@ export class SettingsPage {
   }
 }
 
+export class AppearanceSettings {
+  static theme(page: Page) {
+    return SettingsPage.getItem(page, "Appearance", "theme");
+  }
+}
+
 export class BuildersSettings {
   static buildFetchLimit(page: Page) {
     return SettingsPage.getItem(page, "Builders", "buildFetchLimit");

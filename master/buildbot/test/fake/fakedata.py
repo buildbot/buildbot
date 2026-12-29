@@ -608,15 +608,15 @@ class FakeDataConnector(service.AsyncMultiService):
 
     def __init__(self, master: Any, testcase: Any) -> None:
         super().__init__()
-        self.setServiceParent(master)
+        self.setServiceParent(master)  # type: ignore[unused-awaitable]
 
         # get, control and updates are delegated to a real connector,
         # after some additional assertions
         self.realConnector = connector.DataConnector()
-        self.realConnector.setServiceParent(self)
+        self.realConnector.setServiceParent(self)  # type: ignore[unused-awaitable]
 
         self.updates = FakeUpdates(testcase, self.realConnector)
-        self.updates.setServiceParent(self)
+        self.updates.setServiceParent(self)  # type: ignore[unused-awaitable]
         self.rtypes = self.realConnector.rtypes
 
     def _scanModule(self, mod: ModuleType) -> None:

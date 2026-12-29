@@ -15,7 +15,7 @@
   Copyright Buildbot Team Members
 */
 
-import './ForceBuildModal.less';
+import './ForceBuildModal.scss';
 import {Button, Modal} from 'react-bootstrap';
 import {useContext, useState} from 'react';
 import {

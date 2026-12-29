@@ -123,7 +123,7 @@ class ClusteredBuildbotService(TestReactorMixin, unittest.TestCase):
         svc = self.DummyService(name=name)
 
         if attach_to_master:
-            svc.setServiceParent(self.master)
+            svc.setServiceParent(self.master)  # type: ignore[unused-awaitable]
 
         self.setServiceClaimable(svc, defer.succeed(False))
         self.setActivateToReturn(svc, defer.succeed(None))

@@ -30,6 +30,8 @@ from buildbot.test.util import interfaces
 from buildbot.test.util import tuplematching
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from buildbot.util.twisted import InlineCallbacksType
 
 
@@ -136,12 +138,23 @@ class RealTests(tuplematching.TupleMatchingMixin, Tests):
 
     @defer.inlineCallbacks
     def test_waitUntilEvent_check_false(self) -> InlineCallbacksType[None]:
-        d = self.mq.waitUntilEvent(('abc',), lambda: False)  # type: ignore[arg-type, return-value]
+        d = self.mq.waitUntilEvent(('abc',), lambda: False)
         self.assertEqual(d.called, False)
         self.mq.produce(('abc',), {"x": 1})
         self.assertEqual(d.called, True)
         res = yield d
         self.assertEqual(res, (('abc',), {"x": 1}))
+
+    async def test_waitUntilEvent_check_custom_awaitable_false(self) -> None:
+        class FalseAwaitable:
+            def __await__(self) -> Generator[Any, None, bool]:
+                yield from ()
+                return False
+
+        d = self.mq.waitUntilEvent(('abc',), FalseAwaitable)
+        self.assertFalse(d.called)
+        self.mq.produce(('abc',), {"x": 1})
+        self.assertEqual(await d, (('abc',), {"x": 1}))
 
 
 class TestFakeMQ(TestReactorMixin, Tests, unittest.TestCase):

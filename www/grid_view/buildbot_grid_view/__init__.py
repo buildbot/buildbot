@@ -13,8 +13,20 @@
 #
 # Copyright Buildbot Team Members
 
+from packaging.version import Version
+
+import buildbot
 from buildbot.www.plugin import Application
 from buildbot_grid_view._version import version
+
+_master_version = Version(buildbot.version)
+_plugin_version = Version(version)
+# a master newer than the plugin may have changed the APIs the plugin uses
+if Version(_master_version.base_version) > Version(_plugin_version.base_version):
+    raise RuntimeError(
+        f"buildbot-grid-view {version} does not support the newer buildbot {buildbot.version}: "
+        f"upgrade buildbot-grid-view to {_master_version.base_version} or newer"
+    )
 
 __version__ = version
 

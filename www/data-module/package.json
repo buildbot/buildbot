@@ -20,7 +20,7 @@
     ]
   },
   "peerDependencies": {
-    "axios": "~1.21.0",
+    "axios": "~1.23.0",
     "mobx": "^6.13.4",
     "moment": "^2.29.4",
     "react": "^18.2.0"
@@ -28,18 +28,17 @@
   "devDependencies": {
     "@types/react": "^18.0.32",
     "@vitejs/plugin-react": "^6.2.1",
-    "axios": "~1.21.0",
+    "axios": "~1.23.0",
     "axios-mock-adapter": "~2.0.0",
     "build-config-buildbot": "*",
     "eslint": "^9.27.0",
     "jsdom": "^25.0.0",
     "mobx": "^6.13.4",
     "moment": "^2.29.4",
-    "prettier": "^3.8.1",
+    "prettier": "^3.10.2",
     "react": "^18.2.0",
-    "react-app-polyfill": "~3.0.0",
-    "typescript": "^5.9.3",
-    "vite": "^8.3.6",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.4",
     "vite-plugin-checker": "^0.14.5",
     "vite-plugin-dts": "^5.1.2",
     "vitest": "^5.1.0"

@@ -1154,6 +1154,51 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         self.check_changes_push_event(res, project="Diaspora")
 
     @defer.inlineCallbacks
+    def _check_project_in_url(
+        self, content: bytes, event: bytes, project: bytes, expected_projects: list[str]
+    ) -> InlineCallbacksType[None]:
+        self.request = FakeRequest(content=content)
+        self.request.uri = b"/change_hook/gitlab"
+        self.request.args = {b'project': [project]}
+        self.request.received_headers[_HEADER_EVENT] = event  # type: ignore[index,assignment]
+        self.request.method = b"POST"
+        yield self.request.test_render(self.changeHook)
+        self.assertEqual(
+            [change['project'] for change in self.changeHook.master.data.updates.changesAdded],
+            expected_projects,
+        )
+
+    async def test_push_project_in_url(self) -> None:
+        await self._check_project_in_url(
+            gitJsonPayload, b"Push Hook", b'my-project', ['my-project', 'my-project']
+        )
+
+    async def test_push_empty_project_in_url(self) -> None:
+        await self._check_project_in_url(
+            gitJsonPayload, b"Push Hook", b'', ['Diaspora', 'Diaspora']
+        )
+
+    async def test_push_tag_project_in_url(self) -> None:
+        await self._check_project_in_url(
+            gitJsonPayloadTag, b"Tag Push Hook", b'my-project', ['my-project', 'my-project']
+        )
+
+    async def test_merge_request_project_in_url(self) -> None:
+        await self._check_project_in_url(
+            gitJsonPayloadMR_open, b"Merge Request Hook", b'my-project', ['my-project']
+        )
+
+    async def test_merge_request_comment_project_in_url(self) -> None:
+        await self._check_project_in_url(
+            gitJsonPayloadMR_commented, b"Note Hook", b'my-project', ['my-project']
+        )
+
+    async def test_closed_merge_request_project_in_url(self) -> None:
+        await self._check_project_in_url(
+            gitJsonPayloadMR_close, b"Merge Request Hook", b'my-project', []
+        )
+
+    @defer.inlineCallbacks
     def testGitWithChange_WithCodebaseToo(self) -> InlineCallbacksType[None]:
         self.request = FakeRequest(content=gitJsonPayload)
         self.request.uri = b"/change_hook/gitlab"

@@ -55,11 +55,90 @@ class TestGit(
     sourcesteps.SourceStepMixin, config.ConfigErrorsMixin, TestReactorMixin, unittest.TestCase
 ):
     stepClass = git.Git
+    SHA256_REV = '7229eab1bb426b3e002cdcff7baea9c1d2379afc4e564ca9f64ae6c3b774573d'
 
     def setUp(self) -> defer.Deferred[None]:  # type: ignore[override]
         self.setup_test_reactor()
         self.sourceName = self.stepClass.__name__
         return self.setup_test_build_step()
+
+    def _setup_full_clone(self, revision: str | None = None) -> None:
+        repourl = 'http://github.com/buildbot/buildbot.git'
+        self.setup_step(
+            self.stepClass(repourl=repourl, mode='full', method='clean'),
+            {'revision': revision} if revision else None,
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 2.45.0')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files().exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'clone', repourl, '.', '--progress']).exit(
+                0
+            ),
+        )
+
+    def _expect_sha256_checkout(self) -> None:
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', self.SHA256_REV]).exit(
+                0
+            ),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout(self.SHA256_REV)
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        self.expect_property('got_revision', self.SHA256_REV, self.sourceName)
+
+    def test_mode_full_sha256_revision(self) -> defer.Deferred[None]:
+        self._setup_full_clone(self.SHA256_REV)
+        self._expect_sha256_checkout()
+        return self.run_step()
+
+    def test_mode_incremental_sha256_revision_cached(self) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='incremental',
+            ),
+            {'revision': self.SHA256_REV},
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 2.45.0')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', '--no-lazy-fetch', 'cat-file', '-e', self.SHA256_REV],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--local', '--get', '--bool', 'buildbot.sparseCheckout'],
+            ).exit(1),
+        )
+        self._expect_sha256_checkout()
+        return self.run_step()
+
+    @parameterized.expand([
+        ('invalid_length_50', '0' * 50),
+        ('non_hex_64', 'z' * 64),
+        ('non_hex_40', 'g' * 40),
+    ])
+    def test_mode_full_invalid_revision(
+        self, _name: str, bad_revision: str
+    ) -> defer.Deferred[None]:
+        self._setup_full_clone()
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout(bad_revision)
+            .exit(0),
+        )
+        self.expect_outcome(result=FAILURE)
+        self.expect_no_property('got_revision')
+        return self.run_step()
 
     def test_mode_full_filters_2_26(self) -> defer.Deferred[None]:
         self.setup_step(
@@ -238,6 +317,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -300,6 +380,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -341,6 +422,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -420,6 +502,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -480,6 +563,7 @@ class TestGit(
                     '--filter',
                     'tree:0',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -530,6 +614,7 @@ class TestGit(
                     '--filter',
                     'tree:0',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -587,6 +672,7 @@ class TestGit(
                     '--filter',
                     'tree:0',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -597,6 +683,117 @@ class TestGit(
             .exit(0),
         )
         self.expect_outcome(result=SUCCESS)
+        return self.run_step()
+
+    @parameterized.expand([
+        ('promisor_write', 0),
+        ('filter_write', 1),
+    ])
+    def test_mode_incremental_filters_config_write_failure_2_27(
+        self, name: str, failing_write: int
+    ) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='incremental',
+                filters=['tree:0'],
+                clobberOnFailure=True,
+            )
+        )
+        writes = [
+            ['git', 'config', 'remote.origin.promisor', 'true'],
+            ['git', 'config', 'remote.origin.partialclonefilter', 'tree:0'],
+        ]
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 2.27.0')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.promisor'],
+            ).exit(1),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.partialclonefilter'],
+            ).exit(1),
+            *[ExpectShell(workdir='wkdir', command=w).exit(0) for w in writes[:failing_write]],
+            ExpectShell(workdir='wkdir', command=writes[failing_write]).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    '--filter',
+                    'tree:0',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        return self.run_step()
+
+    @parameterized.expand([
+        ('promisor_write', 0),
+        ('filter_write', 1),
+    ])
+    def test_mode_full_refs_branch_filters_config_write_failure_2_27(
+        self, name: str, failing_write: int
+    ) -> defer.Deferred[None]:
+        # after a refs/ clone, a failed fetch ends the step without clobbering,
+        # and so does a failed config write
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='clean',
+                branch='refs/changes/34/1234/1',
+                filters=['tree:0'],
+                clobberOnFailure=True,
+            )
+        )
+        writes = [
+            ['git', 'config', 'remote.origin.promisor', 'true'],
+            ['git', 'config', 'remote.origin.partialclonefilter', 'tree:0'],
+        ]
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 2.27.0')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files().exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    '--no-checkout',
+                    '--filter',
+                    'tree:0',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.promisor'],
+            ).exit(1),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.partialclonefilter'],
+            ).exit(1),
+            *[ExpectShell(workdir='wkdir', command=w).exit(0) for w in writes[:failing_write]],
+            ExpectShell(workdir='wkdir', command=writes[failing_write]).exit(1),
+        )
+        self.expect_outcome(result=FAILURE)
         return self.run_step()
 
     @parameterized.expand([
@@ -643,6 +840,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     pull_url,
                     'HEAD',
                 ],
@@ -657,6 +855,168 @@ class TestGit(
             'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
         )
         return self.run_step()
+
+    def test_mode_full_clean_failure_fails_without_clobber(self) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='clean',
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(1),
+        )
+        self.expect_outcome(result=FAILURE)
+        return self.run_step()
+
+    async def test_mode_full_clean_failure_clobbers_when_configured(self) -> None:
+        step = self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='clean',
+                clobberOnFailure=True,
+                submodules=True,
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir', command=['git', 'submodule', 'update', '--init', '--recursive']
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        self.expect_property(
+            'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
+        )
+        await self.run_step()
+        self.assertIn('git clean failed, clobbering', step.logs['stdio'].header)
+
+    def test_mode_full_clean_retry_fetch_succeeds(self) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='clean',
+                retryFetch=True,
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(1),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'FETCH_HEAD']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        self.expect_property(
+            'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
+        )
+        return self.run_step()
+
+    async def test_mode_full_clean_fetch_failure_clobbers_when_configured(self) -> None:
+        step = self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='clean',
+                clobberOnFailure=True,
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        self.expect_property(
+            'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
+        )
+        await self.run_step()
+        self.assertIn('fetch or checkout failed, clobbering', step.logs['stdio'].header)
 
     def test_mode_full_clean_progress_False(self) -> defer.Deferred[None]:
         self.setup_step(
@@ -682,6 +1042,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--tags',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -736,6 +1097,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -792,6 +1154,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -863,6 +1226,7 @@ class TestGit(
                     'git',
                     'fetch',
                     '-f',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -945,6 +1309,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1014,6 +1379,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1097,6 +1463,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--tags',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1180,6 +1547,7 @@ class TestGit(
                     'git',
                     'fetch',
                     '-f',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1256,6 +1624,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1296,6 +1665,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1351,6 +1721,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1408,6 +1779,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1474,6 +1846,7 @@ class TestGit(
                     'git',
                     'fetch',
                     '-f',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1521,6 +1894,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1562,6 +1936,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1625,6 +2000,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1684,6 +2060,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1739,6 +2116,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'test-branch',
                 ],
@@ -1779,6 +2157,7 @@ class TestGit(
                     '-f',
                     '--tags',
                     "--progress",
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -1852,6 +2231,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -2020,6 +2400,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -2069,6 +2450,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -2277,6 +2659,7 @@ class TestGit(
                     '-f',
                     '--depth',
                     '1',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'test-branch',
                 ],
@@ -2319,6 +2702,7 @@ class TestGit(
                     'git',
                     'fetch',
                     '-f',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'test-branch',
                 ],
@@ -2356,6 +2740,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -2396,6 +2781,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -2428,6 +2814,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -2507,6 +2894,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'test-branch',
                 ],
@@ -2521,6 +2909,28 @@ class TestGit(
         self.expect_property(
             'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
         )
+        return self.run_step()
+
+    @parameterized.expand([
+        ('branch', 'http://github.com/buildbot/buildbot.git', '--upload-pack=touch /tmp/marker'),
+        ('repourl', '--upload-pack=touch /tmp/marker', 'test-branch'),
+    ])
+    def test_mode_incremental_option_like_value_after_terminator(
+        self, _name: str, repourl: str, branch: str
+    ) -> defer.Deferred[None]:
+        self.setup_step(self.stepClass(repourl=repourl, mode='incremental', branch=branch))
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'fetch', '-f', '--progress', '--', repourl, branch],
+            ).exit(1),
+        )
+        self.expect_outcome(result=FAILURE)
         return self.run_step()
 
     def test_mode_incremental_branch_ssh_key_2_10(self) -> defer.Deferred[None]:
@@ -2562,6 +2972,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'test-branch',
                 ],
@@ -2647,6 +3058,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -2740,10 +3152,85 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
             ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'abcdef01']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        self.expect_property(
+            'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
+        )
+        return self.run_step()
+
+    @parameterized.expand([
+        (
+            '2_44',
+            '2.44.0',
+            [
+                arg
+                for protocol in ('', 'file.', 'git.', 'http.', 'https.', 'ssh.')
+                for arg in ('-c', f'protocol.{protocol}allow=never')
+            ],
+        ),
+        ('2_45', '2.45.0', ['--no-lazy-fetch']),
+    ])
+    def test_mode_incremental_given_revision_not_exists_filters(
+        self, name: str, version: str, cat_file_options: list[str]
+    ) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='incremental',
+                filters=['blob:none'],
+            ),
+            {"revision": 'abcdef01'},
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout(f'git version {version}')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.promisor'],
+            )
+            .stdout('true')
+            .exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--get', 'remote.origin.partialclonefilter'],
+            )
+            .stdout('blob:none')
+            .exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', *cat_file_options, 'cat-file', '-e', 'abcdef01'],
+            ).exit(1),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--filter',
+                    'blob:none',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', '--local', '--get', '--bool', 'buildbot.sparseCheckout'],
+            ).exit(1),
             ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'abcdef01']).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
             .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
@@ -2778,6 +3265,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -2825,6 +3313,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -2875,6 +3364,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -3017,12 +3507,19 @@ class TestGit(
         )
         return self.run_step()
 
-    def test_mode_incremental_retryFetch(self) -> defer.Deferred[None]:
+    @parameterized.expand([
+        ('no_clobber', False),
+        ('clobber_on_failure', True),
+    ])
+    def test_mode_incremental_retryFetch(
+        self, name: str, clobber_on_failure: bool
+    ) -> defer.Deferred[None]:
         self.setup_step(
             self.stepClass(
                 repourl='http://github.com/buildbot/buildbot.git',
                 mode='incremental',
                 retryFetch=True,
+                clobberOnFailure=clobber_on_failure,
             )
         )
 
@@ -3039,6 +3536,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -3051,6 +3549,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -3089,6 +3588,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'test-branch',
                 ],
@@ -3101,12 +3601,73 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'test-branch',
                 ],
             ).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'FETCH_HEAD']).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'checkout', '-B', 'test-branch']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        self.expect_property(
+            'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
+        )
+        return self.run_step()
+
+    def test_mode_incremental_retryFetch_failure_clobbers(self) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='incremental',
+                retryFetch=True,
+                clobberOnFailure=True,
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(1),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
             .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
             .exit(0),
@@ -3139,6 +3700,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -3188,6 +3750,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'test-branch',
                 ],
@@ -3237,6 +3800,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -3292,6 +3856,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -3496,6 +4061,38 @@ class TestGit(
         self.expect_property(
             'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
         )
+        return self.run_step()
+
+    def test_mode_full_clobber_submodule_revision_checkout_fails(self) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='clobber',
+                submodules=True,
+            ),
+            {"revision": 'abcdef01'},
+        )
+
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'abcdef01']).exit(1),
+        )
+        self.expect_outcome(result=FAILURE)
         return self.run_step()
 
     def test_mode_full_clobber_submodule_shallow(self) -> defer.Deferred[None]:
@@ -3704,6 +4301,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -3743,6 +4341,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -3783,6 +4382,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -3856,6 +4456,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -3904,6 +4505,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -4173,6 +4775,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     f'{value}/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -4288,6 +4891,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -4332,6 +4936,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -4365,6 +4970,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -4376,6 +4982,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -4409,6 +5016,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -4421,6 +5029,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -4464,6 +5073,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'http://github.com/buildbot/buildbot.git',
                     'HEAD',
                 ],
@@ -4560,6 +5170,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'https://example.com/test/test.git',
                     'HEAD',
                 ],
@@ -4634,6 +5245,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'https://example.com/test/test.git',
                     'HEAD',
                 ],
@@ -4728,6 +5340,7 @@ class TestGit(
                     'fetch',
                     '-f',
                     '--progress',
+                    '--',
                     'https://example.com/test/test.git',
                     'HEAD',
                 ],
@@ -5086,7 +5699,7 @@ class TestGitPush(
         self.expect_outcome(result=SUCCESS)
         return self.run_step()
 
-    def test_raise_no_git(self) -> None:
+    async def test_raise_no_git(self) -> None:
         @defer.inlineCallbacks
         def _checkFeatureSupport(self: Any) -> InlineCallbacksType[bool]:
             yield  # type: ignore[misc]
@@ -5097,7 +5710,7 @@ class TestGitPush(
         self.patch(self.stepClass, "checkFeatureSupport", _checkFeatureSupport)
         self.setup_step(step)
         self.expect_outcome(result=EXCEPTION)
-        self.run_step()
+        await self.run_step()
         self.flushLoggedErrors(WorkerSetupError)
 
     def test_config_fail_no_branch(self) -> None:
@@ -5315,7 +5928,7 @@ class TestGitTag(TestBuildStepMixin, config.ConfigErrorsMixin, TestReactorMixin,
                 self.stepClass(workdir='wkdir', tagName='myTag', annotated=True, messages="msg")  # type: ignore[arg-type]
             )
 
-    def test_raise_no_git(self) -> None:
+    async def test_raise_no_git(self) -> None:
         @defer.inlineCallbacks
         def _checkFeatureSupport(self: Any) -> InlineCallbacksType[bool]:
             yield  # type: ignore[misc]
@@ -5325,7 +5938,7 @@ class TestGitTag(TestBuildStepMixin, config.ConfigErrorsMixin, TestReactorMixin,
         self.patch(self.stepClass, "checkFeatureSupport", _checkFeatureSupport)
         self.setup_step(step)
         self.expect_outcome(result=EXCEPTION)
-        self.run_step()
+        await self.run_step()
         self.flushLoggedErrors(WorkerSetupError)
 
 
@@ -5551,7 +6164,7 @@ class TestGitCommit(
         with self.assertRaisesConfigError("GitCommit: messages must be a list"):
             self.stepClass(workdir='wkdir', paths=self.path_list, messages="my message")  # type: ignore[arg-type]
 
-    def test_raise_no_git(self) -> None:
+    async def test_raise_no_git(self) -> None:
         @defer.inlineCallbacks
         def _checkFeatureSupport(self: Any) -> InlineCallbacksType[bool]:
             yield  # type: ignore[misc]
@@ -5561,5 +6174,5 @@ class TestGitCommit(
         self.patch(self.stepClass, "checkFeatureSupport", _checkFeatureSupport)
         self.setup_step(step)
         self.expect_outcome(result=EXCEPTION)
-        self.run_step()
+        await self.run_step()
         self.flushLoggedErrors(WorkerSetupError)

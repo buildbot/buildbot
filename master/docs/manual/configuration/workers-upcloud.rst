@@ -80,7 +80,7 @@ UUID is not currently supported.
 The ``api_username`` and ``api_password`` are for the sub-account you created on UpCloud.
 
 ``hostconfig`` can be used to set various aspects about the created host.
- - ``zone`` is a valid execution zone in UpCloud environment, check their `API documentation <https://developers.upcloud.com/>` for valid values.
+ - ``zone`` is a valid execution zone in UpCloud environment, check their `API documentation <https://developers.upcloud.com/>`_ for valid values.
  - ``plan`` is a valid pre-configured machine specification, or custom if you want to define your own.
    See their API documentation for valid values
  - ``user_data`` field is used to specify startup script to run on the host.

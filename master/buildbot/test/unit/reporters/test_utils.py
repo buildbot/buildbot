@@ -19,6 +19,7 @@ import datetime
 import textwrap
 from typing import TYPE_CHECKING
 from typing import Any
+from unittest.mock import patch
 
 from dateutil.tz import tzutc
 from parameterized import parameterized
@@ -35,6 +36,8 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import logging
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from buildbot.db.changes import ChangeModel
     from buildbot.util.twisted import InlineCallbacksType
 
@@ -76,6 +79,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                 workerid=13,
                 masterid=92,
                 results=FAILURE,
+                complete_at=1304262223,
             ),
             fakedb.Build(
                 id=19,
@@ -85,6 +89,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                 workerid=13,
                 masterid=92,
                 results=RETRY,
+                complete_at=1304262223,
             ),
             fakedb.Build(
                 id=20,
@@ -94,6 +99,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                 workerid=13,
                 masterid=92,
                 results=SUCCESS,
+                complete_at=1304262223,
             ),
             fakedb.Build(
                 id=21,
@@ -103,6 +109,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                 workerid=13,
                 masterid=92,
                 results=SUCCESS,
+                complete_at=1304262223,
             ),
             fakedb.Build(
                 id=22,
@@ -112,6 +119,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                 workerid=13,
                 masterid=92,
                 results=SUCCESS,
+                complete_at=1304262223,
             ),
             fakedb.BuildsetSourceStamp(buildsetid=98, sourcestampid=234),
             fakedb.SourceStamp(id=234),
@@ -188,6 +196,26 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         }
         self.assertEqual(utils.should_attach_log(log_config, log), expected)
 
+    @parameterized.expand([
+        ('add_logs_unset', None, ['b'], ['b']),
+        ('add_logs_false', False, True, True),
+        ('add_logs_true', True, False, True),
+        ('formatter_true', ['a'], True, True),
+        ('formatter_false', ['a'], False, ['a']),
+        ('both_lists', ['a'], ['b'], ['a', 'b']),
+        ('add_logs_empty', [], False, []),
+    ])
+    def test_resolve_want_log_content(
+        self,
+        name: str,
+        add_logs: list[str] | bool | None,
+        formatter_want_logs_content: list[str] | bool,
+        expected: list[str] | bool,
+    ) -> None:
+        self.assertEqual(
+            utils._resolve_want_log_content(add_logs, formatter_want_logs_content), expected
+        )
+
     @defer.inlineCallbacks
     def test_getDetailsForBuildset(self) -> InlineCallbacksType[None]:
         yield self.setupDb()
@@ -217,6 +245,43 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         # make sure prev_build was computed
         self.assertEqual(build1['prev_build']['buildid'], 18)
         self.assertEqual(build2['prev_build']['buildid'], 20)
+
+    def record_data_queries(self) -> list[tuple[tuple[Any, ...], list[tuple[str, str, Any]]]]:
+        data_get = self.master.data.get
+        queries: list[tuple[tuple[Any, ...], list[tuple[str, str, Any]]]] = []
+
+        def recording_get(path: tuple[Any, ...], *args: Any, **kwargs: Any) -> defer.Deferred[Any]:
+            filters = kwargs.get('filters') or []
+            queries.append((path, [(f.field, f.op, f.values) for f in filters]))
+            return data_get(path, *args, **kwargs)
+
+        self.patch(self.master.data, 'get', recording_get)
+        return queries
+
+    async def test_get_details_for_buildset_fetches_builds_in_one_query(self) -> None:
+        await self.setupDb()
+        queries = self.record_data_queries()
+
+        res = await utils.getDetailsForBuildset(self.master, 98)
+
+        self.assertEqual(
+            [query for query in queries if 'builds' in query[0]],
+            [(('builds',), [('buildrequestid', 'eq', [11, 12])])],
+        )
+        self.assertEqual([build['buildid'] for build in res['builds']], [20, 21])
+
+    async def test_get_details_for_builds_fetches_builders_in_one_query(self) -> None:
+        await self.setupDb()
+        buildset = await self.master.data.get(('buildsets', 97))
+        builds = [await self.master.data.get(('builds', _id)) for _id in (18, 19, 22)]
+        queries = self.record_data_queries()
+
+        await utils.getDetailsForBuilds(self.master, buildset, builds)
+
+        self.assertEqual(queries, [(('builders',), [('builderid', 'eq', [80, 81])])])
+        self.assertEqual(
+            [build['builder']['name'] for build in builds], ['Builder1', 'Builder1', 'Builder2']
+        )
 
     @defer.inlineCallbacks
     def test_getDetailsForBuild(self) -> InlineCallbacksType[None]:
@@ -271,6 +336,111 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
             build1['steps'][0]['logs'][0]['url'],
             'http://localhost:8080/#/builders/80/builds/2/steps/29/logs/stdio',
         )
+
+    async def test_get_details_for_builds_fetches_only_missing_builders(self) -> None:
+        await self.setupDb()
+        buildset = await self.master.data.get(('buildsets', 97))
+        builds = [await self.master.data.get(('builds', _id)) for _id in (18, 19, 22)]
+        builds[2]['builder'] = {'builderid': 81, 'name': 'prefetched'}
+
+        with patch.object(self.master.data, 'get', wraps=self.master.data.get) as data_get:
+            await utils.getDetailsForBuilds(self.master, buildset, builds)
+
+        self.assertEqual(
+            [
+                (c.args[0], [(f.field, f.op, f.values) for f in c.kwargs['filters']])
+                for c in data_get.call_args_list
+            ],
+            [(('builders',), [('builderid', 'eq', [80])])],
+        )
+        self.assertEqual(
+            [build['builder']['name'] for build in builds], ['Builder1', 'Builder1', 'prefetched']
+        )
+
+    @parameterized.expand([
+        ('properties', 'properties'),
+        ('steps', 'steps'),
+        ('logs', 'logs'),
+        ('log_contents', 'contents'),
+    ])
+    async def test_get_details_for_buildset_propagates_fetch_error(
+        self, name: str, failing_endpoint: str
+    ) -> None:
+        await self.setupDb()
+        data_get = self.master.data.get
+
+        def failing_get(path: tuple[Any, ...], *args: Any, **kwargs: Any) -> defer.Deferred[Any]:
+            if path[-1] == failing_endpoint:
+                return defer.fail(RuntimeError('db error'))
+            return data_get(path, *args, **kwargs)
+
+        with patch.object(self.master.data, 'get', side_effect=failing_get):
+            with self.assertRaises(RuntimeError):
+                await utils.getDetailsForBuildset(
+                    self.master, 98, want_properties=True, want_logs_content=True
+                )
+
+    async def test_get_details_for_buildset_limits_parallel_fetches(self) -> None:
+        await self.setupDb()
+        data_get = self.master.data.get
+        queued: list[tuple[defer.Deferred[Any], Callable[[], defer.Deferred[Any]]]] = []
+        # the buildset and its build requests are fetched once, outside the limiter
+        unlimited_paths = {('buildsets', 98), ('buildrequests',), ('builds',), ('builders',)}
+
+        def queued_get(path: tuple[Any, ...], *args: Any, **kwargs: Any) -> defer.Deferred[Any]:
+            d: defer.Deferred[Any] = defer.Deferred()
+            if path in unlimited_paths:
+                data_get(path, *args, **kwargs).chainDeferred(d)
+            else:
+                queued.append((d, lambda: data_get(path, *args, **kwargs)))
+            return d
+
+        with patch.object(utils, 'REPORT_DETAIL_FETCH_CONCURRENCY', 1):
+            with patch.object(self.master.data, 'get', side_effect=queued_get):
+                details = utils.getDetailsForBuildset(
+                    self.master,
+                    98,
+                    want_properties=True,
+                    want_previous_build=True,
+                    want_logs_content=True,
+                )
+                max_in_flight = 0
+                while queued:
+                    max_in_flight = max(max_in_flight, len(queued))
+                    d, get = queued.pop(0)
+                    _ = get().chainDeferred(d)
+                res = await details
+
+        self.assertEqual(max_in_flight, 1)
+        first_build = min(res['builds'], key=lambda build: build['buildid'])
+        self.assertIn('content', first_build['steps'][0]['logs'][0])
+
+    async def test_get_details_for_buildset_limits_each_call_separately(self) -> None:
+        await self.setupDb()
+        data_get = self.master.data.get
+        queued: list[tuple[defer.Deferred[Any], Callable[[], defer.Deferred[Any]]]] = []
+        unlimited_paths = {('buildsets', 98), ('buildrequests',), ('builds',), ('builders',)}
+
+        def queued_get(path: tuple[Any, ...], *args: Any, **kwargs: Any) -> defer.Deferred[Any]:
+            d: defer.Deferred[Any] = defer.Deferred()
+            if path in unlimited_paths:
+                data_get(path, *args, **kwargs).chainDeferred(d)
+            else:
+                queued.append((d, lambda: data_get(path, *args, **kwargs)))
+            return d
+
+        with patch.object(utils, 'REPORT_DETAIL_FETCH_CONCURRENCY', 1):
+            with patch.object(self.master.data, 'get', side_effect=queued_get):
+                details = [
+                    utils.getDetailsForBuildset(self.master, 98, want_logs_content=True)
+                    for _ in range(2)
+                ]
+                # one held fetch per call: a call doesn't wait for another call's slots
+                self.assertEqual(len(queued), 2)
+                while queued:
+                    d, get = queued.pop(0)
+                    _ = get().chainDeferred(d)
+                await defer.gatherResults(details, consumeErrors=True)
 
     @defer.inlineCallbacks
     def test_get_details_for_buildset_all(self) -> InlineCallbacksType[None]:
@@ -332,8 +502,8 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                             ],
                             'submitted_at': 12345678,
                         },
-                        'complete': False,
-                        'complete_at': None,
+                        'complete': True,
+                        'complete_at': datetime.datetime(2011, 5, 1, 15, 3, 43, tzinfo=tzutc()),
                         "locks_duration_s": 0,
                         'masterid': 92,
                         'number': 2,
@@ -341,8 +511,8 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                             'builderid': 80,
                             'buildid': 18,
                             'buildrequestid': 9,
-                            'complete': False,
-                            'complete_at': None,
+                            'complete': True,
+                            'complete_at': datetime.datetime(2011, 5, 1, 15, 3, 43, tzinfo=tzutc()),
                             "locks_duration_s": 0,
                             'masterid': 92,
                             'number': 0,
@@ -458,8 +628,8 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                             ],
                             'submitted_at': 12345678,
                         },
-                        'complete': False,
-                        'complete_at': None,
+                        'complete': True,
+                        'complete_at': datetime.datetime(2011, 5, 1, 15, 3, 43, tzinfo=tzutc()),
                         "locks_duration_s": 0,
                         'masterid': 92,
                         'number': 3,
@@ -467,8 +637,8 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                             'builderid': 80,
                             'buildid': 20,
                             'buildrequestid': 11,
-                            'complete': False,
-                            'complete_at': None,
+                            'complete': True,
+                            'complete_at': datetime.datetime(2011, 5, 1, 15, 3, 43, tzinfo=tzutc()),
                             "locks_duration_s": 0,
                             'masterid': 92,
                             'number': 2,
@@ -629,47 +799,59 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         res = yield utils.get_responsible_users_for_buildset(self.master, 99)
         self.assertEqual(sorted(res), sorted([]))
 
-    @defer.inlineCallbacks
-    def test_getPreviousBuild(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        build = yield self.master.data.get(("builds", 21))
-        res = yield utils.getPreviousBuild(self.master, build)
-        self.assertEqual(res['buildid'], 20)
-
-    @defer.inlineCallbacks
-    def test_getPreviousBuildWithRetry(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        build = yield self.master.data.get(("builds", 20))
-        res = yield utils.getPreviousBuild(self.master, build)
-        self.assertEqual(res['buildid'], 18)
-
-    @defer.inlineCallbacks
-    def test_getPreviousBuildSkipsIncomplete(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        yield self.master.db.insert_test_data([
-            fakedb.BuildRequest(id=14, buildsetid=99, builderid=81),
+    async def insert_previous_build_candidates(self, builds: list[tuple[int, int | None]]) -> None:
+        await self.master.db.insert_test_data([
+            fakedb.Master(id=92),
+            fakedb.Worker(id=13, name='wrk'),
+            fakedb.Buildset(id=97, results=SUCCESS),
+            fakedb.Builder(id=82, name='Builder3'),
+            fakedb.Builder(id=83, name='Builder4'),
+            fakedb.BuildRequest(id=9, buildsetid=97, builderid=82),
+            # build from other builder
             fakedb.Build(
-                id=23,
-                number=2,
-                builderid=81,
-                buildrequestid=14,
-                workerid=13,
-                masterid=92,
-                results=None,
-            ),
-            fakedb.Build(
-                id=24,
-                number=3,
-                builderid=81,
-                buildrequestid=14,
+                id=99,
+                number=9,
+                builderid=83,
+                buildrequestid=9,
                 workerid=13,
                 masterid=92,
                 results=SUCCESS,
+                complete_at=1,
+            ),
+            *(
+                fakedb.Build(
+                    id=100 + number,
+                    number=number,
+                    builderid=82,
+                    buildrequestid=9,
+                    workerid=13,
+                    masterid=92,
+                    results=results,
+                    complete_at=None if results is None else 1,
+                )
+                for number, results in builds
             ),
         ])
-        build = yield self.master.data.get(("builds", 24))
-        res = yield utils.getPreviousBuild(self.master, build)
-        self.assertEqual(res['buildid'], 22)
+
+    @parameterized.expand([
+        ('immediately_previous', [(1, FAILURE), (2, SUCCESS), (3, SUCCESS)], 2),
+        ('skips_retry', [(1, FAILURE), (2, RETRY), (3, SUCCESS)], 1),
+        ('skips_unfinished', [(1, FAILURE), (2, None), (3, SUCCESS)], 1),
+        ('ignores_later_builds', [(1, FAILURE), (2, SUCCESS), (3, SUCCESS), (4, FAILURE)], 2),
+        ('none_before', [(2, RETRY), (3, SUCCESS)], None),
+    ])
+    async def test_getPreviousBuild(
+        self, name: str, builds: list[tuple[int, int | None]], expected_number: int | None
+    ) -> None:
+        await self.insert_previous_build_candidates(builds)
+        build = await self.master.data.get(("builds", 103))
+
+        prev_build = await utils.getPreviousBuild(self.master, build)
+
+        self.assertEqual(
+            prev_build and (prev_build['builderid'], prev_build['number']),
+            expected_number and (82, expected_number),
+        )
 
 
 class TestURLUtils(TestReactorMixin, unittest.TestCase):

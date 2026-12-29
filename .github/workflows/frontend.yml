@@ -35,6 +35,9 @@ jobs:
 
     steps:
       - uses: "actions/checkout@v7"
+        with:
+          # tags let setuptools-scm version the packages above the www packages' buildbot pin
+          fetch-depth: 0
       - uses: "actions/setup-node@v7"
         with:
           node-version: 24
@@ -44,7 +47,7 @@ jobs:
       - uses: "actions/setup-python@v7"
         with:
           python-version: "${{ matrix.python-version }}"
-      - uses: "astral-sh/setup-uv@v10.4.0"
+      - uses: "astral-sh/setup-uv@v10.4.2"
 
       - name: "maketarballs"
         run: make tarballs
@@ -83,7 +86,7 @@ jobs:
       - uses: "actions/setup-python@v7"
         with:
           python-version: "${{ matrix.python-version }}"
-      - uses: "astral-sh/setup-uv@v10.4.0"
+      - uses: "astral-sh/setup-uv@v10.4.2"
 
       - uses: "actions/download-artifact@v8"
         with:
@@ -94,7 +97,7 @@ jobs:
         run: cd e2e && npm ci
       - name: "Install Playwright browsers"
         timeout-minutes: 10
-        run: cd e2e && npx playwright install --with-deps chromium firefox
+        run: cd e2e && npx playwright install chromium firefox
 
       - name: "e2e"
         run: ./common/smokedist-react.sh ${{ matrix.dist }}

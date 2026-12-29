@@ -24,7 +24,6 @@ import {
   Buildset,
   useDataAccessor,
   useDataApiQuery,
-  SKIPPED,
   results2text,
 } from 'buildbot-data-js';
 import {BadgeStatus} from 'buildbot-ui';
@@ -64,8 +63,9 @@ export const BuildRequestSummary = observer(({buildrequestid}: BuildRequestSumma
     />
   ));
 
-  const isRequestSkipped = buildRequest?.results === SKIPPED;
-  const requestResultClass = isRequestSkipped ? 'results_SKIPPED' : 'results_PENDING';
+  const requestResultClass = buildRequest?.complete
+    ? `results_${results2text(buildRequest)}`
+    : 'results_PENDING';
 
   const renderBuildRequestDetails = () => {
     if (buildRequest === null) {
@@ -82,7 +82,7 @@ export const BuildRequestSummary = observer(({buildrequestid}: BuildRequestSumma
           <Link to={`/buildrequests/${buildrequestid}`}>{buildrequestid}</Link>| {reason}
         </div>
         <div className="flex-grow-1 text-right">
-          {!isRequestSkipped ? <span>waiting for available worker and locks</span> : <></>}
+          {!buildRequest.complete ? <span>waiting for available worker and locks</span> : <></>}
           <BadgeStatus className={requestResultClass}>{results2text(buildRequest)}</BadgeStatus>
         </div>
       </>

@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from twisted.internet import defer
+from unidiff import PatchSet
 
-from buildbot import config
 from buildbot.process import buildstep
 from buildbot.process import logobserver
 from buildbot.process import results
@@ -38,13 +38,6 @@ class GitDiffInfo(buildstep.ShellMixin, buildstep.BuildStep):
     def __init__(
         self, compareToRef: str = 'master', dataName: str = 'diffinfo-master', **kwargs: Any
     ) -> None:
-        try:
-            from unidiff import PatchSet  # noqa: PLC0415
-
-            _ = PatchSet  # silence pylint
-        except ImportError:
-            config.error('unidiff package must be installed in order to use GitDiffInfo')
-
         kwargs = self.setupShellMixin(kwargs, prohibitArgs=['command'])
         super().__init__(**kwargs)
         self._compare_to_ref = compareToRef
@@ -99,8 +92,6 @@ class GitDiffInfo(buildstep.ShellMixin, buildstep.BuildStep):
 
         if cmd.results() != results.SUCCESS:
             return cmd.results()
-
-        from unidiff import PatchSet  # noqa: PLC0415
 
         patchset = PatchSet(self._observer.getStdout(), metadata_only=True)
 

@@ -22,7 +22,8 @@ export class Stream<T> {
   }
 
   push(data: T) {
-    for (const listener of this.listeners) {
+    // listeners may unsubscribe while being called
+    for (const listener of [...this.listeners]) {
       listener(data);
     }
   }

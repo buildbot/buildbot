@@ -119,7 +119,7 @@ class Obfuscated(Generic[StrOrBytesType]):
             rv = []
             for elt in command:
                 if isinstance(elt, Obfuscated):
-                    rv.append(elt.real)
+                    rv.append(Obfuscated.to_text(elt.real))
                 else:
                     rv.append(Obfuscated.to_text(elt))
         return rv
@@ -139,7 +139,7 @@ class Obfuscated(Generic[StrOrBytesType]):
             rv = []
             for elt in command:
                 if isinstance(elt, Obfuscated):
-                    rv.append(elt.fake)
+                    rv.append(Obfuscated.to_text(elt.fake))
                 else:
                     rv.append(Obfuscated.to_text(elt))
         return rv

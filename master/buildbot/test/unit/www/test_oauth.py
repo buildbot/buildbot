@@ -588,6 +588,28 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
         rsrc.auth.getLoginURL.assert_called_once()
 
     @defer.inlineCallbacks
+    def test_loginResource_redirect(self) -> InlineCallbacksType[None]:
+        auth = yield self.setup_github_auth()
+        auth.verifyCode = mock.Mock(side_effect=lambda code: defer.succeed({"username": "bar"}))
+        rsrc = auth.getLoginResource()
+
+        res = yield self.render_resource(rsrc, b'/?redirect=%2Fbuilders%2F1')
+        self.assertEqual(
+            res,
+            {
+                'redirected': b"https://github.com/login/oauth/authorize?client_id=ghclientID&"
+                b"redirect_uri=h%3A%2Fa%2Fb%2Fauth%2Flogin&response_type=code&"
+                b"scope=user%3Aemail+read%3Aorg&"
+                b"state=redirect%3D%252Fbuilders%252F1"
+            },
+        )
+
+        # the provider sends the user back with the same state
+        res = yield self.render_resource(rsrc, b'/?code=code!&state=redirect%3D%252Fbuilders%252F1')
+        auth.verifyCode.assert_called_once_with(b"code!")
+        self.assertEqual(res, {'redirected': b'h:/a/b/#/builders/1'})
+
+    @defer.inlineCallbacks
     def test_getConfig_github(self) -> InlineCallbacksType[None]:
         auth = yield self.setup_github_auth()
         self.assertEqual(

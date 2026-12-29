@@ -16,8 +16,23 @@ body,
   margin-bottom: 15px;
 }
 
-// Portal overrides (tooltips, popovers) are injected at runtime by ThemeManager.ts
-// to guarantee they load after all other stylesheets.
+.tooltip {
+  --bs-tooltip-bg: var(--bb-muted-text-color);
+  --bs-tooltip-color: var(--bb-text-color);
+  --bs-tooltip-opacity: 1;
+}
+
+.tooltip-inner {
+  background-color: var(--bb-background-color);
+  border: 1px solid var(--bs-tooltip-bg);
+}
+
+.popover {
+  --bs-popover-bg: var(--bb-background-color);
+  --bs-popover-border-color: var(--bb-border-color);
+  --bs-popover-header-bg: var(--bb-card-bg-color);
+  --bs-popover-body-color: var(--bb-text-color);
+}
 
 .noselect {
   -webkit-touch-callout: none;

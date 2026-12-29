@@ -22,6 +22,7 @@ from typing import Any
 from typing import Callable
 
 from twisted.internet import defer
+from twisted.python import log
 
 from buildbot.process import buildstep
 from buildbot.process import remotecommand
@@ -267,7 +268,7 @@ class CompositeStepMixin:
         if timeout:
             cmd_args['timeout'] = timeout
         if self.workerVersionIsOlderThan('rmfile', '3.1'):  # type: ignore[attr-defined]
-            cmd_args['dir'] = os.path.abspath(path)
+            cmd_args['dir'] = cmd_args.pop('path')
             return self.runRemoteCommand('rmdir', cmd_args, **kwargs)
         return self.runRemoteCommand('rmfile', cmd_args, **kwargs)
 
@@ -314,14 +315,23 @@ class CompositeStepMixin:
             **kwargs,
         )
 
-    def getFileContentFromWorker(self, filename: str, abandonOnFailure: bool = False) -> Any:
+    def getFileContentFromWorker(
+        self,
+        filename: str,
+        abandonOnFailure: bool = False,
+        maxsize: int | None = None,
+    ) -> Any:
+        if maxsize is not None and maxsize <= 0:
+            raise ValueError(f"maxsize must be a positive integer, got {maxsize}")
         self.checkWorkerHasCommand("uploadFile")  # type: ignore[attr-defined]
-        fileWriter = remotetransfer.StringFileWriter()
+        # we use maxsize to limit the amount of data on both sides
+        fileWriter = remotetransfer.StringFileWriter(maxsize)
         # default arguments
         args: dict[str, Any] = {
             'workdir': self.workdir,  # type: ignore[attr-defined]
             'writer': fileWriter,
-            'maxsize': None,
+            # the worker fails a file of exactly maxsize bytes, so allow it one more byte
+            'maxsize': None if maxsize is None else maxsize + 1,
             'blocksize': 32 * 1024,
         }
 
@@ -331,12 +341,17 @@ class CompositeStepMixin:
             args['workersrc'] = filename
 
         def commandComplete(cmd: Any) -> Any:
-            if cmd.didFail():
+            if fileWriter.truncated:
+                log.msg(f"worker sent more than maxsize={maxsize} bytes of {filename!r}")
+
+            if fileWriter.truncated or cmd.didFail():
+                if abandonOnFailure:
+                    raise buildstep.BuildStepFailed()
                 return None
             return fileWriter.buffer
 
         return self.runRemoteCommand(
-            'uploadFile', args, abandonOnFailure=abandonOnFailure, evaluateCommand=commandComplete
+            'uploadFile', args, abandonOnFailure=False, evaluateCommand=commandComplete
         )
 
     def downloadFileContentToWorker(

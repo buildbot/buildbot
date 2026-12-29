@@ -65,7 +65,7 @@ Monotone step takes the following arguments:
 
    ``fresh``
       This remove all other files except those tracked by Monotone.
-      It will remove all the files that appear in :command:`mtn ls ignored` and :command:`mtn ls unknows`.
+      It will remove all the files that appear in :command:`mtn ls ignored` and :command:`mtn ls unknown`.
       Then pull and update similar to ``clean``
 
    ``copy``

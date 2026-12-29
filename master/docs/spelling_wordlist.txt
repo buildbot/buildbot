@@ -519,6 +519,7 @@ logout
 Logout
 logwatcher
 lookup
+lookups
 loopback
 lossless
 lru
@@ -721,6 +722,7 @@ reconfigurable
 reconfigures
 reconfiguring
 reconnection
+refactor
 refactored
 refactoring
 Refactoring
@@ -908,6 +910,7 @@ tls
 Todo
 tokenUri
 tooltip
+tooltips
 topbar
 topicmatch
 trac

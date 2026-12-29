@@ -1,0 +1,1 @@
+Fixed obfuscated command arguments being passed incorrectly and shown in step logs with workers connected with MessagePack. Workers need to be upgraded.

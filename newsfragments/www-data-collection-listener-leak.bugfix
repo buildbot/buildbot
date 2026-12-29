@@ -1,0 +1,1 @@
+Fixed a memory leak in the web UI, which kept processing events for data that was no longer displayed.

@@ -1,0 +1,1 @@
+Fixed removing a file on workers older than 0.9.8, where the ``rmdir`` fallback received a path made absolute on the master instead of the path as given.

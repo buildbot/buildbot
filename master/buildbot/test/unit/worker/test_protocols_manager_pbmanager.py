@@ -59,7 +59,7 @@ class TestPBManager(unittest.TestCase):
         self.pbm = PBManager()
         yield self.pbm.setServiceParent(FakeMaster())
 
-        self.pbm.startService()
+        yield self.pbm.startService()
         self.addCleanup(self.pbm.stopService)
 
         self.connections: list[str] = []

@@ -86,6 +86,16 @@ export default defineConfig({
           dest: '',
           rename: {stripBase: true, name: 'browser-warning.css'},
         },
+        {
+          src: 'src/styles/themes/*.css',
+          dest: 'themes',
+          rename: {stripBase: true},
+        },
+        {
+          src: 'src/styles/themes/*.css',
+          dest: 'themes/builtin',
+          rename: {stripBase: true},
+        },
       ],
     }),
     checker({typescript: true, eslint: {lintCommand: 'eslint', useFlatConfig: true}}),
@@ -96,14 +106,14 @@ export default defineConfig({
   // path prefix, like my-domain.com/custom-buildbot-path/
   base: './',
   build: {
-    target: ['es2020'],
+    // keep in sync with base/public/browser-warning-list.js
+    target: ['es2022'],
     outDir: outDir,
     emptyOutDir: true,
   },
   css: {
     preprocessorOptions: {
       scss: {
-        api: 'modern-compiler',
         quietDeps: true,
       },
     },

@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: "actions/checkout@v7"
-      - uses: "astral-sh/setup-uv@v10.4.0"
+      - uses: "astral-sh/setup-uv@v10.4.2"
       - run: uv lock --check
       - run: uv lock --check --project worker
 
@@ -76,6 +76,10 @@ jobs:
         run: |
           [ "${{ matrix.python-version }}" = "3.9" ] && export MYPY_EXTRA_FLAGS=--no-warn-unused-ignores || true
           make -j mypy
+
+      - name: "docs lint"
+        if: ${{ matrix.tests == 'docs' }}
+        run: make docs-lint
 
       - name: "docs"
         if: ${{ matrix.tests == 'docs' }}

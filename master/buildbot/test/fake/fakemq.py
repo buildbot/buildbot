@@ -74,7 +74,7 @@ class FakeMQConnector(service.AsyncMultiService, base.MQBase):
         for q in self.qrefs:
             if tuplematch.matchTuple(routingKey, q.filter):
                 matched = True
-                self._deferwaiter.add(q.callback(routingKey, msg))
+                _ = self._deferwaiter.add(q.callback(routingKey, msg))
         if not matched:
             raise AssertionError("no consumer found")
 

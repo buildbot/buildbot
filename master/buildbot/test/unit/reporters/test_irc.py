@@ -484,7 +484,7 @@ class TestIrcStatusBot(unittest.TestCase):
         self.assertEqual(len(colors_used), len(ALL_RESULTS))
         self.assertEqual(len(status_texts), len(ALL_RESULTS))
 
-    def test_getNames(self) -> None:
+    async def test_getNames(self) -> None:
         b = self.makeBot()
         b.sendLine = lambda *args: None  # type: ignore[method-assign]
         d = b.getNames('#channel')
@@ -493,13 +493,14 @@ class TestIrcStatusBot(unittest.TestCase):
         def cb(n: list[str]) -> None:
             names.extend(n)
 
-        d.addCallback(cb)
+        _ = d.addCallback(cb)
 
         b.irc_RPL_NAMREPLY('', ('test', '=', '#channel', 'user1 user2'))  # type: ignore[arg-type]
         b.irc_RPL_ENDOFNAMES('', ('test', '#channel'))  # type: ignore[arg-type]
+        await d
         self.assertEqual(names, ['user1', 'user2'])
 
-    def test_getChannelOps(self) -> None:
+    async def test_getChannelOps(self) -> None:
         b = self.makeBot()
         b.sendLine = lambda *args: None  # type: ignore[method-assign]
         d = b.getChannelOps('#channel')
@@ -508,10 +509,11 @@ class TestIrcStatusBot(unittest.TestCase):
         def cb(n: list[str]) -> None:
             names.extend(n)
 
-        d.addCallback(cb)
+        _ = d.addCallback(cb)
 
         b.irc_RPL_NAMREPLY('', ('test', '=', '#channel', 'user1 @user2'))  # type: ignore[arg-type]
         b.irc_RPL_ENDOFNAMES('', ('test', '#channel'))  # type: ignore[arg-type]
+        await d
         self.assertEqual(names, ['user2'])
 
 
@@ -612,7 +614,7 @@ class TestIRC(config.ConfigErrorsMixin, unittest.TestCase):
     def test_service(self) -> defer.Deferred[None]:
         irc = self.makeIRC()
         # just put it through its paces
-        irc.startService()
+        _ = irc.startService()
         return irc.stopService()
 
     # deprecated

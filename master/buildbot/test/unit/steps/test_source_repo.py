@@ -305,27 +305,27 @@ class TestRepo(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCase)
         )
         return self.myRunStep()
 
-    def test_update_tarball(self) -> None:
-        self.do_test_update_tarball("tar", [])
+    async def test_update_tarball(self) -> None:
+        await self.do_test_update_tarball("tar", [])
 
-    def test_update_tarball_gz(self) -> None:
+    async def test_update_tarball_gz(self) -> None:
         """tarball compression variants"""
-        self.do_test_update_tarball("tar.gz", ["-z"])
+        await self.do_test_update_tarball("tar.gz", ["-z"])
 
-    def test_update_tarball_tgz(self) -> None:
-        self.do_test_update_tarball("tgz", ["-z"])
+    async def test_update_tarball_tgz(self) -> None:
+        await self.do_test_update_tarball("tgz", ["-z"])
 
-    def test_update_tarball_pigz(self) -> None:
-        self.do_test_update_tarball("pigz", ["-I", "pigz"])
+    async def test_update_tarball_pigz(self) -> None:
+        await self.do_test_update_tarball("pigz", ["-I", "pigz"])
 
-    def test_update_tarball_bzip(self) -> None:
-        self.do_test_update_tarball("tar.bz2", ["-j"])
+    async def test_update_tarball_bzip(self) -> None:
+        await self.do_test_update_tarball("tar.bz2", ["-j"])
 
-    def test_update_tarball_lzma(self) -> None:
-        self.do_test_update_tarball("tar.lzma", ["--lzma"])
+    async def test_update_tarball_lzma(self) -> None:
+        await self.do_test_update_tarball("tar.lzma", ["--lzma"])
 
-    def test_update_tarball_lzop(self) -> None:
-        self.do_test_update_tarball("tar.lzop", ["--lzop"])
+    async def test_update_tarball_lzop(self) -> None:
+        await self.do_test_update_tarball("tar.lzop", ["--lzop"])
 
     def test_update_tarball_fail1(
         self, suffix: str = "tar", option: list[str] | None = None

@@ -244,26 +244,26 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
             fn = 'callable'  # type: ignore[assignment]
         self.assertEqual(fn, expected)
 
-    def test_getCollapseRequestsFn_defaults(self) -> None:
-        self.do_test_getCollapseRequestsFn(None, None, "default")
+    async def test_getCollapseRequestsFn_defaults(self) -> None:
+        await self.do_test_getCollapseRequestsFn(None, None, "default")
 
-    def test_getCollapseRequestsFn_global_True(self) -> None:
-        self.do_test_getCollapseRequestsFn(None, True, "default")
+    async def test_getCollapseRequestsFn_global_True(self) -> None:
+        await self.do_test_getCollapseRequestsFn(None, True, "default")
 
-    def test_getCollapseRequestsFn_global_False(self) -> None:
-        self.do_test_getCollapseRequestsFn(None, False, None)
+    async def test_getCollapseRequestsFn_global_False(self) -> None:
+        await self.do_test_getCollapseRequestsFn(None, False, None)
 
-    def test_getCollapseRequestsFn_global_function(self) -> None:
-        self.do_test_getCollapseRequestsFn(None, 'callable', 'callable')
+    async def test_getCollapseRequestsFn_global_function(self) -> None:
+        await self.do_test_getCollapseRequestsFn(None, 'callable', 'callable')
 
-    def test_getCollapseRequestsFn_builder_True(self) -> None:
-        self.do_test_getCollapseRequestsFn(True, False, "default")
+    async def test_getCollapseRequestsFn_builder_True(self) -> None:
+        await self.do_test_getCollapseRequestsFn(True, False, "default")
 
-    def test_getCollapseRequestsFn_builder_False(self) -> None:
-        self.do_test_getCollapseRequestsFn(False, True, None)
+    async def test_getCollapseRequestsFn_builder_False(self) -> None:
+        await self.do_test_getCollapseRequestsFn(False, True, None)
 
-    def test_getCollapseRequestsFn_builder_function(self) -> None:
-        self.do_test_getCollapseRequestsFn('callable', None, 'callable')
+    async def test_getCollapseRequestsFn_builder_function(self) -> None:
+        await self.do_test_getCollapseRequestsFn('callable', None, 'callable')
 
     # canStartBuild
 

@@ -29,6 +29,9 @@ from buildbot.process.results import FAILURE
 from buildbot.process.results import SUCCESS
 from buildbot.process.results import WARNINGS
 from buildbot.process.results import statusToString
+from buildbot.reporters.utils import REPORT_DETAIL_FETCH_CONCURRENCY
+from buildbot.reporters.utils import populate_report_build_builder
+from buildbot.reporters.utils import populate_report_build_properties
 from buildbot.warnings import warn_deprecated
 
 if TYPE_CHECKING:
@@ -131,21 +134,32 @@ class BuildStatusGeneratorMixin(util.ComparableMixin):
         name += "_" + "_".join(self.mode)
         return name
 
-    def _want_properties(self, formatter: MessageFormatterBase) -> bool:
-        return formatter.want_properties or self.schedulers is not None or self.branches is not None
+    def _want_filter_properties(self) -> bool:
+        return self.schedulers is not None or self.branches is not None
+
+    def _want_previous_build(self) -> bool:
+        return "change" in self.mode or "problem" in self.mode
+
+    async def _fetch_details_for_props_filter(
+        self, master: BuildMaster, build: ReportBuild
+    ) -> None:
+        limiter = defer.DeferredSemaphore(REPORT_DETAIL_FETCH_CONCURRENCY)
+        if self.builders is not None or self.tags is not None:
+            await populate_report_build_builder(build, master, limiter)
+        if self._want_filter_properties():
+            await populate_report_build_properties(build, master, limiter)
 
     def is_message_needed_by_props(self, build: ReportBuild | PendingBuild) -> bool:
-        builder = build['builder']
         scheduler = build['properties'].get('scheduler', [None])[0]
         branch = build['properties'].get('branch', [None])[0]
 
-        if self.builders is not None and builder['name'] not in self.builders:
+        if self.builders is not None and build['builder']['name'] not in self.builders:
             return False
         if self.schedulers is not None and scheduler not in self.schedulers:
             return False
         if self.branches is not None and branch not in self.branches:
             return False
-        if self.tags is not None and not self._matches_any_tag(builder['tags']):
+        if self.tags is not None and not self._matches_any_tag(build['builder']['tags']):
             return False
         return True
 

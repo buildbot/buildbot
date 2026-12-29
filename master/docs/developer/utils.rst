@@ -217,8 +217,8 @@ Several small utilities are available at the top-level :mod:`buildbot.util` pack
 
 .. py:function:: stripUrlPassword(url)
 
-    :param url: a URL
-    :returns: URL with any password component replaced with ``xxxx``
+    :param url: a DB URL
+    :returns: URL with any password component replaced with ``***``
 
     Sanitize a URL; use this before logging or displaying a DB URL.
 

@@ -60,10 +60,10 @@ for a plugin to work. Unofficial plugins are possible and encouraged.
 
 Typical plugin source code layout is:
 
-``setup.py``
-    Standard setup script.
-    Most plugins should use the same boilerplate, which implements building the BuildBot plugin app
-    as part of the package setup.
+``pyproject.toml``
+    Python package metadata and build configuration.
+    Buildbot's own plugins use ``hatchling`` with the ``hatch-jupyter-builder`` hook, which runs the
+    npm build when ``<pluginname>/static`` is missing and fails the build if it is still missing.
     Minimal adaptation is needed.
 
 ``<pluginname>/__init__.py``
@@ -91,10 +91,6 @@ Typical plugin source code layout is:
 ``tsconfig.json``
     TypeScript configuration.
     Defines compiler options and includes/excludes.
-
-``MANIFEST.in``
-    Needed by setup.py for sdist generation.
-    You need to adapt this file to match the name of your plugin.
 
 
 Plugins are packaged as python entry-points for the ``buildbot.www`` namespace.
@@ -138,6 +134,20 @@ The plugin writers may add more REST APIs to ``/<pluginname>/api``. For that, a 
 master singleton is provided in ``master`` attribute of the Application entrypoint. The plugins are
 not restricted to Twisted, and could even `load a wsgi application using flask, django, or some
 other framework <https://twistedmatrix.com/documents/current/web/howto/web-in-60/wsgi.html>`_.
+
+An ``Application`` can override these hooks to handle its own ``c['www']`` keys.
+``basedir`` is the directory of the configuration file.
+
+``check_config(www_cfg, basedir)``
+    Validates ``c['www']`` at config load. Report problems with ``buildbot.config.error``.
+
+``reconfig(www_cfg, basedir)``
+    Applies ``c['www']`` at startup and on each reconfig.
+
+``get_frontend_config()``
+    Returns entries merged into the top level of ``/config``.
+    ``/config`` is served to anonymous users: never return secrets.
+    Entries override the core ones and those of the plugins listed before, in ``c['www']['plugins']`` order.
 
 Check out the official BuildBot www plugins for examples. The :src:`www/grid_view` and
 :src:`www/badges` are good examples of plugins with and without a JavaScript UI respectively.

@@ -266,8 +266,6 @@ class Trial(buildstep.ShellMixin, buildstep.BuildStep):
 
         if tests is not None:
             self.tests = tests
-        if isinstance(self.tests, str):
-            self.tests = [self.tests]
         if testChanges is not None:
             self.testChanges = testChanges
             # self.recurse = True  # not sure this is necessary
@@ -350,6 +348,8 @@ class Trial(buildstep.ShellMixin, buildstep.BuildStep):
                 if f.endswith(".py"):
                     command.append(f"--testmodule={f}")
         else:
+            if isinstance(self.tests, str):
+                self.tests = [self.tests] if self.tests else []
             command.extend(self.tests)  # type: ignore[arg-type]
 
         self.setup_python_path()

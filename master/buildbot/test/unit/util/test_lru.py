@@ -495,7 +495,7 @@ class AsyncLRUCacheTest(unittest.TestCase):
         self.lru.miss_fn = slow_short_miss_fn  # type: ignore[assignment]
 
         def check(c: str, d: defer.Deferred[set[str] | None]) -> defer.Deferred[set[str] | None]:
-            d.addCallback(self.check_result, short(c))
+            _ = d.addCallback(self.check_result, short(c))
             return d
 
         yield defer.gatherResults([check(c, self.lru.get(c)) for c in chars], consumeErrors=True)
@@ -515,8 +515,8 @@ class AsyncLRUCacheTest(unittest.TestCase):
 
         def do_get(test_d: defer.Deferred[None], k: str) -> None:
             d = self.lru.get(k)
-            d.addCallback(self.check_result, short(k))
-            d.addCallbacks(test_d.callback, test_d.errback)
+            _ = d.addCallback(self.check_result, short(k))
+            _ = d.addCallbacks(test_d.callback, test_d.errback)
 
         ds = []
         for i in range(8):

@@ -20,6 +20,7 @@ from typing import Any
 from twisted.internet import defer
 
 from buildbot.util import service
+from buildbot.util.twisted import async_to_deferred
 
 
 class FakeMsgManager(service.AsyncMultiService):
@@ -50,5 +51,6 @@ class FakeRegistration:
         self._username = username
         self._msgmanager = msgmanager
 
-    def unregister(self) -> None:
-        self._msgmanager._unregister(self._portstr, self._username)
+    @async_to_deferred
+    async def unregister(self) -> None:
+        await self._msgmanager._unregister(self._portstr, self._username)

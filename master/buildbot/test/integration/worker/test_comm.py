@@ -21,9 +21,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
+import twisted
+from packaging.version import parse as parse_version
 from twisted.cred import credentials
 from twisted.internet import defer
 from twisted.internet import reactor
+from twisted.internet import task
 from twisted.internet.endpoints import clientFromString
 from twisted.python import log
 from twisted.spread import pb
@@ -38,6 +41,7 @@ from buildbot.process import factory
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util.eventual import eventually
+from buildbot.util.twisted import async_to_deferred
 from buildbot.worker import manager as workermanager
 from buildbot.worker.protocols.manager.pb import PBManager
 
@@ -148,8 +152,9 @@ class MyWorker(worker.Worker):
         self.detach_d: defer.Deferred[None] = defer.Deferred()
         return super().attached(conn)  # type: ignore[return-value]
 
-    def detached(self) -> None:  # type: ignore[override]
-        super().detached()
+    @async_to_deferred
+    async def detached(self) -> None:
+        await super().detached()
         d = self.detach_d
         self.detach_d = None  # type: ignore[assignment]
         d.callback(None)
@@ -295,12 +300,47 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
             dlist.append(setBuilderList_d)
 
         d = defer.DeferredList(dlist, consumeErrors=True, fireOnOneErrback=True)
-        d.addCallback(lambda _: workerworker)
-        return d  # type: ignore[return-value]
+        return d.addCallback(lambda _: workerworker)
 
     def workerSideDisconnect(self, worker: FakeWorkerWorker) -> None:
         """Disconnect from the worker side"""
         worker.master_persp.broker.transport.loseConnection()  # type: ignore[union-attr]
+
+    async def connectWorkerLostWhileAttaching(self, release: defer.Deferred[None]) -> None:
+        """
+        Connect a worker, and lose the connection while the master attaches
+        it, held in its database update as by a slow database
+
+        @param release: the Deferred to fire to let the attach go on
+        """
+        workerConnected = self.master.data.updates.workerConnected
+        held: defer.Deferred[None] = defer.Deferred()
+
+        def holdFirstWorkerConnected(**kwargs: Any) -> defer.Deferred[None]:
+            if held.called:
+                return workerConnected(**kwargs)
+            held.callback(None)
+            return release.addCallback(lambda _: workerConnected(**kwargs))
+
+        self.patch(self.master.data.updates, 'workerConnected', holdFirstWorkerConnected)
+
+        client_factory = pb.PBClientFactory()
+        login_d = client_factory.login(
+            credentials.UsernamePassword(b"testworker", b"pw"), FakeWorkerWorker(lambda: None)
+        )
+        endpoint = clientFromString(
+            reactor, self.client_connection_string_tpl.format(port=self.port)
+        )
+        broker = await endpoint.connect(client_factory)
+        await held
+
+        lost: defer.Deferred[None] = defer.Deferred()
+        self.buildworker.conn.mind.broker.notifyOnDisconnect(lambda: lost.callback(None))  # type: ignore[attr-defined]
+        broker.transport.loseConnection()
+        await lost
+        # let the master finish handling the lost connection
+        await task.deferLater(reactor, 0, lambda: None)  # type: ignore[arg-type]
+        await self.assertFailure(login_d, pb.PBConnectionLost)
 
     @defer.inlineCallbacks
     def test_connect_disconnect(self) -> InlineCallbacksType[None]:
@@ -316,9 +356,8 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
         # wait for the resulting detach
         yield worker.waitForDetach()
 
-    @defer.inlineCallbacks
-    def test_tls_connect_disconnect(self) -> InlineCallbacksType[None]:
-        """Test with TLS or SSL endpoint.
+    def useTls(self) -> None:
+        """Use TLS or SSL endpoints.
 
         According to the deprecation note for the SSL client endpoint,
         the TLS endpoint is supported from Twistd 16.0.
@@ -340,6 +379,10 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
         )
         self.client_connection_string_tpl = "ssl:host=127.0.0.1:port={port}"
 
+    @defer.inlineCallbacks
+    def test_tls_connect_disconnect(self) -> InlineCallbacksType[None]:
+        """Test with TLS or SSL endpoint."""
+        self.useTls()
         yield self.addWorker()
 
         # connect
@@ -374,6 +417,33 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
 
         self.workerSideDisconnect(worker)
         yield worker.waitForDetach()
+
+    async def test_connect_while_lost_connection_attaching(self) -> None:
+        """A worker that connects while the master still attaches its lost
+        connection is disconnected, and attaches when it connects again. Over
+        TLS, where aborting the lost connection would fail."""
+        self.useTls()
+        await self.addWorker()
+        release: defer.Deferred[None] = defer.Deferred()
+        await self.connectWorkerLostWhileAttaching(release)
+        detached_d = self.buildworker.conn.wait_shutdown_started()  # type: ignore[attr-defined]
+
+        # the master cannot attach this connection yet
+        d = self.connectWorker(waitForBuilderList=False)
+        await self.assertFailure(d, defer.FirstError)
+        self.assertEqual(len(self.flushLoggedErrors(AssertionError)), 1)
+
+        release.callback(None)
+        await detached_d
+
+        worker = await self.connectWorker()
+        self.workerSideDisconnect(worker)
+        await worker.waitForDetach()
+
+        self.assertEqual(len(self.flushLoggedErrors(pb.DeadReferenceError)), 1)
+        if parse_version(twisted.__version__) < parse_version("24.10.0"):
+            # Twisted 24.7 cannot send the login failure of the lost connection
+            self.assertEqual(len(self.flushLoggedErrors(KeyError)), 1)
 
     @defer.inlineCallbacks
     def _test_duplicate_worker(self) -> InlineCallbacksType[None]:

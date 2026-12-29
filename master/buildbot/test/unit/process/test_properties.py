@@ -389,7 +389,7 @@ class TestInterpolatePositional(unittest.TestCase):
         renderable = DeferredRenderable()
         command = Interpolate("echo '%s'", renderable)
         d = self.build.render(command)
-        d.addCallback(self.assertEqual, "echo 'red fish'")
+        _ = d.addCallback(self.assertEqual, "echo 'red fish'")
         renderable.callback("red fish")
         return d
 
@@ -747,19 +747,21 @@ class TestInterpolateKwargs(unittest.TestCase):
         rendered = yield self.build.render(command)
         self.assertEqual(rendered, "echo 'testing'")
 
-    def test_kwargs_deferred(self) -> None:
+    def test_kwargs_deferred(self) -> defer.Deferred[None]:
         renderable = DeferredRenderable()
         command = Interpolate("echo '%(kw:test)s'", test=renderable)
         d = self.build.render(command)
-        d.addCallback(self.assertEqual, "echo 'testing'")
+        _ = d.addCallback(self.assertEqual, "echo 'testing'")
         renderable.callback('testing')
+        return d
 
-    def test_kwarg_deferred(self) -> None:
+    def test_kwarg_deferred(self) -> defer.Deferred[None]:
         renderable = DeferredRenderable()
         command = Interpolate("echo '%(kw:project)s'", project=renderable)
         d = self.build.render(command)
-        d.addCallback(self.assertEqual, "echo 'testing'")
+        _ = d.addCallback(self.assertEqual, "echo 'testing'")
         renderable.callback('testing')
+        return d
 
     def test_nested_kwarg_deferred(self) -> defer.Deferred[None]:
         renderable = DeferredRenderable()
@@ -767,7 +769,7 @@ class TestInterpolateKwargs(unittest.TestCase):
             "echo '%(kw:missing:~%(kw:fishy)s)s'", missing=renderable, fishy="so long!"
         )
         d = self.build.render(command)
-        d.addCallback(self.assertEqual, "echo 'so long!'")
+        _ = d.addCallback(self.assertEqual, "echo 'so long!'")
         renderable.callback(False)
         return d
 
@@ -1119,7 +1121,7 @@ class TestPropertiesMixin(unittest.TestCase):
         self.mp.properties.setProperty.assert_called_with('abc', 'def', 'Unknown', runtime=True)  # type: ignore[attr-defined]
 
     def test_render(self) -> None:
-        self.mp.render([1, 2])
+        _ = self.mp.render([1, 2])
         self.mp.properties.render.assert_called_with([1, 2])  # type: ignore[attr-defined]
 
 
@@ -1212,7 +1214,7 @@ class TestProperty(unittest.TestCase):
         default = DeferredRenderable()
         value = Property("no-such-property", default)
         d = self.build.render(value)
-        d.addCallback(self.assertEqual, "default-value")
+        _ = d.addCallback(self.assertEqual, "default-value")
         default.callback("default-value")
         return d
 
@@ -1365,7 +1367,7 @@ class TestRenderableAdapters(unittest.TestCase):
         r1 = DeferredRenderable()
         r2 = DeferredRenderable()
         d = self.build.render([r1, r2])
-        d.addCallback(self.assertEqual, ["lispy", "lists"])
+        _ = d.addCallback(self.assertEqual, ["lispy", "lists"])
         r2.callback("lists")
         r1.callback("lispy")
         return d
@@ -1374,7 +1376,7 @@ class TestRenderableAdapters(unittest.TestCase):
         r1 = DeferredRenderable()
         r2 = DeferredRenderable()
         d = self.build.render((r1, r2))
-        d.addCallback(self.assertEqual, ("totally", "tupled"))
+        _ = d.addCallback(self.assertEqual, ("totally", "tupled"))
         r2.callback("tupled")
         r1.callback("totally")
         return d
@@ -1385,7 +1387,7 @@ class TestRenderableAdapters(unittest.TestCase):
         k1 = DeferredRenderable()
         k2 = DeferredRenderable()
         d = self.build.render({k1: r1, k2: r2})
-        d.addCallback(self.assertEqual, {"lock": "load", "dict": "lookup"})
+        _ = d.addCallback(self.assertEqual, {"lock": "load", "dict": "lookup"})
         k1.callback("lock")
         r1.callback("load")
         k2.callback("dict")
@@ -1762,7 +1764,7 @@ class TestTransform(ConfigErrorsMixin, unittest.TestCase):
 
         t = Transform(function, arg, y=kwarg)
         d = self.props.render(t)
-        d.addCallback(self.assertEqual, 'abc|def')
+        _ = d.addCallback(self.assertEqual, 'abc|def')
 
         function.callback(lambda x, y: x + '|' + y)
         arg.callback('abc')

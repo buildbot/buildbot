@@ -177,7 +177,7 @@ class TestBuildbotCvsMail(unittest.TestCase):
         ]
         (executable_bytes, args_bytes) = encodeExecutableAndArgs(executable, args)
         d = getProcessOutputAndValueWithInput(executable_bytes, args_bytes, input=test)
-        d.addCallback(self.assertOutputOk, golden_1_11_regex)
+        _ = d.addCallback(self.assertOutputOk, golden_1_11_regex)
         return d
 
     def test_buildbot_cvs_mail_from_cvs1_12(self) -> defer.Deferred[Any]:
@@ -203,7 +203,7 @@ class TestBuildbotCvsMail(unittest.TestCase):
         ]
         (executable_bytes, args_bytes) = encodeExecutableAndArgs(executable, args)
         d = getProcessOutputAndValueWithInput(executable_bytes, args_bytes, input=test)
-        d.addCallback(self.assertOutputOk, golden_1_12_regex)
+        _ = d.addCallback(self.assertOutputOk, golden_1_12_regex)
         return d
 
     def test_buildbot_cvs_mail_no_args_exits_with_error(self) -> defer.Deferred[Any]:

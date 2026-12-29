@@ -1,5 +1,3 @@
-@use 'bootstrap/scss/bootstrap';
-
 $gl-sidebar-small-threshold: 600px;
 
 .fa.fa-ringing {
@@ -93,11 +91,10 @@ $gl-sidebar-small-threshold: 600px;
 
 // Reset link color for hierarchy links because otherwise it's not clear which of these are clickable
 .navbar-light .bb-topbar-navbar-elements .nav-link {
-  color: bootstrap.$link-color;
+  color: var(--bs-link-color);
 
   &:hover {
-    color: bootstrap.$link-hover-color;
-    text-decoration: bootstrap.$link-hover-decoration;
+    color: var(--bs-link-hover-color);
   }
 }
 

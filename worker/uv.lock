@@ -102,11 +102,9 @@ wheels = [
 
 [[package]]
 name = "autobahn"
-version = "22.7.1"
+version = "20.12.2"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version == '3.8.*' and sys_platform == 'win32'",
-    "python_full_version == '3.8.*' and sys_platform != 'win32'",
     "python_full_version >= '3.7.1' and python_full_version < '3.8' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
     "python_full_version >= '3.7.1' and python_full_version < '3.8' and platform_python_implementation == 'PyPy' and sys_platform == 'win32'",
     "python_full_version >= '3.7.1' and python_full_version < '3.8' and platform_python_implementation != 'PyPy' and sys_platform != 'win32'",
@@ -117,11 +115,26 @@ resolution-markers = [
     "python_full_version < '3.7.1' and platform_python_implementation == 'PyPy' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "cryptography", version = "45.0.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.8.*'" },
-    { name = "cryptography", version = "47.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.8.*'" },
-    { name = "hyperlink" },
-    { name = "setuptools", version = "68.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.8.*'" },
-    { name = "setuptools", version = "75.3.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.8.*'" },
+    { name = "cryptography", version = "45.0.7", source = { registry = "https://pypi.org/simple" } },
+    { name = "txaio", version = "23.1.1", source = { registry = "https://pypi.org/simple" } },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/cb/b5/7742460f422e84be152e44970f5f37e30e4bba6b1ab038fac9df5b40de52/autobahn-20.12.2.tar.gz", hash = "sha256:72b68a1ce1e10e3cbcc3b280aae86d5b2e7a1f409febab1ab91a8a3274113f6e", size = 1269167, upload-time = "2020-12-14T19:54:27.866Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/52/98/9f3b4bccd3ba5ebaca0d46d329fc0bb9fc166ae7076fba12ac03d8ea8322/autobahn-20.12.2-py2.py3-none-any.whl", hash = "sha256:491238c31f78721eaa9d0593909ab455a4ea68127aadd76ecf67185143f5f298", size = 1496641, upload-time = "2020-12-14T19:54:24.559Z" },
+]
+
+[[package]]
+name = "autobahn"
+version = "22.7.1"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version == '3.8.*' and sys_platform == 'win32'",
+    "python_full_version == '3.8.*' and sys_platform != 'win32'",
+]
+dependencies = [
+    { name = "cryptography", version = "47.0.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "hyperlink", version = "21.0.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "setuptools", version = "75.3.4", source = { registry = "https://pypi.org/simple" } },
     { name = "txaio", version = "23.1.1", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c5/b5/c92d6640fd55cbbdd97c05800ab534d84197f7b485d89a9df981ab67cce3/autobahn-22.7.1.tar.gz", hash = "sha256:8b462ea2e6aad6b4dc0ed45fb800b6cbfeb0325e7fe6983907f122f2be4a1fe9", size = 476789, upload-time = "2022-08-02T17:04:44.854Z" }
@@ -147,7 +160,7 @@ resolution-markers = [
 dependencies = [
     { name = "cryptography", version = "47.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version <= '3.9' or python_full_version >= '3.11'" },
     { name = "cryptography", version = "50.0.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version > '3.9' and python_full_version < '3.11'" },
-    { name = "hyperlink" },
+    { name = "hyperlink", version = "21.0.0", source = { registry = "https://pypi.org/simple" } },
     { name = "setuptools", version = "82.0.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.10.*'" },
     { name = "setuptools", version = "84.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.10.*'" },
     { name = "txaio", version = "23.6.1", source = { registry = "https://pypi.org/simple" } },
@@ -175,7 +188,7 @@ dependencies = [
     { name = "cbor2" },
     { name = "cffi", version = "2.0.0", source = { registry = "https://pypi.org/simple" } },
     { name = "cryptography", version = "50.0.2", source = { registry = "https://pypi.org/simple" } },
-    { name = "hyperlink" },
+    { name = "hyperlink", version = "21.0.0", source = { registry = "https://pypi.org/simple" } },
     { name = "msgpack", version = "1.2.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_python_implementation == 'CPython'" },
     { name = "py-ubjson" },
     { name = "txaio", version = "25.12.2", source = { registry = "https://pypi.org/simple" } },
@@ -279,7 +292,8 @@ wheels = [
 name = "buildbot-worker"
 source = { editable = "." }
 dependencies = [
-    { name = "autobahn", version = "22.7.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.9'" },
+    { name = "autobahn", version = "20.12.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.8'" },
+    { name = "autobahn", version = "22.7.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.8.*'" },
     { name = "autobahn", version = "24.4.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.9' and python_full_version < '3.11'" },
     { name = "autobahn", version = "25.12.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "importlib-metadata", version = "0.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.8'" },
@@ -922,20 +936,7 @@ wheels = [
 
 [[package]]
 name = "hyperlink"
-version = "21.0.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "idna", version = "3.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.8'" },
-    { name = "idna", version = "3.15", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.8'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/3a/51/1947bd81d75af87e3bb9e34593a4cf118115a8feb451ce7a69044ef1412e/hyperlink-21.0.0.tar.gz", hash = "sha256:427af957daa58bc909471c6c40f74c5450fa123dd093fc53efd2e91d2705a56b", size = 140743, upload-time = "2021-01-08T05:51:20.972Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/6e/aa/8caf6a0a3e62863cbb9dab27135660acba46903b703e224f14f447e57934/hyperlink-21.0.0-py2.py3-none-any.whl", hash = "sha256:e6b14c37ecb73e89c77d78cdb4c2cc8f3fb59a885c5b3f819ff4ed80f25af1b4", size = 74638, upload-time = "2021-01-08T05:51:22.906Z" },
-]
-
-[[package]]
-name = "idna"
-version = "3.10"
+version = "17.3.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.7.1' and python_full_version < '3.8' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
@@ -947,14 +948,14 @@ resolution-markers = [
     "python_full_version < '3.7.1' and platform_python_implementation != 'PyPy' and sys_platform != 'win32'",
     "python_full_version < '3.7.1' and platform_python_implementation == 'PyPy' and sys_platform != 'win32'",
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f1/70/7703c29685631f5a7590aa73f1f1d3fa9a380e654b86af429e0934a32f7d/idna-3.10.tar.gz", hash = "sha256:12f65c9b470abda6dc35cf8e63cc574b1c52b11df2c86030af0ac09b01b13ea9", size = 190490, upload-time = "2024-09-15T18:07:39.745Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/83/df/3bdaf38f21f93429de02f04c6a967d2154955fc5b9a6a1a0b20a682edc13/hyperlink-17.3.1.tar.gz", hash = "sha256:bc4ffdbde9bdad204d507bd8f554f16bba82dd356f6130cb16f41422909c33bc", size = 91359, upload-time = "2017-08-19T08:07:08.193Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/76/c6/c88e154df9c4e1a2a66ccf0005a88dfb2650c1dffb6f5ce603dfbd452ce3/idna-3.10-py3-none-any.whl", hash = "sha256:946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3", size = 70442, upload-time = "2024-09-15T18:07:37.964Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/1a/baab6a42ba1591efe73b30d86a25953d9235f5f22da5d18e879a79d86151/hyperlink-17.3.1-py2.py3-none-any.whl", hash = "sha256:1ec8e11fb4f5b330f25864bf8cfd3133dff1a3637dfd14fa441297df15fc7cf9", size = 73811, upload-time = "2017-08-19T08:07:10.738Z" },
 ]
 
 [[package]]
-name = "idna"
-version = "3.15"
+name = "hyperlink"
+version = "21.0.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11' and implementation_name != 'PyPy' and platform_python_implementation == 'CPython' and sys_platform == 'win32'",
@@ -980,6 +981,18 @@ resolution-markers = [
     "python_full_version == '3.8.*' and sys_platform == 'win32'",
     "python_full_version == '3.8.*' and sys_platform != 'win32'",
 ]
+dependencies = [
+    { name = "idna" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3a/51/1947bd81d75af87e3bb9e34593a4cf118115a8feb451ce7a69044ef1412e/hyperlink-21.0.0.tar.gz", hash = "sha256:427af957daa58bc909471c6c40f74c5450fa123dd093fc53efd2e91d2705a56b", size = 140743, upload-time = "2021-01-08T05:51:20.972Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6e/aa/8caf6a0a3e62863cbb9dab27135660acba46903b703e224f14f447e57934/hyperlink-21.0.0-py2.py3-none-any.whl", hash = "sha256:e6b14c37ecb73e89c77d78cdb4c2cc8f3fb59a885c5b3f819ff4ed80f25af1b4", size = 74638, upload-time = "2021-01-08T05:51:22.906Z" },
+]
+
+[[package]]
+name = "idna"
+version = "3.15"
+source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/82/77/7b3966d0b9d1d31a36ddf1746926a11dface89a83409bf1483f0237aa758/idna-3.15.tar.gz", hash = "sha256:ca962446ea538f7092a95e057da437618e886f4d349216d2b1e294abfdb65fdc", size = 199245, upload-time = "2026-05-12T22:45:57.011Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d2/23/408243171aa9aaba178d3e2559159c24c1171a641aa83b67bdd3394ead8e/idna-3.15-py3-none-any.whl", hash = "sha256:048adeaf8c2d788c40fee287673ccaa74c24ffd8dcf09ffa555a2fbb59f10ac8", size = 72340, upload-time = "2026-05-12T22:45:55.733Z" },
@@ -1748,7 +1761,7 @@ dependencies = [
     { name = "attrs", version = "24.2.0", source = { registry = "https://pypi.org/simple" } },
     { name = "automat", version = "22.10.0", source = { registry = "https://pypi.org/simple" } },
     { name = "constantly", version = "15.1.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "hyperlink" },
+    { name = "hyperlink", version = "17.3.1", source = { registry = "https://pypi.org/simple" } },
     { name = "incremental", version = "22.10.0", source = { registry = "https://pypi.org/simple" } },
     { name = "twisted-iocpsupport", marker = "sys_platform == 'win32'" },
     { name = "typing-extensions", version = "4.7.1", source = { registry = "https://pypi.org/simple" } },
@@ -1773,7 +1786,7 @@ dependencies = [
     { name = "attrs", version = "24.2.0", source = { registry = "https://pypi.org/simple" } },
     { name = "automat", version = "22.10.0", source = { registry = "https://pypi.org/simple" } },
     { name = "constantly", version = "15.1.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "hyperlink" },
+    { name = "hyperlink", version = "17.3.1", source = { registry = "https://pypi.org/simple" } },
     { name = "incremental", version = "22.10.0", source = { registry = "https://pypi.org/simple" } },
     { name = "twisted-iocpsupport", marker = "sys_platform == 'win32'" },
     { name = "typing-extensions", version = "4.7.1", source = { registry = "https://pypi.org/simple" } },
@@ -1818,7 +1831,7 @@ dependencies = [
     { name = "automat", version = "24.8.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.9'" },
     { name = "automat", version = "25.4.16", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.9'" },
     { name = "constantly", version = "23.10.4", source = { registry = "https://pypi.org/simple" } },
-    { name = "hyperlink" },
+    { name = "hyperlink", version = "21.0.0", source = { registry = "https://pypi.org/simple" } },
     { name = "incremental", version = "24.11.0", source = { registry = "https://pypi.org/simple" } },
     { name = "typing-extensions", version = "4.13.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.9'" },
     { name = "typing-extensions", version = "4.15.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.9'" },

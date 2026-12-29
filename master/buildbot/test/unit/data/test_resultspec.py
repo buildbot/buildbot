@@ -124,6 +124,13 @@ class FilterTestMixin(_Base):
             self.mkdata('num', [5, 1], [10, 1]),
         )
 
+    def test_contains_plural_string(self) -> None:
+        f = resultspec.Filter('name', 'contains', ['lin', 'win'])
+        self.assertEqual(
+            list(f.apply(self.mkdata('name', 'linux', 'windows', 'macos'))),
+            self.mkdata('name', 'linux', 'windows'),
+        )
+
 
 class FilterList(unittest.TestCase, ResultSpecMKListMixin, FilterTestMixin):  # type: ignore[misc]
     pass
@@ -325,6 +332,19 @@ class ResultSpecTestMixin(_Base):
         self.assertEqual(rs.popBooleanFilter('bar'), True)
         self.assertEqual(len(rs.filters), 0)
 
+    def test_popBooleanFilterSeveral(self) -> None:
+        rs = resultspec.ResultSpec(
+            filters=[
+                resultspec.Filter('foo', 'eq', [True, False]),
+                resultspec.Filter('foo', 'ne', [True, False]),
+            ]
+        )
+        self.assertEqual(rs.popBooleanFilter('foo'), None)
+        self.assertEqual(
+            [(f.field, f.op, f.values) for f in rs.filters],
+            [('foo', 'eq', [True, False]), ('foo', 'ne', [True, False])],
+        )
+
     def test_popStringFilter(self) -> None:
         rs = resultspec.ResultSpec(
             filters=[
@@ -340,6 +360,9 @@ class ResultSpecTestMixin(_Base):
             ]
         )
         self.assertEqual(rs.popStringFilter('foo'), None)
+        self.assertEqual(
+            [(f.field, f.op, f.values) for f in rs.filters], [('foo', 'eq', ['foo', 'bar'])]
+        )
 
     def test_popIntegerFilter(self) -> None:
         rs = resultspec.ResultSpec(
@@ -356,6 +379,9 @@ class ResultSpecTestMixin(_Base):
             ]
         )
         self.assertEqual(rs.popIntegerFilter('foo'), None)
+        self.assertEqual(
+            [(f.field, f.op, f.values) for f in rs.filters], [('foo', 'eq', ['12', '13'])]
+        )
 
     def test_popIntegerFilterNotInt(self) -> None:
         rs = resultspec.ResultSpec(

@@ -125,7 +125,7 @@ class TestTelegramContact(ContactMixin, unittest.TestCase):
 
     @defer.inlineCallbacks
     def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        ContactMixin.setUp(self)
+        yield ContactMixin.setUp(self)
         self.contact1 = self.contactClass(
             user=self.USER, channel=self.channelClass(self.bot, self.PRIVATE)
         )
@@ -282,7 +282,7 @@ class TestTelegramContact(ContactMixin, unittest.TestCase):
 
     @defer.inlineCallbacks
     def test_command_list_workers_online(self) -> InlineCallbacksType[None]:
-        self.setup_multi_builders()
+        yield self.setup_multi_builders()
         # Also set the connectedness:
         yield self.master.db.insert_test_data([
             fakedb.ConnectedWorker(id=113, masterid=13, workerid=1)
@@ -312,7 +312,7 @@ class TestTelegramContact(ContactMixin, unittest.TestCase):
 
     @defer.inlineCallbacks
     def test_command_watch(self) -> InlineCallbacksType[None]:
-        self.setupSomeBuilds()
+        yield self.setupSomeBuilds()
         yield self.do_test_command('watch')
         self.assertButton('/watch builder1')
 
@@ -322,14 +322,14 @@ class TestTelegramContact(ContactMixin, unittest.TestCase):
 
     @defer.inlineCallbacks
     def test_command_stop_no_args(self) -> InlineCallbacksType[None]:
-        self.setupSomeBuilds()
+        yield self.setupSomeBuilds()
         yield self.do_test_command('stop')
         self.assertButton('/stop build builder1')
 
     @defer.inlineCallbacks
     def test_command_stop_ask_reason(self) -> InlineCallbacksType[None]:
         self.patch_send()
-        self.setupSomeBuilds()
+        yield self.setupSomeBuilds()
         yield self.do_test_command('stop', 'build builder1')
         self.assertIn("give me the reason", self.sent[0][1])
         self.assertEqual(self.contact.template, "/stop build builder1 {}")  # type: ignore[attr-defined]
@@ -1065,7 +1065,7 @@ class TestTelegramService(TestReactorMixin, unittest.TestCase):
         logs: list[str] = []
         bot.log = log  # type: ignore[method-assign]
 
-        bot.do_polling()
+        _ = bot.do_polling()
         self.assertIn("ERROR", logs[0])
 
         self.reactor.pump(3 * [30.0])

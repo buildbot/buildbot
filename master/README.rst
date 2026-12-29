@@ -22,7 +22,7 @@ Buildbot is an open-source continuous integration framework for automating softw
 Documentation
 -------------
 
-See https://docs.buildbot.net/current/ for documentation of the current version of Buildbot.
+See https://buildbot.readthedocs.io/en/stable/ for documentation of the current version of Buildbot.
 
 Docker container
 ----------------
@@ -45,7 +45,7 @@ Following environment variables are supported for configuration:
 Requirements
 ------------
 
-See https://docs.buildbot.net/current/manual/installation/index.html
+See https://buildbot.readthedocs.io/en/stable/manual/installation/index.html
 
 Briefly: python, Twisted, Jinja2, simplejson, and SQLite.
 Simplejson and SQLite are included with recent versions of Python.

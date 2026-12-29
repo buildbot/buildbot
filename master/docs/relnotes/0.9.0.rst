@@ -149,7 +149,7 @@ Individual features and improvements to the Data API are not described on this p
 
 * :bb:reporter:`GerritStatusPush` now accepts a ``builders`` parameter.
 
-* `StatusPush` callback now receives build results (success/failure/etc) with the ``buildFinished`` event.
+* ``StatusPush`` callback now receives build results (success/failure/etc) with the ``buildFinished`` event.
 
 * There's a new renderable type, :ref:`Transform`.
 
@@ -169,7 +169,7 @@ Individual features and improvements to the Data API are not described on this p
 
 * ``GithubStatusPush`` has been ported to reporter API.
 
-* `summaryCB` of :bb:reporter:`GerritStatusPush` now gets not only pre-processed information but the actual build as well.
+* ``summaryCB`` of :bb:reporter:`GerritStatusPush` now gets not only pre-processed information but the actual build as well.
 
 * EC2LatentWorker supports VPCs, instance profiles, and advanced volume mounts.
 
@@ -278,7 +278,7 @@ Fixes
 * :bb:chsrc:`P4Source`'s ``server_tz`` parameter now works correctly.
 
 * The ``revlink`` in changes produced by the Bitbucket hook now correctly includes the ``changes/`` portion of the URL.
-* :bb:chsrc:`PBChangeSource`'s git hook `https://github.com/buildbot/buildbot-contrib/tree/master/master/contrib/git_buildbot.py` now supports git tags
+* :bb:chsrc:`PBChangeSource`'s git hook https://github.com/buildbot/buildbot-contrib/tree/master/master/contrib/git_buildbot.py now supports git tags
 
   A pushed git tag generates a change event with the ``branch`` property equal to the tag name.
   To schedule builds based on buildbot tags, one could use something like this:
@@ -314,8 +314,8 @@ Fixes
 
 * When no arguments are used ``buildbot checkconfig`` now uses :file:`buildbot.tac` to locate the master config file.
 
-* `buildbot.util.flatten` now correctly flattens arbitrarily nested lists.
-  `buildbot.util.flattened_iterator` provides an iterable over the collection which may be more efficient for extremely large lists.
+* :py:func:`buildbot.util.flatten` now correctly flattens arbitrarily nested lists.
+  :py:func:`buildbot.util.flattened_iterator` provides an iterable over the collection which may be more efficient for extremely large lists.
 
 * The :bb:step:`PyFlakes` and :bb:step:`PyLint` steps no longer parse output in Buildbot log headers (:bug:`3337`).
 
@@ -340,13 +340,13 @@ Deprecations, Removals, and Non-Compatible Changes
 * Seamless upgrading between buildbot 0.8.12 and buildbot 0.9.0 is not supported.
   Users should start from a clean install but can reuse their config according to the :ref:`Upgrading to Nine` guide.
 
-* `BonsaiPoller` is removed.
+* ``BonsaiPoller`` is removed.
 
 * ``buildbot.ec2buildslave`` is removed; use ``buildbot.buildslave.ec2`` instead.
 
 * ``buildbot.libvirtbuildslave`` is removed; use ``buildbot.buildslave.libvirt`` instead.
 
-* `buildbot.util.flatten` flattens lists and tuples by default (previously only lists).
+* :py:func:`buildbot.util.flatten` flattens lists and tuples by default (previously only lists).
   Additionally, flattening something that isn't the type to flatten has different behaviour.
   Previously, it would return the original value.
   Instead, it now returns an array with the original value as the sole element.
@@ -592,7 +592,7 @@ Features
 * The :class:`DockerLatentWorker` image attribute is now renderable (can take properties in account).
 
 * The :class:`DockerLatentWorker` sets environment variables describing how to connect to the master.
-  Example dockerfiles can be found in `https://github.com/buildbot/buildbot-contrib/tree/master/master/contrib/docker`.
+  Example dockerfiles can be found in https://github.com/buildbot/buildbot-contrib/tree/master/master/contrib/docker.
 
 * :class:`DockerLatentWorker` now has a ``hostconfig`` parameter that can be used to setup host configuration when creating a new container.
 

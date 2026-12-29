@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 from unittest.mock import Mock
+from unittest.mock import patch
 
 from twisted.internet import defer
 from twisted.trial import unittest
@@ -278,6 +279,21 @@ class TestBuildSetGenerator(TestBuildSetGeneratorBase):
 
         g.formatter.format_message_for_build.assert_not_called()
         self.assertIsNone(report)
+
+    async def test_generate_complete_filtered_out_skips_details_fetch(self) -> None:
+        g, _, buildset = await self.setup_generator(builders=['non-matched'])
+        g.formatter.want_steps = True
+
+        with patch.object(self.master.data, 'get', wraps=self.master.data.get) as data_get:
+            report = await self.generate(g, ('buildsets', 98, 'complete'), buildset)
+
+        self.assertIsNone(report)
+        build_detail_paths = [
+            c.args[0]
+            for c in data_get.call_args_list
+            if c.args[0][0] == 'builds' and len(c.args[0]) > 1
+        ]
+        self.assertEqual(build_detail_paths, [])
 
 
 class TestBuildSetCombinedGenerator(TestBuildSetGeneratorBase):

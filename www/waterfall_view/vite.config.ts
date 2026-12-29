@@ -20,7 +20,7 @@ export default defineConfig({
       formats: ['umd'],
       fileName: 'scripts',
     },
-    rollupOptions: {
+    rolldownOptions: {
       external: [
         'axios',
         'buildbot-data-js',
@@ -52,16 +52,10 @@ export default defineConfig({
         },
       },
     },
-    target: ['es2020'],
+    // keep in sync with base/public/browser-warning-list.js
+    target: ['es2022'],
     outDir: outDir,
     emptyOutDir: true,
-  },
-  css: {
-    preprocessorOptions: {
-      scss: {
-        api: 'modern-compiler',
-      },
-    },
   },
   test: {
     environment: 'jsdom',

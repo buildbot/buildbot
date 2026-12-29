@@ -1,0 +1,1 @@
+An invalid schedule in :bb:sched:`Nightly` or :bb:sched:`NightlyTriggerable`, such as ``hour=24``, is now reported as a configuration error. Previously it only failed when the scheduler computed the time of its next build.

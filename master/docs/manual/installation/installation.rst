@@ -29,8 +29,8 @@ and for the worker:
 
     pip install buildbot-worker
 
-When using ``pip`` to install, instead of distribution specific package managers, e.g. via `apt` or
-`ports`, it is simpler to choose exactly which version one wants to use.
+When using ``pip`` to install, instead of distribution specific package managers, e.g. via :command:`apt` or
+ports, it is simpler to choose exactly which version one wants to use.
 It may however be easier to install via distribution specific package managers, but note that they
 may provide an earlier version than what is available via ``pip``.
 

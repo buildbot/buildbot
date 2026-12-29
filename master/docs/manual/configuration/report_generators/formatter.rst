@@ -55,7 +55,7 @@ The constructor of the class takes the following arguments:
 ``want_logs``
     This parameter (defaults to False) will extend the content of the steps of the given ``build``
     object with the log metadata of each steps from the build. This implies ``wantSteps`` to be
-    `True`. Use it only when mandatory, as this greatly increases the overhead in terms of CPU and
+    ``True``. Use it only when mandatory, as this greatly increases the overhead in terms of CPU and
     memory on the master.
 
 ``want_logs_content``
@@ -70,7 +70,7 @@ The constructor of the class takes the following arguments:
 
     ``want_logs_content`` being not ``False`` implies ``want_logs=True`` and ``want_steps=True``.
 
-    Enabling `want_logs_content` dumps the *full* content of logs and may consume lots of
+    Enabling ``want_logs_content`` dumps the *full* content of logs and may consume lots of
     memory and CPU depending on the log size.
 
 ``extra_info_cb``

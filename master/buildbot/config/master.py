@@ -23,6 +23,7 @@ import traceback
 import warnings
 from dataclasses import dataclass
 from dataclasses import field
+from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import ClassVar
@@ -43,6 +44,7 @@ from buildbot.config.errors import error
 from buildbot.db.compression import ZStdCompressor
 from buildbot.interfaces import IProperties
 from buildbot.interfaces import IRenderable
+from buildbot.plugins.db import get_plugins
 from buildbot.process.codebase import Codebase
 from buildbot.process.project import Project
 from buildbot.revlinks import default_revlink_matcher
@@ -236,6 +238,8 @@ class MasterConfig(util.ComparableMixin):
             "avatar_methods": avatar.AvatarGravatar(),
             "logfileName": 'http.log',
         }
+        # directory of the config file, from which the www plugins resolve relative paths
+        self.www_basedir = Path()
         self.services = {}
 
     _known_config_keys = set([
@@ -812,6 +816,7 @@ class MasterConfig(util.ComparableMixin):
         self.user_managers = list(user_managers)
 
     def load_www(self, filename: str, config_dict: dict[str, Any]) -> None:
+        self.www_basedir = Path(filename).absolute().parent
         if 'www' not in config_dict:
             return
         www_cfg = config_dict['www']
@@ -823,7 +828,7 @@ class MasterConfig(util.ComparableMixin):
             'change_hook_auth',
             'change_hook_dialects',
             'cookie_expiration_time',
-            'custom_templates_dir',
+            'custom_themes_dir',
             'debug',
             'default_page',
             'json_cache_seconds',
@@ -839,9 +844,18 @@ class MasterConfig(util.ComparableMixin):
             'ws_ping_interval',
             'project_widgets',
             'graphql',
-            'theme',
         }
-        unknown = set(list(www_cfg)) - allowed
+        removed = {
+            'custom_templates_dir': "it has had no effect since the React frontend",
+            'theme': (
+                "themes are now CSS files in c['www']['custom_themes_dir']: write each "
+                "'<name>': '<value>' entry as '--<name>: <value>;' inside "
+                "':root { color-scheme: light; ... }' in <custom_themes_dir>/light.css"
+            ),
+        }
+        for key in sorted(removed.keys() & www_cfg.keys()):
+            error(f"c['www']['{key}'] has been removed: {removed[key]}")
+        unknown = set(list(www_cfg)) - allowed - removed.keys()
 
         if unknown:
             error(f"unknown www configuration parameter(s) {', '.join(unknown)}")
@@ -869,6 +883,11 @@ class MasterConfig(util.ComparableMixin):
                 )
 
         self.www.update(www_cfg)
+
+        www_apps = get_plugins('www', None)
+        for name in ['base', *www_cfg.get('plugins', {})]:
+            if name in www_apps:
+                www_apps.get(name).check_config(self.www, self.www_basedir)
 
     def load_services(self, filename: str, config_dict: dict[str, Any]) -> None:
         if 'services' not in config_dict:

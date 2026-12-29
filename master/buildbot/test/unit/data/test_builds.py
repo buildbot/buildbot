@@ -288,6 +288,14 @@ class BuildsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
 
         self.assertEqual(sorted([b['number'] for b in builds]), [3, 4])
 
+    async def test_get_buildrequest_via_filter_several(self) -> None:
+        resultSpec = resultspec.OptimisedResultSpec(
+            filters=[resultspec.Filter('buildrequestid', 'eq', [82, 83])]
+        )
+        builds = await self.callGet(('builds',), resultSpec=resultSpec)
+
+        self.assertEqual(sorted([b['number'] for b in builds]), [3, 4, 5])
+
     @defer.inlineCallbacks
     def test_get_buildrequest_via_filter_with_string(self) -> InlineCallbacksType[None]:
         resultSpec = resultspec.OptimisedResultSpec(

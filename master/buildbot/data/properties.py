@@ -27,7 +27,23 @@ from buildbot.data import types
 if TYPE_CHECKING:
     from buildbot.data.resultspec import ResultSpec
     from buildbot.interfaces import IProperties
+    from buildbot.process.properties import Properties as ProcessProperties
     from buildbot.util.twisted import InlineCallbacksType
+
+
+def _cleanup_secrets(properties: ProcessProperties, value: Any) -> Any:
+    if isinstance(value, str):
+        return properties.cleanupTextFromSecrets(value)
+    if isinstance(value, list):
+        return [_cleanup_secrets(properties, item) for item in value]
+    if isinstance(value, dict):
+        return {
+            (_cleanup_secrets(properties, k) if isinstance(k, str) else k): _cleanup_secrets(
+                properties, val
+            )
+            for k, val in value.items()
+        }
+    return value
 
 
 class BuildsetPropertiesEndpoint(base.Endpoint):
@@ -137,9 +153,10 @@ class Properties(base.ResourceType):
         properties_real = properties.getProperties()
         properties_dict = yield properties_real.render(properties_real.asDict())
         for k, v in properties_dict.items():
-            if k in oldproperties and oldproperties[k] == v:
+            cleaned = (_cleanup_secrets(properties_real, v[0]), v[1])
+            if k in oldproperties and oldproperties[k] == cleaned:
                 continue
-            to_update[k] = v
+            to_update[k] = cleaned
 
         if to_update:
             for k, v in to_update.items():

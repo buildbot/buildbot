@@ -109,7 +109,7 @@ Filters can use any of the operators listed below, with query parameters of the 
 
 ``eq``
     equality, with the same parameter appearing one or multiple times, is equality with one of the
-    given values (so `foo__eq=x&foo__eq=y` would match resources where foo is `x` or `y`)
+    given values (so ``foo__eq=x&foo__eq=y`` would match resources where foo is ``x`` or ``y``)
 ``ne``
     inequality, or set exclusion
 ``lt``
@@ -123,7 +123,7 @@ Filters can use any of the operators listed below, with query parameters of the 
 ``contains``
     Select resources where the field's value contains ``{value}``.
     If the parameter is provided multiple times, results containing at least one of the values are
-    returned (so `foo__contains=x&foo__contains=y` would match resources where foo contains `x`, `y`
+    returned (so ``foo__contains=x&foo__contains=y`` would match resources where foo contains ``x``, ``y``
     or both).
 
 For example:

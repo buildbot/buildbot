@@ -35,7 +35,7 @@ which can be copied to :file:`master.cfg` and edited to suit your purposes.
 state necessary to create the buildmaster.
 Twisted has a tool called ``twistd`` which can use this .tac file to create and launch a buildmaster
 instance. Twistd takes care of logging and daemonization (running the program in the background).
-:file:`/usr/bin/buildbot` is a front end which runs `twistd` for you.)
+:file:`/usr/bin/buildbot` is a front end which runs ``twistd`` for you.)
 
 Your master will need a database to store the various information about your builds, and its
 configuration. By default, the ``sqlite3`` backend will be used.
@@ -58,9 +58,8 @@ You can also type ``buildbot create-master --help`` for an up-to-the-moment summ
 
 .. option:: --no-logrotate
 
-    This disables internal worker log management mechanism.
-    With this option worker does not override the default logfile name and its behaviour giving a
-    possibility to control those with command-line options of twistd daemon.
+    This disables the internal log management of the buildmaster.
+    The buildmaster then keeps the default log file name and behavior, so you can control them with the command-line options of ``twistd``.
 
 .. option:: --relocatable
 
@@ -75,7 +74,7 @@ You can also type ``buildbot create-master --help`` for an up-to-the-moment summ
 .. option:: --log-size
 
     This is the size in bytes when exceeded to rotate the Twisted log files.
-    The default is 10MiB.
+    The default is 10000000 (10 MB).
 
 .. option:: --log-count
 

@@ -339,8 +339,9 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
         self.reactor.advance(10)
         self.reactor.advance(10)
         self.assertFalse(d.called)
-        worker.attached(FakeBot())
+        worker_attach_d = worker.attached(FakeBot())
         self.assertTrue(await d)
+        await worker_attach_d
 
     async def test_start_worker_status_server_error_then_attaches(self) -> None:
         worker = await self.setupWorker('worker')
@@ -359,8 +360,9 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
         d = worker.substantiate(None, FakeBuild())  # type: ignore[arg-type]
         self.reactor.advance(10)
         self.assertFalse(d.called)
-        worker.attached(FakeBot())
+        worker_attach_d = worker.attached(FakeBot())
         self.assertTrue(await d)
+        await worker_attach_d
 
     @defer.inlineCallbacks
     def test_start_worker_but_error(self) -> InlineCallbacksType[None]:

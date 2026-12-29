@@ -1,0 +1,1 @@
+The ``TypeError`` raised by :py:func:`~buildbot.util.identifiers.forceIdentifier` for a non-string value now shows that value instead of the ``str`` type.

@@ -30,12 +30,11 @@ from typing import ClassVar
 from typing import Literal
 from typing import cast
 from typing import overload
-from urllib.parse import urlsplit
-from urllib.parse import urlunsplit
 
 import dateutil.tz
 from twisted.python import reflect
 from typing_extensions import ParamSpec
+from typing_extensions import TypeIs
 from zope.interface import implementer
 
 from buildbot.interfaces import IConfigured
@@ -112,6 +111,25 @@ def flatten(l: Iterable[Any], types: tuple[type[Iterable[Any]], ...] = (list,)) 
     if not isinstance(l, types):
         return l
     return list(flattened_iterator(l, types))
+
+
+def is_obfuscated(arg: Any) -> TypeIs[tuple[Literal['obfuscated'], Any, Any]]:
+    """Whether a command argument has the form ('obfuscated', real, fake)"""
+    return isinstance(arg, tuple) and len(arg) == 3 and arg[0] == 'obfuscated'
+
+
+def flatten_command(command: Any) -> Any:
+    """Flatten nested lists/tuples of a command, keeping obfuscated arguments intact"""
+    if not isinstance(command, (list, tuple)):
+        return command
+
+    args: list[Any] = []
+    for arg in command:
+        if isinstance(arg, (list, tuple)) and not is_obfuscated(arg):
+            args.extend(flatten_command(arg))
+        else:
+            args.append(arg)
+    return args
 
 
 def now(_reactor: IReactorTime | None = None) -> float:
@@ -495,13 +513,11 @@ def check_functional_environment(config: Any) -> None:
         )
 
 
-_netloc_url_re = re.compile(r':[^@]*@')
-
-
 def stripUrlPassword(url: str) -> str:
-    parts = list(urlsplit(url))
-    parts[1] = _netloc_url_re.sub(':xxxx@', parts[1])
-    return urlunsplit(parts)
+    # imported here to keep SQLAlchemy out of the import of buildbot.util
+    from sqlalchemy.engine.url import make_url  # noqa: PLC0415
+
+    return make_url(url).render_as_string(hide_password=True)
 
 
 @overload
@@ -531,10 +547,12 @@ def command_to_string(command: Any) -> str | None:
         return None
 
     # flatten any nested lists
-    words = flatten(words, (list, tuple))
+    words = flatten_command(words)
 
     stringWords = []
     for w in words:
+        if is_obfuscated(w):
+            w = w[2]
         if isinstance(w, (bytes, str)):
             # If command was bytes, be gentle in
             # trying to covert it.

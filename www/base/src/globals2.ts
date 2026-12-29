@@ -8,10 +8,8 @@ import * as BuildbotDataJs from 'buildbot-data-js';
 import * as BuildbotUi from 'buildbot-ui';
 
 declare global {
-  /* eslint-disable no-var */
   var BuildbotDataJs: any;
   var BuildbotUi: any;
-  /* eslint-enable no-var */
 }
 
 window.BuildbotDataJs = BuildbotDataJs;

@@ -37,7 +37,7 @@ Builders: the workhorses
 ------------------------
 
 Since Buildbot is a tool whose goal is the automation of software builds, it makes sense to me to
-start from where we tell Buildbot how to build our software: the `builder` (or builders, since
+start from where we tell Buildbot how to build our software: the *builder* (or builders, since
 there can be more than one).
 
 Simply put, a builder is an element that is in charge of performing some action or sequence of
@@ -154,7 +154,7 @@ Schedulers
 ----------
 
 Now this is all nice and dandy, but who tells the builder (or builders) to run, and when? This is
-the job of the `scheduler` which is a fancy name for an element that waits for some event to
+the job of the *scheduler* which is a fancy name for an element that waits for some event to
 happen, and when it does, based on that information, decides whether and when to run a builder (and
 which one or ones). There can be more than one scheduler. I'm being purposely vague here because
 the possibilities are almost endless and highly dependent on the actual setup, build purposes,
@@ -241,7 +241,7 @@ Change sources
 --------------
 
 Earlier, we said that a dynamic scheduler "magically" learns about changes; the final piece of the
-puzzle is `change sources`, which are precisely the elements in Buildbot whose task is to detect
+puzzle is *change sources*, which are precisely the elements in Buildbot whose task is to detect
 changes in a repository and communicate them to the schedulers. Note that periodic schedulers don't
 need a change source since they only depend on elapsed time; dynamic schedulers, on the other hand,
 do need a change source.
@@ -319,7 +319,7 @@ Reporters
 ---------
 
 Now that the basics are in place, let's go back to the builders, which is where the real work
-happens. `Reporters` are simply the means Buildbot uses to inform the world about what's happening,
+happens. *Reporters* are simply the means Buildbot uses to inform the world about what's happening,
 that is, how builders are doing. There are many reporters: a mail notifier, an IRC notifier, and
 others. They are described fairly well in the manual.
 

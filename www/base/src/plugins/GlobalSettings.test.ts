@@ -482,4 +482,36 @@ describe('GlobalSettings', () => {
     expect(settings.getSetting('Group.setting_integer_2')).toEqual(234);
     localStorage.clear();
   });
+
+  it.each([
+    ['exact', 'dark', 'dark', true],
+    ['different case', 'Dark', 'dark', true],
+    ['unknown', 'removed', 'green', false],
+  ])('choice loading: %s', (_name, stored, expected, valueIsSet) => {
+    const settings = new GlobalSettings();
+    settings.addGroup({
+      name: 'Group',
+      caption: 'group caption',
+      items: [
+        {
+          type: 'choice_combo',
+          name: 'choice',
+          caption: 'caption',
+          choices: ['dark', 'green', 'light'],
+          defaultValue: 'light',
+        },
+      ],
+    });
+    settings.setSettingDefaultValue('Group.choice', 'green');
+    localStorage.setItem('settings', JSON.stringify({Group: {choice: stored}}));
+
+    settings.load();
+    settings.save();
+
+    expect(settings.getChoiceComboSetting('Group.choice')).toEqual(expected);
+    expect(JSON.parse(localStorage.getItem('settings') as string)).toEqual({
+      Group: valueIsSet ? {choice: expected} : {},
+    });
+    localStorage.clear();
+  });
 });

@@ -17,13 +17,20 @@ from __future__ import annotations
 
 import datetime
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
+from unittest import SkipTest
 
 
 class TestGitRepository:
-    def __init__(self, repository_path: os.PathLike, git_bin: os.PathLike | str | None = None):
+    def __init__(
+        self,
+        repository_path: os.PathLike,
+        git_bin: os.PathLike | str | None = None,
+        sha256: bool = False,
+    ):
         if git_bin is None:
             git_bin = shutil.which('git')
             if git_bin is None:
@@ -38,7 +45,14 @@ class TestGitRepository:
         self.curr_author_name = 'test user'
         self.curr_author_email = 'user@example.com'
 
-        self.exec_git(['init', '--quiet', '--initial-branch=main'])
+        init_args = ['init', '--quiet', '--initial-branch=main']
+        if sha256:
+            version = subprocess.check_output([str(self.git_bin), '--version'], text=True)
+            match = re.match(r'git version (\d+)\.(\d+)', version)
+            if not match or tuple(map(int, match.groups())) < (2, 29):
+                raise SkipTest('Git 2.29 or newer required for SHA-256 repositories')
+            init_args.append('--object-format=sha256')
+        self.exec_git(init_args)
 
     def advance_time(self, timedelta: datetime.timedelta) -> None:
         self.curr_date += timedelta

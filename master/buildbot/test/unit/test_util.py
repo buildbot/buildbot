@@ -20,6 +20,7 @@ import sys
 from typing import Any
 from unittest import mock
 
+from parameterized import parameterized
 from twisted.internet import reactor
 from twisted.internet import task
 from twisted.trial import unittest
@@ -286,6 +287,26 @@ class Flatten(unittest.TestCase):
         self.assertEqual(util.flatten("abc"), "abc")
 
 
+class FlattenCommand(unittest.TestCase):
+    @parameterized.expand([
+        ('string', 'ab cd', 'ab cd'),
+        ('nested', ['ab', ['cd', ('ef', ['gh'])]], ['ab', 'cd', 'ef', 'gh']),
+        (
+            'obfuscated',
+            ['ab', ('obfuscated', 'real', 'fake')],
+            ['ab', ('obfuscated', 'real', 'fake')],
+        ),
+        (
+            'nested_obfuscated',
+            ['ab', ['cd', [('obfuscated', 'real', 'fake')]]],
+            ['ab', 'cd', ('obfuscated', 'real', 'fake')],
+        ),
+        ('not_obfuscated', ['ab', ('obfuscated', 'cd')], ['ab', 'obfuscated', 'cd']),
+    ])
+    def test_flatten_command(self, name: str, command: Any, expected: Any) -> None:
+        self.assertEqual(util.flatten_command(command), expected)
+
+
 class Ascii2Unicode(unittest.TestCase):
     def test_unicode(self) -> None:
         rv = util.bytes2unicode('\N{SNOWMAN}', encoding='ascii')
@@ -385,18 +406,36 @@ class StripUrlPassword(unittest.TestCase):
 
     def test_username_with_at(self) -> None:
         self.assertEqual(
-            util.stripUrlPassword('http://d@bb.net@foo.com/bar'), 'http://d@bb.net@foo.com/bar'
+            util.stripUrlPassword('http://d@bb.net@foo.com/bar'), 'http://d%40bb.net@foo.com/bar'
         )
 
     def test_username_pass(self) -> None:
         self.assertEqual(
-            util.stripUrlPassword('http://d:secret@foo.com/bar'), 'http://d:xxxx@foo.com/bar'
+            util.stripUrlPassword('http://d:secret@foo.com/bar'), 'http://d:***@foo.com/bar'
         )
 
     def test_username_pass_with_at(self) -> None:
         self.assertEqual(
             util.stripUrlPassword('http://d@bb.net:scrt@foo.com/bar'),
-            'http://d@bb.net:xxxx@foo.com/bar',
+            'http://d%40bb.net:***@foo.com/bar',
+        )
+
+    @parameterized.expand([
+        ('hash', 'pa#ss'),
+        ('question_mark', 'pa?ss'),
+        ('slash', 'pa/ss'),
+        ('bracket', 'pa]ss'),
+    ])
+    def test_unescaped_character_in_password(self, name: str, password: str) -> None:
+        self.assertEqual(
+            util.stripUrlPassword(f'postgresql://bb:{password}@example.com/buildbot'),
+            'postgresql://bb:***@example.com/buildbot',
+        )
+
+    def test_sqlite_path_with_at(self) -> None:
+        self.assertEqual(
+            util.stripUrlPassword('sqlite:////srv/bb@host/state.sqlite'),
+            'sqlite:////srv/bb@host/state.sqlite',
         )
 
 
@@ -433,6 +472,11 @@ class CommandToString(unittest.TestCase):
 
     def test_nested_list(self) -> None:
         self.assertEqual(util.command_to_string(['ab', ['cd', ['ef']]]), "'ab cd ...'")
+
+    def test_obfuscated(self) -> None:
+        self.assertEqual(
+            util.command_to_string(['ab', ('obfuscated', 'real', 'fake')]), "'ab fake'"
+        )
 
     def test_object(self) -> None:
         # this looks like a renderable

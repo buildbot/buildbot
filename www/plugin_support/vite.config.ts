@@ -16,7 +16,8 @@ export default defineConfig({
       name: 'buildbot-plugin-support',
       fileName: 'buildbot-plugin-support',
     },
-    target: ['es2020'],
+    // keep in sync with base/public/browser-warning-list.js
+    target: ['es2022'],
     outDir: outDir,
     emptyOutDir: true,
   },

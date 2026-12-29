@@ -1,0 +1,1 @@
+:bb:reportgen:`BuildStatusGenerator`, :bb:reportgen:`BuildStartEndStatusGenerator` and :bb:reportgen:`BuildSetStatusGenerator` no longer fetch details for builds they will ignore (:issue:`6950`).

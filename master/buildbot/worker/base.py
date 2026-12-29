@@ -75,6 +75,8 @@ class AbstractWorker(service.BuildbotService):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._deferwaiter: deferwaiter.DeferWaiter = deferwaiter.DeferWaiter()
+        # keeps the connection updates of the worker in order
+        self._db_connection_lock = defer.DeferredLock()
 
         self.PathCls: type[PurePath] | None = None
 
@@ -449,6 +451,8 @@ class AbstractWorker(service.BuildbotService):
         """This is called when the worker connects."""
 
         if self.conn is not None:
+            # probably a lost connection: make the worker connect again
+            conn.loseConnection()
             raise AssertionError(
                 f"{self.name}: {conn.get_peer()} connecting, "
                 f"but we are already connected to: {self.conn.get_peer()}"
@@ -464,6 +468,8 @@ class AbstractWorker(service.BuildbotService):
         self._graceful = False
 
         self.conn = conn
+        # The _detach_sub member is only ever used from tests.
+        self._detached_sub = self.conn.notifyOnDisconnect(self.detached)
         self._old_builder_list = None  # clear builder list before proceed
 
         self._applyWorkerInfo(conn.info)  # type: ignore[attr-defined]
@@ -472,9 +478,6 @@ class AbstractWorker(service.BuildbotService):
         self.worker_basedir = conn.info.get("basedir", None)  # type: ignore[attr-defined]
         self.worker_system = conn.info.get("system", None)  # type: ignore[attr-defined]
 
-        # The _detach_sub member is only ever used from tests.
-        self._detached_sub = self.conn.notifyOnDisconnect(self.detached)
-
         workerinfo = {
             'admin': conn.info.get('admin'),  # type: ignore[attr-defined]
             'host': conn.info.get('host'),  # type: ignore[attr-defined]
@@ -482,8 +485,11 @@ class AbstractWorker(service.BuildbotService):
             'version': conn.info.get('version'),  # type: ignore[attr-defined]
         }
 
-        yield self.master.data.updates.workerConnected(
-            workerid=self.workerid, masterid=self.master.masterid, workerinfo=workerinfo
+        yield self._db_connection_lock.run(
+            self.master.data.updates.workerConnected,
+            workerid=self.workerid,
+            masterid=self.master.masterid,
+            workerinfo=workerinfo,
         )
 
         if self.worker_system == "nt":
@@ -537,7 +543,8 @@ class AbstractWorker(service.BuildbotService):
         self._old_builder_list = []
         log.msg(f"Worker.detached({self.name})")
         self.releaseLocks()
-        yield self.master.data.updates.workerDisconnected(
+        yield self._db_connection_lock.run(
+            self.master.data.updates.workerDisconnected,
             workerid=self.workerid,
             masterid=self.master.masterid,
         )
@@ -754,8 +761,9 @@ class AbstractWorker(service.BuildbotService):
 class Worker(AbstractWorker):
     @defer.inlineCallbacks
     def detached(self) -> InlineCallbacksType[None]:
-        yield super().detached()
+        # before the database update, so that a connection attached meanwhile keeps the builders
         self.botmaster.workerLost(self)  # type: ignore[union-attr]
+        yield super().detached()
         self.startMissingTimer()
 
     @defer.inlineCallbacks

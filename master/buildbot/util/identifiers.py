@@ -40,7 +40,7 @@ def isIdentifier(maxLength: int, obj: Any) -> bool:
 
 def forceIdentifier(maxLength: int, s: str) -> str:
     if not isinstance(s, str):
-        raise TypeError(f"{str!r} cannot be coerced to an identifier")
+        raise TypeError(f"{s!r} cannot be coerced to an identifier")
 
     # usually bytes2unicode can handle it
     s = util.bytes2unicode(s)

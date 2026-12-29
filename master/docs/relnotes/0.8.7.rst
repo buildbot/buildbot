@@ -201,7 +201,7 @@ Deprecations, Removals, and Non-Compatible Changes
   Customized split functions may need to be adjusted accordingly.
 
 * :ref:`WithProperties` has been deprecated in favor of :ref:`Interpolate`.
-  `Interpolate` doesn't handle functions as keyword arguments.
+  :ref:`Interpolate` doesn't handle functions as keyword arguments.
   The following code using ``WithProperties`` ::
 
     from buildbot.process.properties import WithProperties

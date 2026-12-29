@@ -63,7 +63,7 @@ class TestListener(TestReactorMixin, unittest.TestCase):
     @defer.inlineCallbacks
     def test_updateRegistration_pass_changed(self) -> InlineCallbacksType[None]:
         listener = pb.Listener(self.master)
-        listener.updateRegistration('example', 'pass', 'tcp:1234')
+        yield listener.updateRegistration('example', 'pass', 'tcp:1234')
         reg1 = yield listener.updateRegistration('example', 'pass1', 'tcp:1234')
         self.assertEqual(listener._registrations['example'], ('pass1', 'tcp:1234', reg1))
         self.assertEqual(self.master.pbmanager._unregistrations, [('tcp:1234', 'example')])
@@ -71,7 +71,7 @@ class TestListener(TestReactorMixin, unittest.TestCase):
     @defer.inlineCallbacks
     def test_updateRegistration_port_changed(self) -> InlineCallbacksType[None]:
         listener = pb.Listener(self.master)
-        listener.updateRegistration('example', 'pass', 'tcp:1234')
+        yield listener.updateRegistration('example', 'pass', 'tcp:1234')
         reg1 = yield listener.updateRegistration('example', 'pass', 'tcp:4321')
         self.assertEqual(listener._registrations['example'], ('pass', 'tcp:4321', reg1))
         self.assertEqual(self.master.pbmanager._unregistrations, [('tcp:1234', 'example')])
@@ -84,7 +84,7 @@ class TestListener(TestReactorMixin, unittest.TestCase):
         mind = mock.Mock(spec=RemoteReference)
         mind.broker = mock.Mock()
 
-        listener.updateRegistration('example', 'pass', 'tcp:1234')
+        yield listener.updateRegistration('example', 'pass', 'tcp:1234')
         self.master.workers.register(worker)
         conn = yield listener._create_connection(mind, worker.workername)
 
@@ -107,7 +107,9 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
     def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
         self.setup_test_reactor()
         self.master = yield fakemaster.make_master(self)
-        self.mind = mock.Mock()
+        self.mind = mock.Mock(spec=RemoteReference)
+        self.mind.callRemote.return_value = defer.succeed(None)
+        self.mind.broker = mock.Mock(disconnected=False)
         self.worker = mock.Mock()
 
     def test_constructor(self) -> None:
@@ -137,12 +139,43 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
     @defer.inlineCallbacks
     def test_detached(self) -> InlineCallbacksType[None]:
         conn = pb.Connection(self.master, self.worker, self.mind)
-        conn.attached(self.mind)
+        yield conn.attached(self.mind)
         conn.detached(self.mind)
 
         self.assertEqual(conn.keepalive_timer, None)
         self.assertEqual(conn.mind, None)
         yield conn.waitShutdown()
+
+    async def test_attached_connection_lost(self) -> None:
+        conn = pb.Connection(self.master, self.worker, self.mind)
+        on_disconnect = mock.Mock()
+        conn.notifyOnDisconnect(on_disconnect)
+
+        def lose_connection(conn: pb.Connection) -> None:
+            self.mind.broker.disconnected = True
+
+        self.worker.attached.side_effect = lose_connection
+        await self.assertFailure(conn.attached(self.mind), twisted_pb.Error)
+        on_disconnect.assert_not_called()
+
+        self.reactor.advance(0)
+        self.assertEqual(conn.mind, None)
+        on_disconnect.assert_called_once_with()
+        await conn.waitShutdown()
+
+    async def test_attached_failed(self) -> None:
+        conn = pb.Connection(self.master, self.worker, self.mind)
+        on_disconnect = mock.Mock()
+        conn.notifyOnDisconnect(on_disconnect)
+        self.worker.attached.side_effect = RuntimeError("rejected")
+
+        await self.assertFailure(conn.attached(self.mind), RuntimeError)
+        on_disconnect.assert_not_called()
+
+        (lost,), _ = self.mind.broker.notifyOnDisconnect.call_args
+        lost()
+        on_disconnect.assert_called_once_with()
+        await conn.waitShutdown()
 
     def test_loseConnection(self) -> None:
         conn = pb.Connection(self.master, self.worker, self.mind)
@@ -152,9 +185,16 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         assert conn.mind is not None
         conn.mind.broker.transport.abortConnection.assert_called_with()
 
-    def test_remotePrint(self) -> None:
+    def test_loseConnection_lost(self) -> None:
         conn = pb.Connection(self.master, self.worker, self.mind)
-        conn.remotePrint(message='test')
+        self.mind.broker.disconnected = True
+        conn.loseConnection()
+
+        self.mind.broker.transport.abortConnection.assert_not_called()
+
+    async def test_remotePrint(self) -> None:
+        conn = pb.Connection(self.master, self.worker, self.mind)
+        await conn.remotePrint(message='test')
         assert conn.mind is not None
         conn.mind.callRemote.assert_called_with('print', message='test')  # type: ignore[attr-defined]
 
@@ -328,12 +368,14 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         self.assertEqual(conn.builders, builders)
         self.mind.callRemote.assert_called_with('setBuilderList', builders)
 
-    def test_remoteStartCommand(self) -> None:
+    async def test_remoteStartCommand(self) -> None:
         builders = ['builder']
-        ret_val = {'builder': mock.Mock()}
+        mock_builder = mock.Mock()
+        mock_builder.callRemote.return_value = defer.succeed(None)
+        ret_val = {'builder': mock_builder}
         self.mind.callRemote.return_value = defer.succeed(ret_val)
         conn = pb.Connection(self.master, self.worker, self.mind)
-        conn.remoteSetBuilderList(builders)  # type: ignore[arg-type]
+        await conn.remoteSetBuilderList(builders)  # type: ignore[arg-type]
 
         RCInstance = base.RemoteCommandImpl()
         builder_name = "builder"
@@ -341,7 +383,7 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         remote_command = "command"
         args = {"args": 'args'}
 
-        conn.remoteStartCommand(RCInstance, builder_name, commandID, remote_command, args)
+        await conn.remoteStartCommand(RCInstance, builder_name, commandID, remote_command, args)
 
         callargs = ret_val['builder'].callRemote.call_args_list[0][0]
         callargs_without_rc = (callargs[0], callargs[2], callargs[3], callargs[4])
@@ -356,22 +398,24 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
 
         self.mind.callRemote.assert_called_with('print', message="keepalive")
 
-    def test_remoteShutdown(self) -> None:
+    async def test_remoteShutdown(self) -> None:
         self.mind.callRemote.return_value = defer.succeed(None)
         conn = pb.Connection(self.master, self.worker, self.mind)
         # note that we do not test the "old way", as it is now *very* old.
-        conn.remoteShutdown()
+        await conn.remoteShutdown()
 
         self.mind.callRemote.assert_called_with('shutdown')
 
-    def test_remoteStartBuild(self) -> None:
+    async def test_remoteStartBuild(self) -> None:
         conn = pb.Connection(self.master, self.worker, self.mind)
-        builders = {'builder': mock.Mock()}
+        mock_builder = mock.Mock()
+        mock_builder.callRemote.return_value = defer.succeed(None)
+        builders = {'builder': mock_builder}
         self.mind.callRemote.return_value = defer.succeed(builders)
         conn = pb.Connection(self.master, self.worker, self.mind)
-        conn.remoteSetBuilderList(builders)  # type: ignore[arg-type]
+        await conn.remoteSetBuilderList(builders)  # type: ignore[arg-type]
 
-        conn.remoteStartBuild('builder')
+        await conn.remoteStartBuild('builder')
 
         builders['builder'].callRemote.assert_called_with('startBuild')
 

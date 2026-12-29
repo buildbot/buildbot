@@ -22,6 +22,7 @@ import alembic.config
 import alembic.runtime.migration
 import alembic.script
 import sqlalchemy as sa
+from sqlalchemy.dialects import mysql
 from twisted.internet import defer
 from twisted.python import log
 from twisted.python import util
@@ -39,11 +40,15 @@ if TYPE_CHECKING:
     from buildbot.util.twisted import InlineCallbacksType
 
 
+# MySQL TEXT is limited to 64KiB
+_LONG_TEXT = sa.Text().with_variant(mysql.LONGTEXT, "mysql")
+
+
 class UpgradeFromBefore0p9Error(Exception):
     def __init__(self) -> None:
         message = """You are trying to upgrade a buildbot 0.8.x master to buildbot 0.9.x or newer.
         This is not supported. Please start from a clean database
-        https://docs.buildbot.net/latest/manual/upgrading/0.9-upgrade.html"""
+        https://buildbot.readthedocs.io/en/latest/manual/upgrading/0.9-upgrade.html"""
         # Call the base class constructor with the parameters it needs
         super().__init__(message)
 
@@ -53,7 +58,7 @@ class UpgradeFromBefore3p0Error(Exception):
         message = """You are trying to upgrade to Buildbot 3.0 or newer from Buildbot 2.x or older.
         This is only supported via an intermediate upgrade to newest Buildbot 2.10.x that is
         available. Please first upgrade to 2.10.x and then try to upgrade to this version.
-        https://docs.buildbot.net/latest/manual/upgrading/3.0-upgrade.html"""
+        https://buildbot.readthedocs.io/en/latest/manual/upgrading/3.0-upgrade.html"""
         super().__init__(message)
 
 
@@ -146,7 +151,7 @@ class Model(base.DBConnectorComponent):
         ),
         sa.Column('name', sa.String(model_config.property_name_length), nullable=False),
         # JSON encoded value
-        sa.Column('value', sa.Text, nullable=False),
+        sa.Column('value', _LONG_TEXT, nullable=False),
         sa.Column('source', sa.String(model_config.property_source_length), nullable=False),
     )
 
@@ -282,7 +287,7 @@ class Model(base.DBConnectorComponent):
         ),
         sa.Column('property_name', sa.String(model_config.property_name_length), nullable=False),
         # JSON-encoded tuple of (value, source)
-        sa.Column('property_value', sa.Text, nullable=False),
+        sa.Column('property_value', _LONG_TEXT, nullable=False),
     )
 
     # This table represents Buildsets - sets of BuildRequests that share the
@@ -433,7 +438,7 @@ class Model(base.DBConnectorComponent):
         ),
         sa.Column('property_name', sa.String(model_config.property_name_length), nullable=False),
         # JSON-encoded tuple of (value, source)
-        sa.Column('property_value', sa.Text, nullable=False),
+        sa.Column('property_value', _LONG_TEXT, nullable=False),
     )
 
     # users associated with this change; this allows multiple users for

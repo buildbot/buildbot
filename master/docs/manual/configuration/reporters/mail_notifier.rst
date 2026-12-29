@@ -9,7 +9,7 @@ MailNotifier
 
 Buildbot can send emails when builds finish.
 The most common use of this is to tell developers when their change has caused the build to fail.
-It is also quite common to send a message to a mailing list (usually named `builds` or similar) about every build.
+It is also quite common to send a message to a mailing list (usually named ``builds`` or similar) about every build.
 
 The :class:`MailNotifier` reporter is used to accomplish this.
 You configure it by specifying who should receive mail, under what circumstances mail should be sent, and how to deliver the mail.
@@ -39,7 +39,7 @@ The email contains a description of the :class:`Build`, its results, and URLs wh
     c['services'].append(mn)
 
 To get a simple one-message-per-build (say, for a mailing list), use the following form instead.
-This form does not send mail to individual developers (and thus does not need the ``lookup=`` argument, explained below); instead it only ever sends mail to the `extra recipients` named in the arguments:
+This form does not send mail to individual developers (and thus does not need the ``lookup=`` argument, explained below); instead it only ever sends mail to the extra recipients named in the arguments:
 
 .. code-block:: python
 
@@ -196,7 +196,7 @@ MailNotifier arguments
 ``extraHeaders``
     (dictionary).
     A dictionary containing key/value pairs of extra headers to add to sent e-mails.
-    Both the keys and the values may be an `Interpolate` instance.
+    Both the keys and the values may be an :ref:`Interpolate` instance.
 
 ``watchedWorkers``
     This is a list of names of workers, which should be watched. In case a worker goes missing, a notification is sent.

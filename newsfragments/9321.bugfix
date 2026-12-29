@@ -1,0 +1,1 @@
+Fixed waterfall tooltips accumulating on repeated mouseover events in Chromium-based browsers (:issue:`9321`).

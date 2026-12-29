@@ -248,7 +248,7 @@ In addition to the arguments available for any :ref:`Latent-Workers`, :class:`Do
 ``alwaysPull``
     (optional, defaults to false)
     Always pulls (update) image if autopull is set to true.
-    Also affects the base image specified by `FROM ....` if using a dockerfile, autopull is not needed then.
+    Also affects the base image specified by ``FROM ....`` if using a dockerfile, autopull is not needed then.
 
 ``target``
     (renderable string, optional)
@@ -256,15 +256,15 @@ In addition to the arguments available for any :ref:`Latent-Workers`, :class:`Do
 
 ``custom_context``
     (renderable boolean, optional)
-	Boolean indicating that the user wants to use custom build arguments for the docker environment. Defaults to False.
+    Boolean indicating that the user wants to use custom build arguments for the docker environment. Defaults to False.
 
 ``encoding``
     (renderable string, optional)
-	String indicating the compression format for the build context. defaults to 'gzip', but 'bzip' can be used as well.
+    String indicating the compression format for the build context. defaults to 'gzip', but 'bzip' can be used as well.
 
 ``buildargs``
     (renderable dictionary, optional if ``custom_context`` is True)
-	Dictionary, passes information for the docker to build its environment. Eg. {'DISTRO':'ubuntu', 'RELEASE':'11.11'}. Defaults to None.
+    Dictionary, passes information for the docker to build its environment. Eg. {'DISTRO':'ubuntu', 'RELEASE':'11.11'}. Defaults to None.
 
 ``hostname``
     (renderable string, optional)
@@ -319,8 +319,8 @@ In addition to the arguments available for any :ref:`Latent-Workers`, :class:`Ma
     This dictionary will be merged into the Buildbot generated config, and recursively override it.
     See `Marathon API`_ documentation to learn what to include in this config.
 
-.. _Marathon: https://mesosphere.github.io/marathon/
-.. _Marathon API: http://mesosphere.github.io/marathon/docs/rest-api.html#post-v2-apps
+.. _Marathon: https://github.com/mesosphere/marathon
+.. _Marathon API: https://github.com/mesosphere/marathon/blob/master/docs/docs/rest-api.md
 .. _txrequests: https://pypi.python.org/pypi/txrequests
 .. _requests authentication plugin: https://2.python-requests.org/en/master/user/authentication/
 
@@ -344,7 +344,7 @@ In addition to the arguments available for any :ref:`Latent-Workers`, :class:`Ku
 
 ``image``
     (optional, default to ``buildbot/buildbot-worker``)
-    Docker image. Default to the `official buildbot image`.
+    Docker image. Default to the official buildbot image.
 
 ``namespace``
     (optional)
@@ -536,7 +536,7 @@ With :class:`KubeHardcodedConfig`, you just configure the necessary parameters t
 
 ``basicAuth``
     (optional)
-    Basic authorization info to connect to the cluster, as a `{'user': 'username', 'password': 'psw' }` dict.
+    Basic authorization info to connect to the cluster, as a ``{'user': 'username', 'password': 'psw' }`` dict.
 
     Unlike the headers argument, this argument supports secret providers, e.g:
 

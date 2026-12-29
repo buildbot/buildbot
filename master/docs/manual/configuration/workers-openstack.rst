@@ -74,7 +74,7 @@ These are the same details set in either environment variables or passed as opti
     Arguments passed directly to keystone.
     If this is specified, other authentication parameters (see above) are ignored.
     You can use ``auth_type`` to specify auth plugin to load.
-    See `OpenStack documentation <https://docs.openstack.org/python-keystoneclient/>` for more information.
+    See `OpenStack documentation <https://docs.openstack.org/python-keystoneclient/>`_ for more information.
     Usually this should contain ``auth_url``, ``username``, ``password``, ``project_domain_name``
     and ``user_domain_name``.
 

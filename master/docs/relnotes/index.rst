@@ -14,14 +14,14 @@ Buildbot ``4.4.0rc1`` ( ``2026-11-07`` )
 Bug fixes
 ---------
 
-- Fixed the worker truncating log lines longer than 4096 characters, which could break steps that capture output, such as JSON read by `SetPropertyFromCommand` (:issue:`7192`).
+- Fixed the worker truncating log lines longer than 4096 characters, which could break steps that capture output, such as JSON read by :bb:step:`SetPropertyFromCommand` (:issue:`7192`).
   Long lines are still split into several lines in the log, with a newline added every 4095 characters.
-- Fixed `WarningCountingShellCommand` taking quadratic time to parse crafted lines in a suppression file (:issue:`8819`).
+- Fixed ``WarningCountingShellCommand`` taking quadratic time to parse crafted lines in a suppression file (:issue:`8819`).
 - The secret download and removal steps that ``BuildFactory(..., withSecrets=...)`` and ``util.withSecrets`` inject into builds are now named ``download_secrets_to_worker`` and ``remove_worker_file_secret`` instead of ``generic`` (:issue:`9127`). The names can be overridden by passing ``name`` to ``DownloadSecretsToWorker`` and ``RemoveWorkerFileSecret``.
 - Latent workers are now re-attached to a builder that was removed and re-added by a reconfiguration. Previously such a builder could never start any of its latent workers (:issue:`9135`)
 - Fixed a regression in the Force Scheduler UI where the ``autopopulate`` parameter option was ignored.
 - Fixed fetching a log from the database crashing with ``AttributeError`` on early SQLAlchemy 1.4 releases.
-- Fixed `KubeLatentWorker` waiting for ``missing_timeout`` (which defaults to one hour) when its pod failed before the worker connected. The build now fails as soon as the pod status shows it.
+- Fixed :py:class:`~buildbot.worker.kubernetes.KubeLatentWorker` waiting for ``missing_timeout`` (which defaults to one hour) when its pod failed before the worker connected. The build now fails as soon as the pod status shows it.
 - Fixed the log viewer showing raw ANSI escape sequences instead of colors in parts of a log downloaded separately from its first lines when they contain few colored lines (:issue:`7852`).
 - Fixed log chunks written by a single log append not being split at the 64KB chunk size limit, which could store very large log chunks in the database.
 - Fixed master hanging on shutdown while a log was being read or written.
@@ -31,7 +31,7 @@ Bug fixes
 - Fixed master hanging on shutdown while a REST API response was being written.
 - Secrets are now removed from the logs of ``MasterShellCommand``, and from logs added with ``addCompleteLog`` and ``addHTMLLog``.
 - Fixed the ``set_priority`` control action of the ``/buildrequests/{id}`` REST endpoint.
-- Fixed `IRC` and `TelegramBot` raising an error and dropping the build notification when ``tags`` or ``useRevisions`` is set.
+- Fixed :bb:reporter:`IRC` and :bb:reporter:`TelegramBot` raising an error and dropping the build notification when ``tags`` or ``useRevisions`` is set.
 - ``buildbot-badges`` now declares its dependency on ``buildbot``, which it imports unconditionally.
 
 
@@ -63,19 +63,19 @@ Bug fixes
 - Fixed ``buildbot cleanupdb`` failing to run (:issue:`8370`).
 - Fixed page titles always showing "Buildbot" instead of reflecting the current view (:issue:`8703`).
 - Web frontend now correctly applies the ``default_page`` configuration to redirect users from the home page to the configured default page (:issue:`8758`).
-- Fixed potential OOM and main thread blocking in `WarningCountingShellCommand` when uploading and parsing suppression files.
+- Fixed potential OOM and main thread blocking in ``WarningCountingShellCommand`` when uploading and parsing suppression files.
   The regular expressions in a suppression file are still run on the master and must be trusted (:issue:`8819`)
-- Fixed the `Git` step to apply configured partial clone filters when fetching existing repositories (:issue:`9058`).
+- Fixed the :bb:step:`Git` step to apply configured partial clone filters when fetching existing repositories (:issue:`9058`).
 - Fixed an issue where incomplete builds were considered as previous builds in reporters (:issue:`9067`).
 - GitLab OAuth now retrieves all groups when determining a user's roles (:issue:`9169`).
-- Encode the username and password for use as credentials in `UsersClient` (:issue:`5211`)
+- Encode the username and password for use as credentials in ``UsersClient`` (:issue:`5211`)
 - Fix deprecation warning from alembic >= 1.16.0.
 - Fixes TypeError that occurs in _run method of Poller after reconfigService method of GerritEventLogPoller creates an instance of Poller (:issue:`8711`)
 - :bb:step:`CopyDirectory` now provides the correct options when run on AIX (remove -v)
 - ``BuildRequest.mergeSourceStampsWith`` now correctly merge sourcestamps changes instead of only keeping changes from the latest request.
   This in turn fixes various ``Build`` methods that were relying on this function. Such as (but not limited to) ``allChanges``, and ``allFiles``.
 - Fixed ``BuildStep.getResultSummary`` crashing when neither ``descriptionDone`` nor ``description`` is set (:issue:`8802`).
-- On asymmetric multimaster configurations `collapseRequests` will work now when a given builder is not defined on the master running the collapse request, defaulting in that case to run the globally configured `collapseRequests` setting.
+- On asymmetric multimaster configurations :bb:cfg:`collapseRequests` will work now when a given builder is not defined on the master running the collapse request, defaulting in that case to run the globally configured :bb:cfg:`collapseRequests` setting.
   In that case, a globally configured ``collapseRequests`` callable is called with ``builder=None``.
 - Fixed a deadlock in DB logs processing (both read / write scenario)
 - Fixed favicon missing on most pages due to double slash in URL path (:issue:`8722`).
@@ -87,11 +87,11 @@ Bug fixes
 - Fixes error on startup in NetUsageData when ``db_url`` config is a renderable (:issue:`8451`, introduced in v4.3.0)
 - Rest API JSON response no longer close before write finished (:issue:`9065`).
 - Fix a UI crash occurring when using the search inside long log with ANSI escape code (:issue:`8678`)
-- Fixed `Secret` failing to render when given an object providing properties (such as a build) instead of a ``Properties`` instance (:issue:`8844`).
+- Fixed ``Secret`` failing to render when given an object providing properties (such as a build) instead of a ``Properties`` instance (:issue:`8844`).
 - Fixed a race condition when a worker attempts to connect during master shutdown
 - Fixed systemd unit templates for master and worker failing to start instances whose name contains a hyphen (``%I`` replaced by ``%i``) (:issue:`8871`).
 - Include systemd unit files in master and worker sdists.
-- Fix issue when using the `haproxy:` prefix in the master's worker protocol configuration (PB or MsgPack).
+- Fix issue when using the ``haproxy:`` prefix in the master's worker protocol configuration (PB or MsgPack).
 - Fixed crash when WSGI dashboard uses non-existent icon. A default icon is now used instead (:issue:`7435`).
 - Fix error message on control action (rebuild, stop, force) not being displayed (:issue:`8880`)
 - Fixed a WebUI crash when loading an unknown settings :issue:`8369`
@@ -103,13 +103,13 @@ Changes
 
 - Builder name filter is now case insensitive
 - Buildbot Master Docker image now uses Debian 13 Trixie as base image.
-- Buildbot www packages are no longer built when installing via `pip install -e www/<package>` from Buildbot source code checkout.
-  Use `make frontend` which will build all packages, or `npm ci && npm run build` in the packages you need.
-  Only then `pip install -e www/<package>` will work.
-- `SetPropertyFromCommand` now stops on command failure before running `extract_fn` or recording property changes.
+- Buildbot www packages are no longer built when installing via ``pip install -e www/<package>`` from Buildbot source code checkout.
+  Use ``make frontend`` which will build all packages, or ``npm ci && npm run build`` in the packages you need.
+  Only then ``pip install -e www/<package>`` will work.
+- :bb:step:`SetPropertyFromCommand` now stops on command failure before running ``extract_fn`` or recording property changes.
 - The systemd unit templates for master and worker no longer start when the instance directory or its ``buildbot.tac`` is missing, and now use ``StateDirectory=`` to create ``/var/lib/buildbot`` (:issue:`8871`).
-- The priority of a build is now inherited through `Trigger` (:issue:`8804`).
-  Builds triggered by a `Trigger` step now get the highest priority of the triggering build's requests, which override ``priority`` configured on the `Triggerable` scheduler.
+- The priority of a build is now inherited through :bb:step:`Trigger` (:issue:`8804`).
+  Builds triggered by a :bb:step:`Trigger` step now get the highest priority of the triggering build's requests, which override ``priority`` configured on the :bb:sched:`Triggerable` scheduler.
 - The web UI now uses Bootstrap 5 and react-bootstrap 2 (previously Bootstrap 4 and react-bootstrap 1) (:issue:`8845`).
 
 
@@ -117,7 +117,7 @@ Improved Documentation
 ----------------------
 
 - Fix outdated links to the web frontend sources in the developer documentation of :py:class:`~buildbot.schedulers.forcesched.BaseParameter` (:issue:`8618`)
-- Add documentation about retrieving the value of `NestedParameter` with `Interpolate` (:issue:`3779`)
+- Add documentation about retrieving the value of :bb:sched:`NestedParameter` with :ref:`Interpolate` (:issue:`3779`)
 - Updated developer documentation to reflect React web UI stack.
 - Improve systemd documentation and fix stale references to buildbot-contrib.
 
@@ -175,7 +175,7 @@ Bug fixes
   authentication
 - Fixed crashes when using callable categories with HgPoller
 - :py:class:`~buildbot.reporters.http.HttpStatusPush` now correctly exposes and passes through the
-  `skip_encoding` parameter
+  ``skip_encoding`` parameter
 - Implemented bold text style in build step logs (:issue:`7853`)
 - Websocket connections no longer allow unauthenticated users to connect when authorization is
    enabled
@@ -196,10 +196,10 @@ Features
 - Added support for tracking exact commits within codebases
 - :py:class:`~buildbot.util.httpclientservice.HTTPSession` now supports mTLS.
   :py:class:`~buildbot.reporters.http.HttpStatusPush` now supports mTLS endpoints by accepting
-  client certificates via the `cert` parameter (as either a combined file or tuple)
+  client certificates via the ``cert`` parameter (as either a combined file or tuple)
 - Added a ``Log.flush()`` method to flush incomplete log lines without finishing the log
-- Added a `runtime_timeout` argument to `MasterShellCommand` :issue:`8377`
-- Added a `builds/<buildid>/triggered_builds` Data API endpoint to retrieve builds triggered by
+- Added a ``runtime_timeout`` argument to :bb:step:`MasterShellCommand` :issue:`8377`
+- Added a ``builds/<buildid>/triggered_builds`` Data API endpoint to retrieve builds triggered by
   a specific build
 
 
@@ -242,7 +242,7 @@ Buildbot ``4.2.0`` ( ``2024-12-10`` )
 Bug fixes
 ---------
 
-- Fixed an `Access is denied` error on Windows when calling `AssignProcessToJobObject` (:issue:`8162`).
+- Fixed an ``Access is denied`` error on Windows when calling ``AssignProcessToJobObject`` (:issue:`8162`).
 - Improved new build prioritization when many builds arrive at similar time.
 - Fixed ``copydb`` script when SQLAlchemy 2.x is used.
 - Fixed ``copydb`` script when there are rebuilt builds in the database.
@@ -289,7 +289,7 @@ Features
 - Master's ``cleanupdb`` command can now run database optimization on PostgreSQL and MySQL
   (only available on SQLite previously)
 - Added a way to setup ``TestReactorMixin`` with explicit tear down function.
-- Added a way to return all test result sets from `getTestResultSets()`
+- Added a way to return all test result sets from ``getTestResultSets()``
   and from data API via new /test_result_sets path.
 
 
@@ -301,9 +301,9 @@ Misc
 - Improve logs compression operation performance with zstd.
   Logs compression/decompression tasks now re-use ``zstandard``'s ``ZstdCompressor`` and
   ``ZstdDecompressor`` objects, as advised in the documentation.
-- BuildView's 'Changes' tab (`builders/:builderid/builds/:buildnumber`) now only loads a limited
+- BuildView's 'Changes' tab (``builders/:builderid/builds/:buildnumber``) now only loads a limited
   number of changes, with the option to load more.
-- BuildView (`builders/:builderid/builds/:buildnumber`) now load 'Changes' and 'Responsible Users'
+- BuildView (``builders/:builderid/builds/:buildnumber``) now load 'Changes' and 'Responsible Users'
   on first access to the tab. This lower unnecessary queries on the master.
 
 
@@ -510,7 +510,7 @@ Buildbot ``4.0.3`` ( ``2024-09-27`` )
 Bug fixes
 ---------
 
-- Fixed function signature for `CustomAuth.check_credentials`.
+- Fixed function signature for ``CustomAuth.check_credentials``.
 - Fixed ReactUI authentication when Buildbot is hosted behind a reverse proxy not at url's root. (:issue:`7814`)
 - Made Tags column in Builders page take less space when there are no tags
 - Fixed cropped change author avatar image in web UI.
@@ -523,15 +523,15 @@ Bug fixes
 - Fixed links to external URLs in the about pages.
 - Fixed missing warnings on old browsers.
 - Builds in the home page are now sorted to show the latest one first.
-- Fixed loading of plugins settings (e.g. from master's `ui_default_config`)
+- Fixed loading of plugins settings (e.g. from master's ``ui_default_config``)
 - Improved visual separation between pending build count and build status in trigger build steps in web UI.
 
 Changes
 -------
 
-- Buildbot has migrated to `quay.io` container registry for storing released container images.
-  In order to migrate to the new registry container image name in `FROM` instruction in Dockerfiles
-  needs to be adjusted to `quay.io/buildbot/buildbot-master` or `quay.io/buildbot/buildbot-worker`.
+- Buildbot has migrated to ``quay.io`` container registry for storing released container images.
+  In order to migrate to the new registry container image name in ``FROM`` instruction in Dockerfiles
+  needs to be adjusted to ``quay.io/buildbot/buildbot-master`` or ``quay.io/buildbot/buildbot-worker``.
 - GitHubStatusPush will now render github tokens right before the request.
   This allow to update the token in the configuration file without restarting the server,
   which is useful for Github App installations where tokens are rotated every hour.
@@ -592,7 +592,7 @@ Buildbot ``4.0.0`` ( ``2024-06-24`` )
 Bug fixes
 ---------
 
-- ``BitbucketServerCoreAPIStatusPush`` now handles epoch time format in events as well as `datetime.datetime`.
+- ``BitbucketServerCoreAPIStatusPush`` now handles epoch time format in events as well as ``datetime.datetime``.
 - Fixed buildrequest cancel requests being ignored under certain infrequent conditions.
 - Fixed an issue in lock handling which caused step locks to be acquired in excess of their
   configured capacity under certain conditions (:issue:`5655`, :issue:`5987`).
@@ -607,6 +607,9 @@ Bug fixes
 Changes
 -------
 
+- With the switch to React, www plugin resources moved from ``<plugin>/`` to
+  ``plugins/<plugin>/`` relative to the Buildbot base URL.
+  Update external links as described in :ref:`4.0_Upgrading` (:issue:`8313`).
 - Added optional ``locks_acquired_at`` argument to ``master.data.updates.set_step_locks_acquired_at()``.
 - Master and Worker packages have stopped using the deprecated ``distutils`` package and rely on
   setuptools. Worker installation now requires setuptools.

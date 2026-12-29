@@ -28,7 +28,7 @@ Reporters
     zulip_status
 
 The Buildmaster has a variety of ways to present build status to various users.
-Each such delivery method is a `Reporter Target` object in the configuration's ``services`` list.
+Each such delivery method is a *reporter target* object in the configuration's ``services`` list.
 To add reporter targets, you just append more objects to this list:
 
 .. code-block:: python

@@ -244,6 +244,7 @@ class MessageFormatterTestBase(TestReactorMixin, unittest.TestCase):
                 workerid=13,
                 masterid=92,
                 results=results1,
+                complete_at=1304262223,
             ),
             fakedb.Build(
                 id=21,
@@ -253,6 +254,7 @@ class MessageFormatterTestBase(TestReactorMixin, unittest.TestCase):
                 workerid=13,
                 masterid=92,
                 results=results2,
+                complete_at=1304262223,
             ),
         ])
         for build_id in (20, 21):
@@ -683,7 +685,7 @@ class TestMessageFormatterMissingWorker(MessageFormatterTestBase):
     @defer.inlineCallbacks
     def test_basic(self) -> InlineCallbacksType[None]:
         formatter = message.MessageFormatterMissingWorker()
-        self.setup_db(SUCCESS, SUCCESS)
+        yield self.setup_db(SUCCESS, SUCCESS)
         workers = yield self.master.data.get(('workers',))
         worker = workers[0]
         worker['notify'] = ['e@mail']

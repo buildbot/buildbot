@@ -1,0 +1,1 @@
+Reporters now fetch the details of the builds of a report concurrently instead of one build after the other.

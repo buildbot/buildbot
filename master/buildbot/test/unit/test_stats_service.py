@@ -265,7 +265,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_property_capturing(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CaptureProperty('builder1', 'test_name')])
+        yield self.setupFakeStorage([capture.CaptureProperty('builder1', 'test_name')])
         yield self.setupBuild()
         self.master.db.builds.setBuildProperty(1, 'test_name', 'test_value', 'test_source')
         yield self.end_build_call_consumers()
@@ -283,7 +283,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_property_capturing_all_builders(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CapturePropertyAllBuilders('test_name')])
+        yield self.setupFakeStorage([capture.CapturePropertyAllBuilders('test_name')])
         yield self.setupBuild()
         self.master.db.builds.setBuildProperty(1, 'test_name', 'test_value', 'test_source')
         yield self.end_build_call_consumers()
@@ -301,7 +301,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_property_capturing_regex(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CaptureProperty('builder1', 'test_n.*', regex=True)])
+        yield self.setupFakeStorage([capture.CaptureProperty('builder1', 'test_n.*', regex=True)])
         yield self.setupBuild()
         self.master.db.builds.setBuildProperty(1, 'test_name', 'test_value', 'test_source')
         yield self.end_build_call_consumers()
@@ -319,7 +319,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_property_capturing_error(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CaptureProperty('builder1', 'test')])
+        yield self.setupFakeStorage([capture.CaptureProperty('builder1', 'test')])
         yield self.setupBuild()
         self.master.db.builds.setBuildProperty(1, 'test_name', 'test_value', 'test_source')
         self.master.db.builds.finishBuild(buildid=1, results=0)
@@ -333,7 +333,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
         def cb(*args: Any, **kwargs: Any) -> str:
             return 'test_value'
 
-        self.setupFakeStorage([capture.CaptureProperty('builder1', 'test_name', cb)])
+        yield self.setupFakeStorage([capture.CaptureProperty('builder1', 'test_name', cb)])
         yield self.setupBuild()
         self.master.db.builds.setBuildProperty(1, 'test_name', 'test_value', 'test_source')
         yield self.end_build_call_consumers()
@@ -351,7 +351,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_build_start_time_capturing(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CaptureBuildStartTime('builder1')])
+        yield self.setupFakeStorage([capture.CaptureBuildStartTime('builder1')])
         yield self.setupBuild()
         yield self.end_build_call_consumers()
 
@@ -361,7 +361,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_build_start_time_capturing_all_builders(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CaptureBuildStartTimeAllBuilders()])
+        yield self.setupFakeStorage([capture.CaptureBuildStartTimeAllBuilders()])
         yield self.setupBuild()
         yield self.end_build_call_consumers()
 
@@ -374,7 +374,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
         def cb(*args: Any, **kwargs: Any) -> str:
             return '2015-07-08T01:45:17.391018'
 
-        self.setupFakeStorage([capture.CaptureBuildStartTime('builder1', cb)])
+        yield self.setupFakeStorage([capture.CaptureBuildStartTime('builder1', cb)])
         yield self.setupBuild()
         yield self.end_build_call_consumers()
 
@@ -384,7 +384,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_build_end_time_capturing(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CaptureBuildEndTime('builder1')])
+        yield self.setupFakeStorage([capture.CaptureBuildEndTime('builder1')])
         yield self.setupBuild()
         yield self.end_build_call_consumers()
 
@@ -392,7 +392,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_build_end_time_capturing_all_builders(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CaptureBuildEndTimeAllBuilders()])
+        yield self.setupFakeStorage([capture.CaptureBuildEndTimeAllBuilders()])
         yield self.setupBuild()
         yield self.end_build_call_consumers()
 
@@ -403,7 +403,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
         def cb(*args: Any, **kwargs: Any) -> str:
             return '2015-07-08T01:45:17.391018'
 
-        self.setupFakeStorage([capture.CaptureBuildEndTime('builder1', cb)])
+        yield self.setupFakeStorage([capture.CaptureBuildEndTime('builder1', cb)])
         yield self.setupBuild()
         yield self.end_build_call_consumers()
 
@@ -413,7 +413,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
     def build_time_capture_helper(
         self, time_type: str, cb: Any = None
     ) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([
+        yield self.setupFakeStorage([
             capture.CaptureBuildDuration('builder1', report_in=time_type, callback=cb)
         ])
         yield self.setupBuild()
@@ -448,7 +448,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_build_duration_capturing_all_builders(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CaptureBuildDurationAllBuilders()])
+        yield self.setupFakeStorage([capture.CaptureBuildDurationAllBuilders()])
         yield self.setupBuild()
         yield self.end_build_call_consumers()
 
@@ -459,7 +459,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
         def cb(*args: Any, **kwargs: Any) -> None:
             raise TypeError
 
-        self.setupFakeStorage([capture.CaptureBuildStartTime('builder1', cb)])
+        yield self.setupFakeStorage([capture.CaptureBuildStartTime('builder1', cb)])
         yield self.setupBuild()
         self.master.db.builds.setBuildProperty(1, 'test_name', 'test_value', 'test_source')
         self.master.db.builds.finishBuild(buildid=1, results=0)
@@ -468,13 +468,13 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
         with self.assertRaises(CaptureCallbackError):
             yield cap.consume(self.routingKey, self.get_dict(build))
 
-        self.setupFakeStorage([capture.CaptureBuildEndTime('builder1', cb)])
+        yield self.setupFakeStorage([capture.CaptureBuildEndTime('builder1', cb)])
         cap = self.fake_storage_service.captures[0]
 
         with self.assertRaises(CaptureCallbackError):
             yield cap.consume(self.routingKey, self.get_dict(build))
 
-        self.setupFakeStorage([capture.CaptureBuildDuration('builder1', callback=cb)])
+        yield self.setupFakeStorage([capture.CaptureBuildDuration('builder1', callback=cb)])
         cap = self.fake_storage_service.captures[0]
 
         with self.assertRaises(CaptureCallbackError):
@@ -482,7 +482,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_yield_metrics_value(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CaptureBuildStartTime('builder1')])
+        yield self.setupFakeStorage([capture.CaptureBuildStartTime('builder1')])
         yield self.setupBuild()
         yield self.end_build_call_consumers()
         yield self.stats_service.yieldMetricsValue('test', {'test': 'test'}, 1)
@@ -497,7 +497,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_capture_data(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CaptureData('test', 'builder1')])
+        yield self.setupFakeStorage([capture.CaptureData('test', 'builder1')])
         yield self.setupBuild()
         self.master.db.builds.finishBuild(buildid=1, results=0)
         build_data = yield self.stats_service.master.data.get(('builds', 1))
@@ -519,7 +519,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
 
     @defer.inlineCallbacks
     def test_capture_data_all_builders(self) -> InlineCallbacksType[None]:
-        self.setupFakeStorage([capture.CaptureDataAllBuilders('test')])
+        yield self.setupFakeStorage([capture.CaptureDataAllBuilders('test')])
         yield self.setupBuild()
         self.master.db.builds.finishBuild(buildid=1, results=0)
         build_data = yield self.stats_service.master.data.get(('builds', 1))
@@ -544,7 +544,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
         def cb(*args: Any, **kwargs: Any) -> dict[str, str]:
             return {'test': 'test'}
 
-        self.setupFakeStorage([capture.CaptureData('test', 'builder1', cb)])
+        yield self.setupFakeStorage([capture.CaptureData('test', 'builder1', cb)])
         yield self.setupBuild()
         self.master.db.builds.finishBuild(buildid=1, results=0)
         build_data = yield self.stats_service.master.data.get(('builds', 1))
@@ -569,7 +569,7 @@ class TestStatsServicesConsumers(TestBuildStepMixin, TestStatsServicesBase):
         def cb(*args: Any, **kwargs: Any) -> None:
             raise TypeError
 
-        self.setupFakeStorage([capture.CaptureData('test', 'builder1', cb)])
+        yield self.setupFakeStorage([capture.CaptureData('test', 'builder1', cb)])
         yield self.setupBuild()
         self.master.db.builds.finishBuild(buildid=1, results=0)
         build_data = yield self.stats_service.master.data.get(('builds', 1))

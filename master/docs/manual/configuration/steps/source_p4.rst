@@ -85,13 +85,13 @@ If you specify ``p4viewspec`` and any of ``p4base``, ``p4branch``, and/or ``p4ex
     This string lets you change that.
 
 ``p4port``
-    (optional): the :samp:`{host}:{port}` string describing how to get to the P4 Depot (repository), used as the option `-p` argument for all p4 commands.
+    (optional): the :samp:`{host}:{port}` string describing how to get to the P4 Depot (repository), used as the ``-p`` argument for all p4 commands.
 
 ``p4user``
-    (optional): the Perforce user, used as the option `-u` argument to all p4 commands.
+    (optional): the Perforce user, used as the ``-u`` argument to all p4 commands.
 
 ``p4passwd``
-    (optional): the Perforce password, used as the option `-p` argument to all p4 commands.
+    (optional): the Perforce password, used as the ``-p`` argument to all p4 commands.
 
 ``p4client``
     (optional): The name of the client to use.

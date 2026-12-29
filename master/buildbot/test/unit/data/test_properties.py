@@ -180,3 +180,43 @@ class Properties(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase)
         self.master.mq.assertProductions([
             (('builds', '1234', 'properties', 'update'), {'b': (2, 'step')})
         ])
+
+    @defer.inlineCallbacks
+    def test_setBuildProperties_redacts_secrets(self) -> InlineCallbacksType[None]:
+        yield self.master.db.insert_test_data([
+            fakedb.Builder(id=1),
+            fakedb.Buildset(id=28),
+            fakedb.BuildRequest(id=5, builderid=1, buildsetid=28),
+            fakedb.Master(id=3),
+            fakedb.Worker(id=42, name="Friday"),
+            fakedb.Build(id=1234, builderid=1, buildrequestid=5, masterid=3, workerid=42),
+        ])
+
+        props = processProperties.fromDict({
+            "plain": ("ok", "t"),
+            "secret_str": ("s3cr3t", "SetProperties"),
+            "secret_list": (["a", "prefix-s3cr3t-suffix"], "SetProperties"),
+            "secret_dict": ({"token": "s3cr3t", "num": 42}, "SetProperties"),
+        })
+        props.useSecret("s3cr3t", "my_secret")
+
+        yield self.rtype.setBuildProperties(1234, props)
+
+        expected = {
+            "plain": ("ok", "t"),
+            "secret_str": ("<my_secret>", "SetProperties"),
+            "secret_list": (["a", "prefix-<my_secret>-suffix"], "SetProperties"),
+            "secret_dict": ({"token": "<my_secret>", "num": 42}, "SetProperties"),
+        }
+        stored = yield self.master.db.builds.getBuildProperties(1234)
+        self.assertEqual(stored, expected)
+        self.master.mq.assertProductions([
+            (('builds', '1234', 'properties', 'update'), expected),
+        ])
+        # In-memory properties remain unredacted for subsequent steps in the build.
+        self.assertEqual(props.getProperty("secret_str"), "s3cr3t")
+
+        # Syncing again without changes should not emit another update.
+        self.master.mq.clearProductions()
+        yield self.rtype.setBuildProperties(1234, props)
+        self.master.mq.assertProductions([])

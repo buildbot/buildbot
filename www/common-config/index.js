@@ -20,7 +20,7 @@ export const buildbotEslintConfig = tseslint.config(
     ],
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: {
-      ecmaVersion: 2020,
+      ecmaVersion: 2022,
       globals: globals.browser,
       parserOptions: {
         projectService: true,

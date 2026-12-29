@@ -227,7 +227,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         ])
 
         self.worker = worker.FakeWorker(self.master)
-        self.worker.attached(None)
+        yield self.worker.attached(None)
         self.builder = FakeBuilder(self.master)
         self.build = Build([r], self.builder)  # type: ignore[arg-type, list-item]
         self.build.conn = fakeprotocol.FakeConnection(self.worker)
@@ -261,17 +261,17 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         lock._old_claim = lock.claim  # type: ignore[attr-defined]
         lock.claim = claim  # type: ignore[method-assign]
 
-    def testRunSuccessfulBuild(self) -> None:
+    async def testRunSuccessfulBuild(self) -> None:
         b = self.build
 
         step = self.create_fake_build_step()
         b.setStepFactories([FakeStepFactory(step)])
 
-        b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
 
         self.assertEqual(b.results, SUCCESS)
 
-    def testStopBuild(self) -> None:
+    async def testStopBuild(self) -> None:
         b = self.build
 
         step = self.create_fake_build_step()
@@ -279,12 +279,12 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         def startStep(remote: Connection) -> defer.Deferred[int]:
             # Now interrupt the build
-            b.stopBuild("stop it")
+            _ = b.stopBuild("stop it")
             return defer.Deferred()
 
         step.startStep = startStep  # type: ignore[method-assign]
 
-        b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
 
         self.assertEqual(b.results, CANCELLED)
 
@@ -316,7 +316,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         self.workerforbuilder.substantiate_if_needed = lambda _: substantiation_d
 
         build_d = b.startBuild(self.workerforbuilder)
-        b.stopBuild('Cancel Build', CANCELLED)
+        _ = b.stopBuild('Cancel Build', CANCELLED)
 
         substantiation_d.callback(False)
         yield build_d
@@ -335,9 +335,10 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         d = defer.Deferred()  # type: ignore[var-annotated]
         self.workerforbuilder.substantiate_if_needed = lambda _: d
-        b.startBuild(self.workerforbuilder)
-        b.stopBuild('Cancel Build', RETRY)
+        build_d = b.startBuild(self.workerforbuilder)
+        _ = b.stopBuild('Cancel Build', RETRY)
         d.callback(False)
+        yield build_d
         self.assertEqual(b.results, RETRY)
         yield self.assert_worker_preparation_failure('pending')
 
@@ -363,7 +364,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         def startStep1(remote: Connection) -> defer.Deferred[int]:
             # Now interrupt the build
-            b.stopBuild("stop it")
+            _ = b.stopBuild("stop it")
             return defer.succeed(SUCCESS)
 
         step1.startStep = startStep1  # type: ignore[method-assign]
@@ -465,7 +466,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         step = self.create_fake_build_step()
         b.setStepFactories([FakeStepFactory(step)])
 
-        b.startBuild(self.workerforbuilder)
+        yield b.startBuild(self.workerforbuilder)
 
         self.assertEqual(b.results, SUCCESS)
         self.assertEqual(len(claim_log), 1)
@@ -491,7 +492,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         step = self.create_fake_build_step()
         b.setStepFactories([FakeStepFactory(step)])
 
-        b.startBuild(self.workerforbuilder)
+        yield b.startBuild(self.workerforbuilder)
 
         self.assertEqual(b.results, SUCCESS)
         self.assertEqual(len(claim_log), 1)
@@ -566,7 +567,8 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         real_lock = b._locks_to_acquire[0][0]
         real_lock.claim(Mock(), lock.access('counting'))
 
-        b.startBuild(self.workerforbuilder)
+        # the build blocks waiting for the lock
+        _ = b.startBuild(self.workerforbuilder)
 
         self.assertEqual(len(claim_log), 1)
         self.assertTrue(b.currentStep is None)
@@ -591,12 +593,12 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         def acquireLocks(res: BaseLock | None = None) -> defer.Deferred[None]:
             retval = Build.acquireLocks(b, res)
-            b.stopBuild('stop it')
+            _ = b.stopBuild('stop it')
             return retval
 
         b.acquireLocks = acquireLocks  # type: ignore[method-assign]
 
-        b.startBuild(self.workerforbuilder)
+        yield b.startBuild(self.workerforbuilder)
 
         self.assertTrue(b.currentStep is None)
         self.assertEqual(b.results, CANCELLED)
@@ -626,7 +628,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         b.acquireLocks = acquireLocks  # type: ignore[method-assign]
 
-        b.startBuild(self.workerforbuilder)
+        yield b.startBuild(self.workerforbuilder)
 
         self.assertTrue(b.currentStep is None)
         self.assertEqual(b.results, RETRY)
@@ -651,12 +653,12 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
             gotLocks[0] = True
             retval = BuildStep.acquireLocks(step, res)  # type: ignore[arg-type]
             self.assertTrue(b.currentStep is step)
-            b.stopBuild('stop it')
+            _ = b.stopBuild('stop it')
             return retval
 
         step.acquireLocks = acquireLocks  # type: ignore[attr-defined]
 
-        b.startBuild(self.workerforbuilder)
+        yield b.startBuild(self.workerforbuilder)
 
         self.assertEqual(gotLocks, [True])
         self.assertEqual(b.results, CANCELLED)
@@ -694,7 +696,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         step = self.create_fake_build_step()
         step.flunkOnFailure = True
         step.flunkOnWarnings = True
-        b.stepDone(WARNINGS, step)
+        _ = b.stepDone(WARNINGS, step)
         terminate = b.stepDone(FAILURE, step)
         self.assertFalse(terminate.result)
         self.assertEqual(b.results, FAILURE)
@@ -769,16 +771,16 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         self.assertFalse(terminate.result)
         self.assertEqual(b.results, FAILURE)
 
-    def testStepDoneRetryOverridesAnythingElse(self) -> None:
+    async def testStepDoneRetryOverridesAnythingElse(self) -> None:
         b = self.build
         b.results = RETRY
         step = self.create_fake_build_step()
         step.alwaysRun = True
-        b.stepDone(WARNINGS, step)
-        b.stepDone(FAILURE, step)
-        b.stepDone(SUCCESS, step)
-        terminate = b.stepDone(EXCEPTION, step)
-        self.assertTrue(terminate.result)
+        await b.stepDone(WARNINGS, step)
+        await b.stepDone(FAILURE, step)
+        await b.stepDone(SUCCESS, step)
+        terminate = await b.stepDone(EXCEPTION, step)
+        self.assertTrue(terminate)
         self.assertEqual(b.results, RETRY)
 
     def test_getSummaryStatistic(self) -> None:
@@ -885,32 +887,32 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         executed_names = [s.name for s in b.executedSteps]  # type: ignore[attr-defined]
         self.assertEqual(executed_names, expected_names)
 
-    def testStepNamesUnique(self) -> None:
+    async def testStepNamesUnique(self) -> None:
         # if the step names are unique they should remain unchanged
         b = self.build
 
         steps = self.create_fake_steps(["clone", "command", "clean"])
         b.setStepFactories([FakeStepFactory(s) for s in steps])
 
-        b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
         self.assertEqual(b.results, SUCCESS)
         expected_names = ["clone", "command", "clean"]
         executed_names = [s.name for s in b.executedSteps]  # type: ignore[attr-defined]
         self.assertEqual(executed_names, expected_names)
 
-    def testStepNamesDuplicate(self) -> None:
+    async def testStepNamesDuplicate(self) -> None:
         b = self.build
 
         steps = self.create_fake_steps(["stage", "stage", "stage"])
         b.setStepFactories([FakeStepFactory(s) for s in steps])
 
-        b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
         self.assertEqual(b.results, SUCCESS)
         expected_names = ["stage", "stage_1", "stage_2"]
         executed_names = [s.name for s in b.executedSteps]  # type: ignore[attr-defined]
         self.assertEqual(executed_names, expected_names)
 
-    def testStepNamesDuplicateAfterAdd(self) -> None:
+    async def testStepNamesDuplicateAfterAdd(self) -> None:
         b = self.build
 
         steps = self.create_fake_steps(["a", "b", "c"])
@@ -923,7 +925,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         steps[1].startStep = startStepB  # type: ignore[method-assign, assignment]
         b.setStepFactories([FakeStepFactory(s) for s in steps])
 
-        b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
         self.assertEqual(b.results, SUCCESS)
         expected_names = ["a", "b", "c", "c_1", "c_2"]
         executed_names = [s.name for s in b.executedSteps]  # type: ignore[attr-defined]
@@ -948,7 +950,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         url = yield self.build.getUrl()
         self.assertEqual(url, 'http://localhost:8080/#/builders/108/builds/33')
 
-    def test_active_builds_metric(self) -> None:
+    async def test_active_builds_metric(self) -> None:
         """
         The number of active builds is increased when a build starts
         and decreased when it finishes.
@@ -967,15 +969,16 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         self.assertEqual(get_active_builds(), 0)
 
-        b.startBuild(self.workerforbuilder)
+        d = b.startBuild(self.workerforbuilder)
 
         self.assertEqual(get_active_builds(), 1)
 
         controller.finishStep(SUCCESS)
+        await d
 
         self.assertEqual(get_active_builds(), 0)
 
-    def test_active_builds_metric_failure(self) -> None:
+    async def test_active_builds_metric_failure(self) -> None:
         """
         The number of active builds is increased when a build starts
         and decreased when it finishes..
@@ -993,7 +996,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         self.assertEqual(get_active_builds(), 0)
 
-        b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
 
         self.flushLoggedErrors(TestException)
 

@@ -26,6 +26,7 @@ from twisted.spread.pb import RemoteReference
 
 from buildbot.pbutil import decode
 from buildbot.util import deferwaiter
+from buildbot.util.eventual import eventually
 from buildbot.worker.protocols import base
 
 if TYPE_CHECKING:
@@ -137,7 +138,19 @@ class Connection(base.Connection, pb.Avatar):
         self.notifyOnDisconnect(self._stop_keepalive_timer)
         # pbmanager calls perspective.attached; pass this along to the
         # worker
-        yield self.worker.attached(self)
+        try:
+            yield self.worker.attached(self)
+            if mind.broker.disconnected:
+                # unlike other errors, Twisted does not log a pb.Error
+                raise pb.Error("connection lost while attaching")
+        except Exception:
+            # Twisted calls detached() only after a successful login
+            if mind.broker.disconnected:
+                # after Twisted fails the remote calls still pending
+                eventually(self.detached, mind)
+            else:
+                mind.broker.notifyOnDisconnect(lambda: self.detached(mind))
+            raise
         # and then return a reference to the avatar
         return self
 
@@ -155,6 +168,9 @@ class Connection(base.Connection, pb.Avatar):
     def loseConnection(self) -> None:
         self.stopKeepaliveTimer()
         assert self.mind is not None
+        if self.mind.broker.disconnected:
+            # already lost, and aborting a lost TLS connection raises
+            return
         self.mind.broker.transport.abortConnection()
 
     # keepalive handling

@@ -196,16 +196,16 @@ class Tests(interfaces.InterfaceTests, unittest.TestCase):
     def test_RemoteShellCommand_constructor(self) -> None:
         remotecommand.RemoteShellCommand('wkdir', 'some-command')
 
-    def test_notStdioLog(self) -> None:
+    async def test_notStdioLog(self) -> None:
         logname = 'notstdio'
         cmd = self.makeRemoteCommand(stdioLogName=logname)
         log = logfile.FakeLogFile(logname)
         cmd.useLog(log)  # type: ignore[arg-type]
-        cmd.addStdout('some stdout')
+        await cmd.addStdout('some stdout')
         self.assertEqual(log.stdout, 'some stdout')
-        cmd.addStderr('some stderr')
+        await cmd.addStderr('some stderr')
         self.assertEqual(log.stderr, 'some stderr')
-        cmd.addHeader('some header')
+        await cmd.addHeader('some header')
         self.assertEqual(log.header, 'some header')
 
     def test_RemoteShellCommand_usePTY_on_worker_2_16(self) -> None:
@@ -224,7 +224,8 @@ class Tests(interfaces.InterfaceTests, unittest.TestCase):
         conn.remoteStartCommand = mock.Mock(return_value=None)
         conn.get_peer = mock.Mock(return_value="peer")
 
-        cmd.run(step, conn, 'builder')
+        # remoteStartCommand is mocked, so the command never completes
+        _ = cmd.run(step, conn, 'builder')
 
         self.assertEqual(cmd.args['usePTY'], 'slave-config')
 

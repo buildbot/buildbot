@@ -46,7 +46,7 @@ types.
         :param sourcestamps: the SourceStamp dictionary that will be passed to the build; some
             parameters modify sourcestamps rather than properties
         :param collector: a :py:class:`buildbot.schedulers.forcesched.ValidationErrorCollector`
-            object, which is used by nestedParameter to collect errors from its childs
+            object, which is used by nestedParameter to collect errors from its children
         :param kwargs: a dictionary of the posted values
 
         This method updates ``properties``, ``changes``, and/or ``sourcestamps`` according to the
@@ -130,8 +130,8 @@ containers. Details of the available layouts is described in :ref:`NestedParamet
 
 Each of the child parameters mixes in the parent's name to create the fully qualified ``fullName``.
 This allows, for example, each of the 'branch' fields to have a unique name in the POST request.
-The `NestedParameter` handles adding this extra bit to the name to each of the children. When the
-`kwarg` dictionary is posted back, this class also converts the flat POST dictionary into a richer
+The :bb:sched:`NestedParameter` handles adding this extra bit to the name to each of the children. When the
+``kwarg`` dictionary is posted back, this class also converts the flat POST dictionary into a richer
 structure that represents the nested structure.
 
 For example, if the nested parameter has the name 'foo', and has children 'bar1' and 'bar2', then

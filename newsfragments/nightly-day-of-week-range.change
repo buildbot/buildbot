@@ -1,0 +1,1 @@
+:bb:sched:`Nightly` and :bb:sched:`NightlyTriggerable` now report a configuration error for a ``dayOfWeek`` or ``force_at_day_of_week`` number outside 0 (Monday) to 6 (Sunday). Previously ``dayOfWeek=7`` was accepted and meant Monday.

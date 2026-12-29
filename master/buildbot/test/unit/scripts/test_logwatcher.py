@@ -62,7 +62,7 @@ class TestLogWatcher(dirs.DirsMixin, TestReactorMixin, unittest.TestCase):
         lw = MockedLogWatcher('workdir/test.log', _reactor=self.reactor)
         lw._start = mock.Mock()  # type: ignore[method-assign]
 
-        lw.start()
+        _ = lw.start()
         self.reactor.spawnProcess.assert_called()  # type: ignore[attr-defined]
         self.assertEqual(lw.created_paths, ['workdir/test.log'])
         self.assertTrue(lw.running)

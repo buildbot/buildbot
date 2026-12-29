@@ -131,8 +131,7 @@ export type FixedSizeListProps<T> = {
   getRangeToRenderOverride?: GetRangeToRenderOverrideCallback;
   outerRef?: Ref<HTMLElement>;
   outerElementType?:
-    | string
-    | React.ForwardRefExoticComponent<React.PropsWithoutRef<FixedSizeListOuterProps>>;
+    string | React.ForwardRefExoticComponent<React.PropsWithoutRef<FixedSizeListOuterProps>>;
   overscanCount: number;
   style?: object;
   useIsScrolling: boolean;
@@ -156,7 +155,7 @@ const WHEEL_TO_SCROLL_EVENT_MS = 1000;
 const defaultItemKey = (index: number) => index;
 
 const validateSharedProps = ({children, direction}: FixedSizeListProps<any>): void => {
-  if (process.env.NODE_ENV !== 'production') {
+  if (import.meta.env.DEV) {
     switch (direction) {
       case 'ltr':
       case 'rtl':

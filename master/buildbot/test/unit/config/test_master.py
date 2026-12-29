@@ -20,6 +20,7 @@ import os
 import re
 import textwrap
 from importlib.util import find_spec
+from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
@@ -120,12 +121,12 @@ class FakeMachine:
 
 
 class ConfigLoaderTests(ConfigErrorsMixin, dirs.DirsMixin, unittest.SynchronousTestCase):
-    def setUp(self) -> defer.Deferred[None]:  # type: ignore[override]
+    def setUp(self) -> None:
         self.basedir = os.path.abspath('basedir')
         self.filename = os.path.join(self.basedir, 'test.cfg')
         self.patch(config.master, "get_is_in_unit_tests", lambda: False)
 
-        return self.setUpDirs('basedir')
+        self.setUpDirs('basedir')
 
     def install_config_file(
         self, config_file: str, other_files: dict[str, str] | None = None
@@ -215,10 +216,10 @@ class ConfigLoaderTests(ConfigErrorsMixin, dirs.DirsMixin, unittest.SynchronousT
 class MasterConfigTests(ConfigErrorsMixin, dirs.DirsMixin, unittest.TestCase):
     maxDiff = None
 
-    def setUp(self) -> defer.Deferred[None]:  # type: ignore[override]
+    def setUp(self) -> None:
         self.basedir = os.path.abspath('basedir')
         self.filename = os.path.join(self.basedir, 'test.cfg')
-        return self.setUpDirs('basedir')
+        self.setUpDirs('basedir')
 
     # utils
 
@@ -381,6 +382,8 @@ class MasterConfig_loaders(ConfigErrorsMixin, unittest.TestCase):
 
     def setUp(self) -> None:
         self.cfg = config.master.MasterConfig()
+        # the installed www plugins report errors when their frontend is not built
+        self.patch(config.master, 'get_plugins', lambda *args, **kwargs: {})
 
     # utils
 
@@ -1019,6 +1022,42 @@ class MasterConfig_loaders(ConfigErrorsMixin, unittest.TestCase):
             self.cfg.load_www(self.filename, {"www": {"foo": "bar"}})
 
         self.assertConfigError(errors, "unknown www configuration parameter(s) foo")
+
+    @parameterized.expand([
+        ('custom_templates_dir', 'custom_templates_dir', "no effect since the React frontend"),
+        (
+            'theme',
+            'theme',
+            "write each '<name>': '<value>' entry as '--<name>: <value>;' inside "
+            "':root { color-scheme: light; ... }' in <custom_themes_dir>/light.css",
+        ),
+    ])
+    def test_load_www_removed(self, _name: str, key: str, hint: str) -> None:
+        with capture_config_errors() as errors:
+            self.cfg.load_www(self.filename, {"www": {key: {}}})
+
+        self.assertConfigError(errors, f"c['www']['{key}'] has been removed: ")
+        self.assertConfigError(errors, hint)
+
+    def test_load_www_checks_configured_plugins(self) -> None:
+        apps = {name: mock.Mock(name=name) for name in ('base', 'extra', 'unused')}
+        www_cfg: dict[str, Any] = {'plugins': {'extra': {}, 'not_installed': {}}}
+
+        with mock.patch('buildbot.config.master.get_plugins', return_value=apps):
+            self.cfg.load_www(self.filename, {'www': www_cfg})
+
+        for name in ('base', 'extra'):
+            apps[name].check_config.assert_called_once_with(self.cfg.www, self.cfg.www_basedir)
+        apps['unused'].check_config.assert_not_called()
+
+    @parameterized.expand([
+        ('with_www', {'www': {}}),
+        ('without_www', {}),
+    ])
+    def test_load_www_basedir(self, _name: str, config_dict: dict[str, Any]) -> None:
+        self.cfg.load_www(os.path.join('cfg', 'master.cfg'), config_dict)
+
+        self.assertEqual(self.cfg.www_basedir, Path('cfg').absolute())
 
     def test_load_services_nominal(self) -> None:
         testcase = self

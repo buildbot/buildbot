@@ -265,8 +265,8 @@ class Log(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         def finishLog(self: object, logid: int) -> None:
             pass
 
-    def test_finishLog(self) -> None:
-        self.do_test_callthrough('finishLog', self.rtype.finishLog, logid=10)
+    async def test_finishLog(self) -> None:
+        await self.do_test_callthrough('finishLog', self.rtype.finishLog, logid=10)
 
     def test_signature_compressLog(self) -> None:
         @self.assertArgSpecMatches(
@@ -276,8 +276,8 @@ class Log(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         def compressLog(self: object, logid: int) -> None:
             pass
 
-    def test_compressLog(self) -> None:
-        self.do_test_callthrough('compressLog', self.rtype.compressLog, logid=10)
+    async def test_compressLog(self) -> None:
+        await self.do_test_callthrough('compressLog', self.rtype.compressLog, logid=10)
 
     def test_signature_appendLog(self) -> None:
         @self.assertArgSpecMatches(
@@ -287,5 +287,10 @@ class Log(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         def appendLog(self: object, logid: int, content: str) -> None:
             pass
 
-    def test_appendLog(self) -> None:
-        self.do_test_callthrough('appendLog', self.rtype.appendLog, logid=10, content='foo\nbar\n')
+    async def test_appendLog(self) -> None:
+        await self.do_test_callthrough(
+            'appendLog',
+            self.rtype.appendLog,
+            logid=10,
+            content='foo\nbar\n',
+        )

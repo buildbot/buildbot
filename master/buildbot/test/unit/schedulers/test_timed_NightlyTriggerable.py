@@ -593,7 +593,7 @@ class NightlyTriggerable(
 
         await self.master.startService()
 
-        sourcestamp = {
+        sourcestamp: dict[str, str | int | bytes | None] = {
             "codebase": 'cb',
             "revision": 'myrev',
             "branch": 'br',
@@ -622,7 +622,7 @@ class NightlyTriggerable(
         )
         await self.master.startService()
 
-        sourcestamp = {
+        sourcestamp: dict[str, str | int | bytes | None] = {
             "codebase": 'cb',
             "revision": 'myrev',
             "branch": 'br',
@@ -688,7 +688,7 @@ class NightlyTriggerable(
         )
         await self.master.startService()
 
-        sourcestamp = {
+        sourcestamp: dict[str, str | int | bytes | None] = {
             "codebase": 'cb',
             "revision": 'myrev',
             "branch": 'br',

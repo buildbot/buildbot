@@ -176,12 +176,12 @@ object, ``conn``.
 
     SQLAlchemy requires the use of a syntax that is forbidden by pep8.
     If in where clauses you need to select rows where a value is NULL,
-    you need to write (`tbl.c.value == None`). This form is forbidden by pep8
-    which requires the use of `is None` instead of `== None`. As sqlalchemy is using operator
-    overloading to implement pythonic SQL statements, and the `is` operator is not overloadable,
-    we need to keep the `==` operators. In order to solve this issue, Buildbot
-    uses `buildbot.db.NULL` constant, which is `None`.
-    So instead of writing `tbl.c.value == None`, please write `tbl.c.value == NULL`).
+    you need to write (``tbl.c.value == None``). This form is forbidden by pep8
+    which requires the use of ``is None`` instead of ``== None``. As sqlalchemy is using operator
+    overloading to implement pythonic SQL statements, and the ``is`` operator is not overloadable,
+    we need to keep the ``==`` operators. In order to solve this issue, Buildbot
+    uses ``buildbot.db.NULL`` constant, which is ``None``.
+    So instead of writing ``tbl.c.value == None``, please write ``tbl.c.value == NULL``).
 
 
 .. py:class:: DBThreadPool
@@ -308,6 +308,10 @@ Changes to the schema are accomplished through migration scripts, supported by
 The schema is tracked by a revision number, stored in the ``alembic_version`` table. It can be
 anything, but by convention Buildbot uses revision numbers that are numbers incremented by one for
 each revision. The master will refuse to run with an outdated database.
+
+Migration scripts are in :src:`master/buildbot/db/migrations/versions`.
+Name each script ``<revision>_v<version>_<description>.py``, where ``<version>`` is the Buildbot release that will first include it.
+For example: :file:`067_v4.3_add_codebase_data.py`.
 
 To make a change to the schema, first consider how to handle any existing data.
 When adding new columns, this may not be necessary, but table refactorings can

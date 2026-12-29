@@ -18,8 +18,10 @@ import os
 from typing import TYPE_CHECKING
 from typing import Any
 
+from packaging.version import Version
 from twisted.internet import defer
 
+import buildbot
 from buildbot.config import error
 from buildbot.worker.base import Worker
 
@@ -45,7 +47,21 @@ class LocalWorker(Worker):
                 "LocalWorker needs the buildbot-worker package installed "
                 "(pip install buildbot-worker)"
             )
+        else:
+            self._check_worker_version()
         self.remote_worker = None
+
+    def _check_worker_version(self) -> None:
+        import buildbot_worker  # noqa: PLC0415
+
+        master_version = Version(buildbot.version)
+        worker_version = Version(buildbot_worker.version)
+        if master_version.base_version != worker_version.base_version:
+            error(
+                f"LocalWorker needs buildbot-worker {master_version.base_version} to match the master "
+                f"{buildbot.version}, but buildbot-worker {buildbot_worker.version} is installed "
+                f"(pip install 'buildbot-worker~={master_version.base_version}')"
+            )
 
     @defer.inlineCallbacks
     def reconfigService(  # type: ignore[override]

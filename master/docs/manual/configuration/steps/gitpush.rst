@@ -58,8 +58,8 @@ The GitPush step takes the following arguments:
 ``sshKnownHosts`` (optional)
    Specifies the contents of the SSH known_hosts file to match when authenticating with SSH public key authentication.
    This may be either a :ref:`Secret` or just a string.
-   `sshPrivateKey` must be specified in order to use this option.
-   `sshHostKey` must not be specified in order to use this option.
+   ``sshPrivateKey`` must be specified in order to use this option.
+   ``sshHostKey`` must not be specified in order to use this option.
 
 ``auth_credentials``
 

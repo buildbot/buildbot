@@ -339,8 +339,8 @@ class Worker(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         self.master.db.workers.findWorkerId = mock.Mock(return_value=rv)
         self.assertIdentical(self.rtype.findWorkerId('foo'), rv)
 
-    def test_findWorkerId_not_id(self) -> None:
+    async def test_findWorkerId_not_id(self) -> None:
         with self.assertRaises(ValueError):
-            self.rtype.findWorkerId(b'foo')  # type: ignore[arg-type]
+            await self.rtype.findWorkerId(b'foo')  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
-            self.rtype.findWorkerId('123/foo')
+            await self.rtype.findWorkerId('123/foo')

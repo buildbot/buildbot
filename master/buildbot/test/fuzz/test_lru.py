@@ -91,7 +91,7 @@ class LRUCacheFuzzer(fuzz.FuzzTestCase):
                     results.append(result)
                     results[:-100] = []
 
-            d.addCallback(check, key)
+            _ = d.addCallback(check, key)
 
             @d.addErrback
             def eb(f: Failure) -> Failure:

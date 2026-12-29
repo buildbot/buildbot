@@ -78,7 +78,7 @@ class TestTacFallback(dirs.DirsMixin, unittest.TestCase):
         Create a base directory.
         """
         self.basedir = os.path.abspath('basedir')
-        return self.setUpDirs('basedir')  # type: ignore[return-value]
+        self.setUpDirs('basedir')
 
     def _createBuildbotTac(self, contents: str | None = None) -> str:
         """

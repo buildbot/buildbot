@@ -20,6 +20,7 @@ import copy
 from email import charset
 from typing import TYPE_CHECKING
 from typing import Any
+from unittest.mock import ANY
 from unittest.mock import Mock
 
 from twisted.internet import defer
@@ -242,8 +243,10 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         mn, build, formatter = yield self.setupBuildMessage(mode=("passing",))
 
         formatter.format_message_for_build.assert_called_with(
-            self.master, build, is_buildset=False, mode=('passing',), users=['me@foo']
+            self.master, ANY, is_buildset=False, mode=('passing',), users=['me@foo']
         )
+        sent_build = formatter.format_message_for_build.call_args.args[1]
+        self.assertEqual({k: sent_build[k] for k in build}, build)
 
         mn.findInterrestedUsersEmails.assert_called_with(['me@foo'])
         mn.processRecipients.assert_called_with('<recipients>', '<email>')

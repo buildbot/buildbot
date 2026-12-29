@@ -36,7 +36,9 @@ from buildbot.test.util.logging import LoggingMixin
 from buildbot.test.util.reporter import ReporterTestMixin
 
 if TYPE_CHECKING:
+    from buildbot.interfaces import IReportGenerator
     from buildbot.master import BuildMaster
+    from buildbot.reporters.utils import Report
     from buildbot.util.twisted import InlineCallbacksType
 
 
@@ -106,8 +108,10 @@ class TestReporterBase(
         mn, build, buildset, formatter = yield self.setup_build_message(mode=("failing",))
 
         formatter.format_message_for_build.assert_called_with(
-            self.master, build, is_buildset=False, mode=('failing',), users=['me@foo']
+            self.master, mock.ANY, is_buildset=False, mode=('failing',), users=['me@foo']
         )
+        sent_build = formatter.format_message_for_build.call_args.args[1]
+        self.assertEqual({k: sent_build[k] for k in build}, build)
 
         report = {
             'body': 'body',
@@ -115,7 +119,7 @@ class TestReporterBase(
             'type': 'text',
             "extra_info": None,
             'results': FAILURE,
-            'builds': [build],
+            'builds': [sent_build],
             "buildset": buildset,
             'users': ['me@foo'],
             'patches': [],
@@ -124,6 +128,31 @@ class TestReporterBase(
 
         self.assertEqual(mn.sendMessage.call_count, 1)
         mn.sendMessage.assert_called_with([report])
+
+    async def test_generators_do_not_share_fetched_log_contents(self) -> None:
+        build = await self.insert_build_finished(FAILURE)
+
+        def make_generator(want_logs_content: bool) -> BuildStatusGenerator:
+            formatter = mock.Mock(spec=MessageFormatter)
+            formatter.format_message_for_build.return_value = {
+                "body": "body",
+                "type": "text",
+                "subject": "subject",
+                "extra_info": None,
+            }
+            formatter.want_properties = False
+            formatter.want_steps = True
+            formatter.want_logs = True
+            formatter.want_logs_content = want_logs_content
+            return BuildStatusGenerator(mode=("failing",), message_formatter=formatter)
+
+        mn = await self.setupNotifier(generators=[make_generator(True), make_generator(False)])
+        await mn._got_event(('builds', 20, 'finished'), build)
+
+        reports = mn.sendMessage.call_args.args[0]
+        self.assertEqual(reports[0]['logs'][0]['logid'], 60)
+        self.assertEqual(reports[1]['logs'], [])
+        self.assertNotIn('steps', build)
 
     @defer.inlineCallbacks
     def test_worker_missing_sends_message(self) -> InlineCallbacksType[None]:
@@ -189,6 +218,66 @@ class TestReporterBase(
         self.assertEqual(self.master.mq.qrefs[0].filter, ('fake2', None, None))
 
     @defer.inlineCallbacks
+    def test_reporter_waits_for_subclass_reconfiguration(self) -> InlineCallbacksType[None]:
+        configured: defer.Deferred[None] = defer.Deferred()
+        in_flight: defer.Deferred[str] = defer.Deferred()
+        self.master.mq.verifyMessages = False
+
+        class TestReporter(ReporterBase):
+            def checkConfig(  # type: ignore[override]
+                self, generators: list[IReportGenerator], destination: str = ""
+            ) -> None:
+                super().checkConfig(generators)
+
+            @defer.inlineCallbacks
+            def reconfigService(  # type: ignore[override]
+                self, generators: list[IReportGenerator], destination: str = ""
+            ) -> InlineCallbacksType[None]:
+                yield super().reconfigService(generators)
+                if destination == "new":
+                    yield configured
+                self.destination = destination
+
+            def sendMessage(self, reports: list[Report]) -> None:
+                destinations.extend((self.destination, report) for report in reports)
+
+        destinations: list[tuple[str, Report]] = []
+        gen = self.setup_mock_generator([('builds', None, None)])
+        gen.generate.side_effect = lambda master, reporter, key, msg: (
+            in_flight if key[2] == 'in-flight' else key[2]
+        )
+        notifier = TestReporter(generators=[gen], destination="old")
+        yield notifier.setServiceParent(self.master)
+        yield notifier.startService()
+
+        new_gen = self.setup_mock_generator([('builds', None, None)])
+        new_gen.generate.side_effect = gen.generate.side_effect
+        new_config = TestReporter(generators=[new_gen], destination="new")
+        self.master.mq.callConsumer(('builds', '20', 'in-flight'), {'buildrequestid': 1})
+        self.master.mq.callConsumer(('builds', '21', 'independent'), {'buildrequestid': 2})
+        self.assertEqual(destinations, [("old", "independent")])
+
+        reload = notifier.reconfigServiceWithSibling(new_config)
+        self.assertNoResult(reload)
+
+        # An existing subscription remains active while the previous report drains.
+        self.master.mq.callConsumer(('builds', '20', 'new'), {'buildrequestid': 1})
+        in_flight.callback('in-flight')
+
+        # The base has switched generators but the subclass has yet to switch transport.
+        self.master.mq.callConsumer(('builds', '20', 'finished'), {'buildrequestid': 1})
+        destinations_during_reload = list(destinations)
+        configured.callback(None)
+
+        yield reload
+        yield self.master.mq.wait_consumed()
+        self.assertEqual(destinations_during_reload, [("old", "independent"), ("old", "in-flight")])
+        self.assertEqual(
+            destinations,
+            [("old", "independent"), ("old", "in-flight"), ("new", "new"), ("new", "finished")],
+        )
+
+    @defer.inlineCallbacks
     def test_generator_throw_exception_on_generate(self) -> InlineCallbacksType[None]:
         gen = self.setup_mock_generator([('fake1', None, None)])
 
@@ -200,7 +289,7 @@ class TestReporterBase(
 
         notifier = yield self.setupNotifier(generators=[gen])
 
-        yield notifier._got_event(('fake1', None, None), None)
+        yield notifier._got_event(('fake1', None, None), {})
 
         self.assertEqual(len(self.flushLoggedErrors(TestException)), 1)
         self.assertLogged('Got exception when handling reporter events')

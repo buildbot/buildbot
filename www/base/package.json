@@ -10,9 +10,8 @@
     "@types/react-virtualized-auto-sizer": "^1.0.1",
     "@types/react-window": "^1.8.5",
     "@types/underscore": "^1.11.4",
-    "axios": "~1.21.0",
+    "axios": "~1.23.0",
     "bootstrap": "^5.3.8",
-    "browserslist": "^4.29.3",
     "buildbot-data-js": "*",
     "buildbot-plugin-support": "*",
     "buildbot-ui": "*",
@@ -22,29 +21,20 @@
     "moment": "^2.29.4",
     "outdated-browser-rework": "^3.0.1",
     "postcss": "^8.5.26",
-    "postcss-browser-comments": "^7.0.0",
-    "postcss-flexbugs-fixes": "5.0.1",
-    "postcss-loader": "^8.2.1",
-    "postcss-normalize": "^13.0.1",
-    "postcss-preset-env": "^11.2.0",
-    "postcss-safe-parser": "^7.0.1",
     "react": "^18.2.0",
-    "react-app-polyfill": "~3.0.0",
     "react-bootstrap": "^2.10.10",
     "react-copy-to-clipboard": "^5.1.0",
     "react-dom": "^18.2.0",
     "react-hotkeys-hook": "^5.1.0",
     "react-icons": "^5.3.0",
-    "react-refresh": "^0.17.0",
     "react-router-dom": "^7.18.5",
     "react-select": "^5.10.1",
     "react-tooltip": "^5.29.1",
     "react-virtualized-auto-sizer": "^1.0.26",
     "resolve": "1.22.10",
     "ts-pnp": "1.2.0",
-    "typescript": "~5.8.3",
-    "underscore": "^1.13.8",
-    "webpack": "^5.105.2"
+    "typescript": "~6.0.3",
+    "underscore": "^1.13.8"
   },
   "scripts": {
     "start": "vite",
@@ -52,18 +42,6 @@
     "build-dev": "vite build -m development",
     "test": "vitest run",
     "test-watch": "vitest --watch"
-  },
-  "browserslist": {
-    "production": [
-      ">0.2%",
-      "not dead",
-      "not op_mini all"
-    ],
-    "development": [
-      "last 1 chrome version",
-      "last 1 firefox version",
-      "last 1 safari version"
-    ]
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.1",
@@ -77,12 +55,11 @@
     "build-config-buildbot": "*",
     "eslint": "^9.27.0",
     "jsdom": "^25.0.0",
-    "less": "^4.3.0",
-    "prettier": "^3.8.1",
+    "prettier": "^3.10.2",
     "process": "^0.11.10",
     "rollup-plugin-visualizer": "^6.0.3",
     "sass": "^1.56.0",
-    "vite": "^8.3.6",
+    "vite": "^8.4.4",
     "vite-plugin-checker": "^0.14.5",
     "vite-plugin-static-copy": "^4.1.1",
     "vitest": "^5.1.0"

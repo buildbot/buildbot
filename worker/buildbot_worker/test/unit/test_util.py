@@ -79,6 +79,11 @@ class TestObfuscated(unittest.TestCase):
         self.assertEqual([b'echo', '2'], util.Obfuscated.get_fake(cmd_bytes))
         self.assertEqual(['привет', '3'], util.Obfuscated.get_fake(cmd_unicode))
 
+    def test_obfuscated_non_string_values(self) -> None:
+        cmd = ['echo', util.Obfuscated(1234, 0)]  # type: ignore[type-var]
+        self.assertEqual(['echo', '1234'], util.Obfuscated.get_real(cmd))
+        self.assertEqual(['echo', '0'], util.Obfuscated.get_fake(cmd))
+
     def testObfuscatedNonList(self) -> None:
         cmd = 1
         self.assertEqual(1, util.Obfuscated.get_real(cmd))

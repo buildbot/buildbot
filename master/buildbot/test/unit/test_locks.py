@@ -104,7 +104,7 @@ class BaseLockTests(unittest.TestCase):
         access.count = count
 
         lock.claim(req, access)
-        lock.waitUntilMaybeAvailable(req_waiter, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter, access)
         lock.release(req, access)
         self.assertFalse(lock.isAvailable(req, access))
         self.assertTrue(lock.isAvailable(req_waiter, access))
@@ -131,8 +131,8 @@ class BaseLockTests(unittest.TestCase):
         access.count = count
 
         lock.claim(req, access)
-        lock.waitUntilMaybeAvailable(req_waiter1, access)
-        lock.waitUntilMaybeAvailable(req_waiter2, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter1, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter2, access)
         lock.release(req, access)
         self.assertFalse(lock.isAvailable(req, access))
         self.assertTrue(lock.isAvailable(req_waiter1, access))
@@ -164,9 +164,9 @@ class BaseLockTests(unittest.TestCase):
 
         lock.claim(req1, access)
         lock.claim(req2, access)
-        lock.waitUntilMaybeAvailable(req_waiter1, access)
-        lock.waitUntilMaybeAvailable(req_waiter2, access)
-        lock.waitUntilMaybeAvailable(req_waiter3, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter1, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter2, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter3, access)
         lock.release(req1, access)
         lock.release(req2, access)
         self.assertFalse(lock.isAvailable(req1, access))
@@ -209,9 +209,9 @@ class BaseLockTests(unittest.TestCase):
 
         lock.claim(req1, access)
         lock.claim(req2, access)
-        lock.waitUntilMaybeAvailable(req_waiter1, access)
-        lock.waitUntilMaybeAvailable(req_waiter2, access)
-        lock.waitUntilMaybeAvailable(req_waiter3, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter1, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter2, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter3, access)
         lock.release(req1, access)
         lock.release(req2, access)
         self.assertFalse(lock.isAvailable(req1, access))
@@ -233,7 +233,7 @@ class BaseLockTests(unittest.TestCase):
         self.assertTrue(lock.isAvailable(req_waiter3, access))
 
         lock.setMaxCount(2)
-        lock.waitUntilMaybeAvailable(req_waiter1, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter1, access)
         lock.claim(req_waiter2, access)
         lock.release(req_waiter2, access)
         self.assertFalse(lock.isAvailable(req1, access))
@@ -269,9 +269,9 @@ class BaseLockTests(unittest.TestCase):
         access.count = count
 
         lock.claim(req, access)
-        lock.waitUntilMaybeAvailable(req_waiter, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter, access)
         with self.assertRaises(AssertionError):
-            lock.waitUntilMaybeAvailable(req_waiter, access)
+            _ = lock.waitUntilMaybeAvailable(req_waiter, access)
         lock.release(req, access)
 
     @parameterized.expand([
@@ -293,7 +293,7 @@ class BaseLockTests(unittest.TestCase):
 
         lock.claim(req, access)
 
-        lock.waitUntilMaybeAvailable(req_waiter, access)
+        _ = lock.waitUntilMaybeAvailable(req_waiter, access)
         with self.assertRaises(AssertionError):
             wrong_d: defer.Deferred[None] = defer.Deferred()
             lock.stopWaitingUntilAvailable(req_waiter, access, wrong_d)

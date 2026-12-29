@@ -71,7 +71,7 @@ There are several common arguments for schedulers, although not all are availabl
            The list of modified files associated with the changes.
 
        Any property attached to the change(s) that triggered the scheduler will be combined and
-       available when rendering `builderNames`.
+       available when rendering ``builderNames``.
 
     Here is a simple example:
 
@@ -225,6 +225,20 @@ There are several common arguments for schedulers, although not all are availabl
     A string that will be used as the reason for the triggered build.
     By default it lists the type and name of the scheduler triggering the build.
 
+.. _Scheduler-Attr-CreateAbsoluteSourceStamps:
+
+``createAbsoluteSourceStamps`` (optional)
+
+    Choose the source to build when a codebase has no new changes.
+
+    * If ``True``, use the repository, branch and revision of the last change accepted by the
+      scheduler (see ``change_filter``) for that codebase.
+      If there is none, use the values from ``codebases``.
+    * If ``False`` (the default), use the values from ``codebases``.
+      If no revision is given there, the latest one is built.
+      :bb:sched:`Periodic` and :bb:sched:`Nightly` ignore changes when ``onlyIfChanged`` is also
+      ``False``, so they always use ``codebases``.
+
 .. _Scheduler-Attr-Priority:
 
 ``priority`` (optional)
@@ -352,6 +366,10 @@ The arguments to this scheduler are:
 ``reason`` (optional)
 
     See :ref:`reason scheduler argument <Scheduler-Attr-Reason>`.
+
+``createAbsoluteSourceStamps`` (optional)
+
+    See :ref:`createAbsoluteSourceStamps scheduler argument <Scheduler-Attr-CreateAbsoluteSourceStamps>`.
 
 ``treeStableTimer``
 
@@ -588,9 +606,7 @@ The arguments to this scheduler are:
 
 ``createAbsoluteSourceStamps`` (optional)
 
-    This option only has effect when using multiple codebases. When ``True``, it uses the last seen
-    revision for each codebase that does not have a change. When ``False`` (the default), codebases
-    without changes will use the revision from the ``codebases`` argument.
+    See :ref:`createAbsoluteSourceStamps scheduler argument <Scheduler-Attr-CreateAbsoluteSourceStamps>`.
 
 ``onlyIfChanged`` (optional)
 
@@ -672,9 +688,7 @@ full list of parameters is:
 
 ``createAbsoluteSourceStamps`` (optional)
 
-    This option only has effect when using multiple codebases. When ``True``, it uses the last seen
-    revision for each codebase that does not have a change. When ``False`` (the default), codebases
-    without changes will use the revision from the ``codebases`` argument.
+    See :ref:`createAbsoluteSourceStamps scheduler argument <Scheduler-Attr-CreateAbsoluteSourceStamps>`.
 
 ``onlyIfChanged`` (optional)
 
@@ -713,7 +727,7 @@ full list of parameters is:
 
 ``dayOfWeek`` (optional)
 
-    The day of the week to start a build, with Monday = 0.
+    The day of the week to start a build, from Monday = 0 to Sunday = 6.
     This defaults to ``*``, meaning every day of the week or nth weekday of month.
     Like first Monday of month ``1#1``, last Monday of month ``L1``,
     Monday + Friday ``mon,fri`` or ranges Monday to Friday ``mon-fri``.
@@ -830,7 +844,7 @@ monitors a job directory, specified by the ``jobdir`` parameter, while the latte
 connections on a specific ``port``, and authenticates against ``userport``.
 
 The buildmaster must have a scheduler instance in the config file's :bb:cfg:`schedulers` list to
-receive try requests. This lets the administrator control who may initiate these `trial` builds,
+receive try requests. This lets the administrator control who may initiate these trial builds,
 which branches are eligible for trial builds, and which Builders should be used for them.
 
 The scheduler has various means to accept build requests. All of them enforce more security than
@@ -879,13 +893,13 @@ There are currently two ways to set this up:
     password, then sends a PB command to start the trial build.
 
     The advantage of this scheme is that the entire configuration is performed inside the
-    buildmaster's config file. The disadvantages are that it is less secure (while the `cred`
+    buildmaster's config file. The disadvantages are that it is less secure (while the ``cred``
     authentication system does not expose the password in plaintext over the wire, it does not
     offer most of the other security properties that SSH does). In addition, the buildmaster admin
     is responsible for maintaining the username/password list, adding and deleting entries as
     developers come and go.
 
-For example, to set up the `jobdir` style of trial build, using a command queue directory of
+For example, to set up the ``jobdir`` style of trial build, using a command queue directory of
 :file:`{MASTERDIR}/jobdir` (and assuming that all your project developers were members of the
 ``developers`` unix group), you would first set up that directory:
 
@@ -913,8 +927,8 @@ using the jobdir, to make sure the buildmaster is happy with it.
 .. note::
 
    Patches in the jobdir are encoded using netstrings, which place an arbitrary upper limit on
-   patch size of 99999 bytes. If your submitted try jobs are rejected with `BadJobfile`, try
-   increasing this limit with a snippet like this in your `master.cfg`:
+   patch size of 99999 bytes. If your submitted try jobs are rejected with ``BadJobfile``, try
+   increasing this limit with a snippet like this in your :file:`master.cfg`:
 
    .. code-block:: python
 
@@ -936,7 +950,7 @@ worker accounts depends upon it:
                                 userpass=[("alice","pw1"), ("bob", "pw2")])
     c['schedulers'] = [s]
 
-Like in most classes in Buildbot, the ``port`` argument takes a `strports` specification.
+Like in most classes in Buildbot, the ``port`` argument takes a ``strports`` specification.
 See :mod:`twisted.application.strports` for details.
 
 .. bb:sched:: Triggerable
@@ -1163,7 +1177,7 @@ The scheduler takes the following parameters:
 
     A list of strings or :ref:`CodebaseParameter <ForceScheduler-Parameters>` specifying the
     codebases that should be presented. The default is a single codebase with no name (i.e.
-    `codebases=['']`). The value of ``None`` will generate a default, but
+    ``codebases=['']``). The value of ``None`` will generate a default, but
     ``CodebaseParameter(codebase='', hide=True)`` will remove all codebases
 
 ``properties``
@@ -1386,7 +1400,7 @@ It adds the following arguments:
 
 ``columns`` (optional, accepted values are 1, 2, 3, 4)
 
-    The number of columns to use for a `vertical` layout. If omitted, it is set to 1 unless there
+    The number of columns to use for a ``vertical`` layout. If omitted, it is set to 1 unless there
     are more than 3 visible child fields in which case it is set to 2.
 
 
@@ -1403,7 +1417,7 @@ First you need to make a function to get the renderer:
    def create_nested_property_renderer(property_name: str, *args: str) -> Callable:
        if not args:
            raise ValueError('At least one argument is required to create a nested property renderer.')
-   
+
        @util.renderer
        def render_nested_property(props: IProperties) -> Any:
            value = props.getProperty(property_name)
@@ -1412,11 +1426,11 @@ First you need to make a function to get the renderer:
                whoami += f'[{arg}]'
                if not isinstance(value, dict):
                    raise TypeError(f'{whoami} not a dict: {value}')
-   
+
                value = value[arg]
-   
+
            return value
-   
+
        return render_nested_property
 
 Then you can use this function to set new properties in your build steps (do it early so that you can access them later).
@@ -1754,7 +1768,7 @@ WorkerChoiceParameter
     (:bug:`3521`).
 
 This parameter allows a scheduler to require that a build is assigned to the chosen worker. The
-choice is assigned to the `workername` property for the build. The
+choice is assigned to the ``workername`` property for the build. The
 :py:class:`~buildbot.builder.enforceChosenWorker` functor must be assigned to the ``canStartBuild``
 parameter for the ``Builder``.
 

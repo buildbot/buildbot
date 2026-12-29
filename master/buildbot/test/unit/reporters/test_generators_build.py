@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 from unittest.mock import Mock
+from unittest.mock import patch
 
 from parameterized import parameterized
 from twisted.internet import defer
@@ -295,6 +296,23 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
 
         self.assertIsNone(report)
 
+    @parameterized.expand([
+        ('builder', {'builders': ['non-matched']}, [('builders', 79)]),
+        ('scheduler', {'schedulers': ['non-matched']}, [('builds', 20, 'properties')]),
+        ('results', {'mode': ('failing',)}, []),
+    ])
+    async def test_generate_finished_filtered_out_skips_details_fetch(
+        self, name: str, kwargs: dict[str, Any], filter_paths: list[tuple[Any, ...]]
+    ) -> None:
+        g, _, _ = await self.setup_generator(**kwargs)
+        build = await self.master.data.get(('builds', 20))
+
+        with patch.object(self.master.data, 'get', wraps=self.master.data.get) as data_get:
+            report = await self.generate(g, ('builds', '123', 'finished'), build)
+
+        self.assertIsNone(report)
+        self.assertEqual([c.args[0] for c in data_get.call_args_list], filter_paths)
+
     @defer.inlineCallbacks
     def test_generate_new(self) -> InlineCallbacksType[None]:
         g, build, buildset = yield self.setup_generator(
@@ -337,7 +355,7 @@ class TestBuildStartEndGenerator(
         add_logs: list[str] | bool | None = None,
         want_logs_content: bool | list[str] = False,
         **kwargs: Any,
-    ) -> InlineCallbacksType[dict[str, Any]]:
+    ) -> InlineCallbacksType[ReportBuild]:
         build = yield self.insert_build_finished(results, **kwargs)
         yield utils.getDetailsForBuild(
             self.master,
@@ -476,6 +494,16 @@ class TestBuildStartEndGenerator(
                 'logs': [],
             },
         )
+
+    async def test_generate_filtered_out_skips_details_fetch(self) -> None:
+        build = await self.insert_build_finished(SUCCESS)
+        g = self.setup_generator(builders=['non-matched'])
+
+        with patch.object(self.master.data, 'get', wraps=self.master.data.get) as data_get:
+            report = await self.generate(g, ('builds', '123', 'finished'), build)
+
+        self.assertIsNone(report)
+        self.assertEqual([c.args[0] for c in data_get.call_args_list], [('builders', 79)])
 
     @defer.inlineCallbacks
     def test_is_message_needed_ignores_unspecified_tags(self) -> InlineCallbacksType[None]:

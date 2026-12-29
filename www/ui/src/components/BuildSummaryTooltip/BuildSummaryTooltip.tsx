@@ -34,6 +34,7 @@ import {useCurrentTime} from '../../util/Moment';
 import {analyzeStepUrls, useStepUrlAnalyzer} from '../../util/StepUrls';
 import {BadgeRound} from '../BadgeRound/BadgeRound';
 import {BadgeStatus} from '../BadgeStatus/BadgeStatus';
+import {StepBuildCounts} from '../StepBuildCounts/StepBuildCounts';
 import Card from 'react-bootstrap/Card';
 
 const isStepDisplayed = (step: Step) => {
@@ -138,8 +139,7 @@ export const BuildSummaryTooltip = observer(({build}: BuildSummaryTooltipProps) 
     if (stepInfo.buildrequests.length > 0) {
       stepBuildInfoElement = (
         <span>
-          {stepInfo.builds.length} builds,
-          {stepInfo.buildrequests.length - stepInfo.builds.length} pending builds
+          <StepBuildCounts buildrequests={stepInfo.buildrequests} />
         </span>
       );
     }

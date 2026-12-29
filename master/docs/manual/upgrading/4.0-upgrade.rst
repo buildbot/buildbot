@@ -31,6 +31,14 @@ The following plugins are maintained as part of Buildbot and can be upgraded sea
  - ``buildbot-grid-view``
  - ``buildbot-waterfall-view``
 
+Plugin URLs
+~~~~~~~~~~~
+
+When switching from AngularJS to React, update any direct links to www plugin resources stored in other systems.
+The React frontend serves these resources under ``plugins/`` relative to the Buildbot base URL.
+For example, if the plugin key in ``c['www']['plugins']`` is ``reports``, change ``reports/index.html`` to ``plugins/reports/index.html``.
+The optional React frontend in Buildbot 3.9 already used this prefix.
+
 Custom plugins
 ~~~~~~~~~~~~~~
 
@@ -141,6 +149,17 @@ The upgrade strategy is as follows:
    To override default handling of ``Verified`` and ``Reviewed`` labels, adjust extra
    information emitted by message formatter. E.g. ``{"labels": {"Verified": 1}}``.
 
+ The callbacks map to message formatters as follows. The ``message`` returned by a callback
+ becomes the ``body`` of the message, and its ``labels`` become ``{"labels": {...}}`` in the
+ extra information. With :ref:`MessageFormatter`, return the extra information from the
+ ``extra_info_cb`` function. With :ref:`MessageFormatterFunctionRaw`, return a dictionary such as
+ ``{"body": message, "extra_info": {"labels": {"Verified": 1}}}``. The function given to
+ :ref:`MessageFormatterFunctionRaw` is called with ``master`` and the message formatter context
+ instead of the arguments of the old callbacks: the build is available as ``ctx["build"]`` (or
+ the builds of the buildset as ``ctx["builds"]``), and the builder name and results as
+ ``ctx["buildername"]`` and ``ctx["results"]``. :ref:`MessageFormatterFunction` can only set
+ the message body. See :src:`master/docs/examples/git_gerrit.cfg` for a complete example.
+
  - ``builders`` - use ``builders`` argument of replacement report generator
  - ``wantSteps`` - use ``want_steps`` argument of replacement message formatter.
  - ``wantLogs`` - use ``want_logs`` argument of replacement message formatter
@@ -171,4 +190,4 @@ Changing attributes of BuildStep instances that are not yet part of any build is
 This is because such instances are only being used to configure a builder as a source to create real steps from.
 In this scenario any attribute changes are ignored as far as build configuration is concerned.
 
-For customizing BuildStep after an instance has already been created `set_step_arg(name, value)` function has been added.
+For customizing BuildStep after an instance has already been created ``set_step_arg(name, value)`` function has been added.

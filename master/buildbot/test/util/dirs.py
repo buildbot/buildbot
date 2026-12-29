@@ -20,7 +20,6 @@ import os
 import shutil
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest  # noqa: TC002
 
 if TYPE_CHECKING:
@@ -34,7 +33,7 @@ else:
 class DirsMixin(_DirsMixinBase):
     _dirs: Iterable[str] | None = None
 
-    def setUpDirs(self, *dirs: str) -> defer.Deferred[None]:
+    def setUpDirs(self, *dirs: str) -> None:
         """Make sure C{dirs} exist and are empty, and set them up to be deleted
         in tearDown."""
         self._dirs = map(os.path.abspath, dirs)
@@ -49,6 +48,3 @@ class DirsMixin(_DirsMixinBase):
                     shutil.rmtree(dir)
 
         self.addCleanup(cleanup)
-
-        # return a deferred to make chaining easier
-        return defer.succeed(None)

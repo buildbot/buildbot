@@ -32,6 +32,7 @@ from buildbot.steps.source.base import Source
 from buildbot.steps.worker import CompositeStepMixin
 from buildbot.util.git import RC_SUCCESS
 from buildbot.util.git import GitStepMixin
+from buildbot.util.git import oid_object_format
 from buildbot.util.git_credential import GitCredentialOptions
 from buildbot.util.git_credential import add_user_password_to_credentials
 
@@ -44,9 +45,14 @@ if TYPE_CHECKING:
 twlog = Logger()
 
 
-GIT_HASH_LENGTH = 40
 COMBINE_FILTER_RESERVED_CHARS = frozenset('~!@#$^&*()[]{}\\;",<>?\'+%')
 SPARSE_CHECKOUT_MARKER = 'buildbot.sparseCheckout'
+# Disallows every transport, including the ones a user allowed per protocol
+DISALLOW_TRANSPORTS_CONFIG = [
+    arg
+    for protocol in ('', 'file.', 'git.', 'http.', 'https.', 'ssh.')
+    for arg in ('-c', f'protocol.{protocol}allow=never')
+]
 
 
 def isTrueOrIsExactlyZero(v: Any) -> bool:
@@ -269,8 +275,18 @@ class Git(Source, GitStepMixin):
     @defer.inlineCallbacks
     def clean(self) -> InlineCallbacksType[int]:
         clean_command = ['clean', '-f', '-f', '-d']
-        rc = yield self._dovccmd(clean_command)
+        rc = yield self._dovccmd(
+            clean_command,
+            abandonOnFailure=not self.clobberOnFailure,
+        )
         if rc != RC_SUCCESS:
+            if self.clobberOnFailure:
+                yield self.stdio_log.addHeader(  # type: ignore[attr-defined]
+                    "git clean failed, clobbering because clobberOnFailure is set\n"
+                )
+                # clobber's full clone initializes submodules itself
+                yield self.clobber()
+                return RC_SUCCESS
             raise buildstep.BuildStepFailed
 
         rc = yield self._fetchOrFallback()
@@ -344,7 +360,7 @@ class Git(Source, GitStepMixin):
     def parseGotRevision(self, _: Any = None) -> InlineCallbacksType[int]:
         stdout = yield self._dovccmd(['rev-parse', 'HEAD'], collectStdout=True)
         revision = stdout.strip()
-        if len(revision) != GIT_HASH_LENGTH:
+        if oid_object_format(revision) is None:
             raise buildstep.BuildStepFailed()
         log.msg(f"Got Git revision {revision}")
         self.updateSourceProperty('got_revision', revision)
@@ -405,9 +421,9 @@ class Git(Source, GitStepMixin):
         )
 
     @defer.inlineCallbacks
-    def _ensurePartialCloneConfig(self) -> InlineCallbacksType[None]:
+    def _ensurePartialCloneConfig(self, abandonOnFailure: bool) -> InlineCallbacksType[int]:
         if not self.filters or not self.supportsFilters:
-            return
+            return RC_SUCCESS
 
         remote = self._getPartialCloneRemote()
         promisor_key = f'remote.{remote}.promisor'
@@ -426,16 +442,22 @@ class Git(Source, GitStepMixin):
         )
 
         if promisor.strip() == 'true' and actual_filter.strip() == expected_filter:
-            return
+            return RC_SUCCESS
 
-        yield self._dovccmd(
+        # A failed write is handled like a failed fetch, so that retryFetch and
+        # clobberOnFailure still apply.
+        rc = yield self._dovccmd(
             ['config', promisor_key, 'true'],
-            abandonOnFailure=False,
+            abandonOnFailure=abandonOnFailure,
         )
-        yield self._dovccmd(
+        if rc != RC_SUCCESS:
+            return rc
+
+        rc = yield self._dovccmd(
             ['config', filter_key, expected_filter],
-            abandonOnFailure=False,
+            abandonOnFailure=abandonOnFailure,
         )
+        return rc
 
     def _should_sparse_checkout(self) -> bool:
         return bool(self.sparse_checkout) and self.supports_sparse_checkout
@@ -470,14 +492,24 @@ class Git(Source, GitStepMixin):
     def _fetch(
         self, _: Any, shallowClone: bool | int, abandonOnFailure: bool = True
     ) -> InlineCallbacksType[int | None]:
-        yield self._ensurePartialCloneConfig()
+        res = yield self._ensurePartialCloneConfig(abandonOnFailure)
+        if res != RC_SUCCESS:
+            return res
 
         fetch_required = True
 
         # If the revision already exists in the repo, we don't need to fetch. However, if tags
         # were requested, then fetch still needs to be performed for the tags.
         if not self.tags and self.revision:
-            rc = yield self._dovccmd(['cat-file', '-e', self.revision], abandonOnFailure=False)
+            command = ['cat-file', '-e', self.revision]
+            # In a partial clone, a missing revision would otherwise be fetched lazily
+            # without negotiation, downloading all the history leading to it.
+            if self.supports_no_lazy_fetch:
+                command = ['--no-lazy-fetch', *command]
+            elif self.supportsFilters:
+                # Older Git has no --no-lazy-fetch, so make the lazy fetch fail instead.
+                command = [*DISALLOW_TRANSPORTS_CONFIG, *command]
+            rc = yield self._dovccmd(command, abandonOnFailure=False)
             if rc == RC_SUCCESS:
                 fetch_required = False
 
@@ -501,7 +533,9 @@ class Git(Source, GitStepMixin):
                 else:
                     log.msg("Git versions < 1.7.2 don't support progress")
 
-            command += [self.repourl, self.branch]  # type: ignore[list-item]
+            # '--' keeps a repository or branch that starts with '-' from being parsed as an
+            # option such as --upload-pack, which would run a command on the worker.
+            command += ['--', self.repourl, self.branch]  # type: ignore[list-item]
             res = yield self._dovccmd(command, abandonOnFailure=abandonOnFailure)
             if res != RC_SUCCESS:
                 return res
@@ -523,7 +557,7 @@ class Git(Source, GitStepMixin):
         return res
 
     @defer.inlineCallbacks
-    def _fetchOrFallback(self, _: Any = None) -> InlineCallbacksType[int | None]:
+    def _fetchOrFallback(self, _: Any = None) -> InlineCallbacksType[int]:
         """
         Handles fallbacks for failure of fetch,
         wrapper for self._fetch
@@ -534,13 +568,21 @@ class Git(Source, GitStepMixin):
         res = yield self._fetch(None, shallowClone=self.shallow, abandonOnFailure=abandonOnFailure)
         if res == RC_SUCCESS:
             return res
-        elif self.retryFetch:
-            yield self._fetch(None, shallowClone=self.shallow)
-        elif self.clobberOnFailure:
+        if self.retryFetch:
+            res = yield self._fetch(
+                None,
+                shallowClone=self.shallow,
+                abandonOnFailure=not self.clobberOnFailure,
+            )
+            if res == RC_SUCCESS:
+                return res
+        if self.clobberOnFailure:
+            yield self.stdio_log.addHeader(  # type: ignore[attr-defined]
+                "fetch or checkout failed, clobbering because clobberOnFailure is set\n"
+            )
             yield self.clobber()
-        else:
-            raise buildstep.BuildStepFailed()
-        return None
+            return RC_SUCCESS
+        raise buildstep.BuildStepFailed()
 
     @defer.inlineCallbacks
     def _clone(self, shallowClone: bool | int) -> InlineCallbacksType[int | None]:
@@ -627,6 +669,9 @@ class Git(Source, GitStepMixin):
         # Skip when sparse checkout already checked out the revision in _clone.
         if self.revision and not self._should_sparse_checkout():
             res = yield self._dovccmd(['checkout', '-f', self.revision], shallowClone)  # type: ignore[arg-type]
+            # the submodule update below would otherwise overwrite the failure
+            if res != RC_SUCCESS:
+                return res
 
         # init and update submodules, recursively. If there's not recursion
         # it will not do it.
@@ -654,11 +699,8 @@ class Git(Source, GitStepMixin):
         return res
 
     @defer.inlineCallbacks
-    def _doClobber(self) -> InlineCallbacksType[int]:
-        rc = yield self.runRmdir(self.workdir, timeout=self.timeout)
-        if rc != RC_SUCCESS:
-            raise RuntimeError("Failed to delete directory")
-        return rc
+    def _doClobber(self) -> InlineCallbacksType[None]:
+        yield self.runRmdir(self.workdir, timeout=self.timeout)
 
     def computeSourceRevision(self, changes: list[TempChange] | None) -> Any:
         if not changes:

@@ -26,6 +26,8 @@ from buildbot.process.results import statusToString
 from buildbot.reporters import utils
 from buildbot.reporters.message import MessageFormatter
 from buildbot.reporters.message import MessageFormatterBase
+from buildbot.reporters.utils import populate_report_build_prev_build
+from buildbot.util.twisted import gather
 
 from .utils import BuildStatusGeneratorMixin
 
@@ -78,27 +80,30 @@ class BuildSetStatusGenerator(BuildStatusGeneratorMixin):
     ) -> InlineCallbacksType[Report | None]:
         bsid = message['bsid']
         res = yield utils.getDetailsForBuildset(
+            master, bsid, want_properties=self._want_filter_properties()
+        )
+        buildset = res['buildset']
+
+        builds = [build for build in res['builds'] if self.is_message_needed_by_props(build)]
+        if self._want_previous_build():
+            limiter = defer.DeferredSemaphore(utils.REPORT_DETAIL_FETCH_CONCURRENCY)
+            yield gather(
+                populate_report_build_prev_build(build, master, limiter) for build in builds
+            )
+        builds = [build for build in builds if self.is_message_needed_by_results(build)]
+        if not builds:
+            return None
+
+        yield utils.getDetailsForBuilds(
             master,
-            bsid,
-            want_properties=self._want_properties(self.formatter),
+            buildset,
+            builds,
+            want_properties=self.formatter.want_properties,
             want_steps=self.formatter.want_steps,
-            want_previous_build=self._want_previous_build(),
             want_logs=self.formatter.want_logs,
             add_logs=self.add_logs,
             want_logs_content=self.formatter.want_logs_content,
         )
-
-        builds = res['builds']
-        buildset = res['buildset']
-
-        # only include builds for which isMessageNeeded returns true
-        builds = [
-            build
-            for build in builds
-            if self.is_message_needed_by_props(build) and self.is_message_needed_by_results(build)
-        ]
-        if not builds:
-            return None
 
         report = yield self.buildset_message(self.formatter, master, reporter, builds, buildset)
         return report
@@ -168,9 +173,6 @@ class BuildSetStatusGenerator(BuildStatusGeneratorMixin):
             'logs': logs,
             "extra_info": extra_info,
         }
-
-    def _want_previous_build(self) -> bool:
-        return "change" in self.mode or "problem" in self.mode
 
 
 @implementer(interfaces.IReportGenerator)

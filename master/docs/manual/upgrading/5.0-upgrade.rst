@@ -103,7 +103,7 @@ passed message formatter.
 Data API
 ========
 
-The multiline string type of ``ResourceType.eventPathPatterns`` and ``Enpoint.pathPatterns``
+The multiline string type of ``ResourceType.eventPathPatterns`` and ``Endpoint.pathPatterns``
 attribute has been deprecated. Use list of strings type instead.
 
 ``buildbot.process.BuildRequest``

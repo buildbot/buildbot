@@ -43,23 +43,23 @@ class EventResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         self.sse = sse.EventResource(master)
 
     def test_simpleapi(self) -> None:
-        self.render_resource(self.sse, b'/changes/*/*')
+        _ = self.render_resource(self.sse, b'/changes/*/*')
         self.readUUID(self.request)
         self.assertReceivesChangeNewMessage(self.request)
         self.assertEqual(self.request.finished, False)
 
     def test_listen(self) -> None:
-        self.render_resource(self.sse, b'/listen/changes/*/*')
+        _ = self.render_resource(self.sse, b'/listen/changes/*/*')
         self.readUUID(self.request)
         self.assertReceivesChangeNewMessage(self.request)
         self.assertEqual(self.request.finished, False)
 
-    def test_listen_add_then_close(self) -> None:
-        self.render_resource(self.sse, b'/listen')
+    async def test_listen_add_then_close(self) -> None:
+        _ = self.render_resource(self.sse, b'/listen')
         request = self.request
         self.request = None  # type: ignore[assignment]
         uuid = self.readUUID(request)
-        self.render_resource(self.sse, b'/add/' + unicode2bytes(uuid) + b"/changes/*/*")
+        await self.render_resource(self.sse, b'/add/' + unicode2bytes(uuid) + b"/changes/*/*")
         self.assertReceivesChangeNewMessage(request)
         self.assertEqual(self.request.finished, True)
         self.assertEqual(request.finished, False)
@@ -67,31 +67,31 @@ class EventResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.assertReceivesChangeNewMessage(request)
 
-    def test_listen_add_then_remove(self) -> None:
-        self.render_resource(self.sse, b'/listen')
+    async def test_listen_add_then_remove(self) -> None:
+        _ = self.render_resource(self.sse, b'/listen')
         request = self.request
         uuid = self.readUUID(request)
-        self.render_resource(self.sse, b'/add/' + unicode2bytes(uuid) + b"/changes/*/*")
+        await self.render_resource(self.sse, b'/add/' + unicode2bytes(uuid) + b"/changes/*/*")
         self.assertReceivesChangeNewMessage(request)
         self.assertEqual(request.finished, False)
-        self.render_resource(self.sse, b'/remove/' + unicode2bytes(uuid) + b"/changes/*/*")
+        await self.render_resource(self.sse, b'/remove/' + unicode2bytes(uuid) + b"/changes/*/*")
         with self.assertRaises(AssertionError):
             self.assertReceivesChangeNewMessage(request)
 
-    def test_listen_add_nouuid(self) -> None:
-        self.render_resource(self.sse, b'/listen')
+    async def test_listen_add_nouuid(self) -> None:
+        _ = self.render_resource(self.sse, b'/listen')
         request = self.request
         self.readUUID(request)
-        self.render_resource(self.sse, b'/add/')
+        await self.render_resource(self.sse, b'/add/')
         self.assertEqual(self.request.finished, True)
         self.assertEqual(self.request.responseCode, 400)
         self.assertIn(b"need uuid", self.request.written)
 
-    def test_listen_add_baduuid(self) -> None:
-        self.render_resource(self.sse, b'/listen')
+    async def test_listen_add_baduuid(self) -> None:
+        _ = self.render_resource(self.sse, b'/listen')
         request = self.request
         self.readUUID(request)
-        self.render_resource(self.sse, b'/add/foo')
+        await self.render_resource(self.sse, b'/add/foo')
         self.assertEqual(self.request.finished, True)
         self.assertEqual(self.request.responseCode, 400)
         self.assertIn(b"unknown uuid", self.request.written)

@@ -436,7 +436,7 @@ class TestBuildStep(
         self.assertTrue(_is_lock_owned_by_step(stepb, real_lock))
         self.assertFalse(_is_lock_available_for_step(stepc, real_lock))
 
-        stepb.interrupt("cancelling")
+        _ = stepb.interrupt("cancelling")
         yield b_d
         stepb.releaseLocks()
 
@@ -475,7 +475,7 @@ class TestBuildStep(
         self.assertFalse(_is_lock_available_for_step(stepb, real_lock))
         self.assertFalse(_is_lock_available_for_step(stepc, real_lock))
 
-        stepb.interrupt("cancelling")
+        _ = stepb.interrupt("cancelling")
         yield b_d
 
         stepa.releaseLocks()
@@ -512,8 +512,8 @@ class TestBuildStep(
         step = self.setup_step(CustomActionBuildStep())
 
         def double_interrupt() -> int:
-            step.interrupt('reason1')
-            step.interrupt('reason2')
+            _ = step.interrupt('reason1')
+            _ = step.interrupt('reason2')
             return CANCELLED
 
         step.action = double_interrupt  # type: ignore[attr-defined]
@@ -555,7 +555,7 @@ class TestBuildStep(
 
         @defer.inlineCallbacks
         def interrupt_and_run_command() -> InlineCallbacksType[None]:
-            step.interrupt('reason1')
+            _ = step.interrupt('reason1')
             res = yield step.runCommand(cmd)
             return res
 
@@ -1581,6 +1581,15 @@ class TestShellMixin(
         self.setup_step(SimpleShellCommand(command=['a', ['b', 'c']]))
         self.get_nth_step(0).results = SUCCESS
         self.assertEqual(self.get_nth_step(0).getResultSummary(), {'step': "'a b ...'"})
+
+    async def test_obfuscated_argument(self) -> None:
+        command = ['echo', ('obfuscated', 'real', 'fake')]
+        self.setup_step(SimpleShellCommand(command=command))
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=command).exit(0)  # type: ignore[arg-type]
+        )
+        self.expect_outcome(result=SUCCESS, state_string="'echo fake'")
+        await self.run_step()
 
     @async_to_deferred
     async def test_step_with_secret_success(self) -> None:

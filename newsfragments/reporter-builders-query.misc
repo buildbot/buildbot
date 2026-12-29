@@ -1,0 +1,1 @@
+Reporters now fetch the builders of a report with a single data API query instead of one query per build.

@@ -174,9 +174,7 @@ class BaseParameter:
         args = kwargs.get(self.fullName, [])
 
         # delete white space for args
-        for arg in args:
-            if isinstance(arg, str) and not arg.strip():
-                args.remove(arg)
+        args = [arg for arg in args if not (isinstance(arg, str) and not arg.strip())]
 
         if not args:
             if self.required:

@@ -10,7 +10,7 @@ Compile
 This is meant to handle compiling or building a project written in C.
 The default command is ``make all``.
 When the compilation is finished, the log file is scanned for GCC warning messages, a summary log is created with any problems that were seen, and the step is marked as WARNINGS if any were discovered.
-Through the :class:`WarningCountingShellCommand` superclass, the number of warnings is stored in a Build Property named `warnings-count`, which is accumulated over all :bb:step:`Compile` steps (so if two warnings are found in one step, and three are found in another step, the overall build will have a `warnings-count` property of 5).
+Through the :class:`WarningCountingShellCommand` superclass, the number of warnings is stored in a Build Property named ``warnings-count``, which is accumulated over all :bb:step:`Compile` steps (so if two warnings are found in one step, and three are found in another step, the overall build will have a ``warnings-count`` property of 5).
 Each step can be optionally given a maximum number of warnings via the maxWarnCount parameter.
 If this limit is exceeded, the step will be marked as a failure.
 

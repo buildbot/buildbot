@@ -89,7 +89,7 @@ class MQConnector(TestReactorMixin, unittest.TestCase):
     def test_reconfigServiceWithBuildbotConfig(self) -> InlineCallbacksType[None]:
         self.patchFakeMQ()
         self.mqconfig['type'] = 'fake'
-        self.conn.setup()
+        yield self.conn.setup()
         new_config = mock.Mock()
         new_config.mq = {"type": 'fake'}
         yield self.conn.reconfigServiceWithBuildbotConfig(new_config)

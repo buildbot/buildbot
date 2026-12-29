@@ -25,6 +25,7 @@ import {
   BadgeRound,
   BadgeStatus,
   ConfigContext,
+  StepBuildCounts,
   analyzeStepUrls,
   useCurrentTime,
   useStateWithParentTrackingWithDefaultIfNotSet,
@@ -150,19 +151,13 @@ const BuildSummaryStepLine = observer(
       return null;
     };
 
-    const renderAmount = (count: number, what: string) => {
-      return `${count} ${what}${count === 1 ? '' : 's'}`;
-    };
-
     const maybeRenderPendingBuildCount = () => {
       if (stepInfo.buildrequests.length === 0) {
         return null;
       }
       return (
         <span className="bb-build-request-counter">
-          {renderAmount(stepInfo.buildrequests.length, 'build')}
-          {', '}
-          {renderAmount(stepInfo.buildrequests.length - stepInfo.builds.length, 'pending build')}
+          <StepBuildCounts buildrequests={stepInfo.buildrequests} />
         </span>
       );
     };
