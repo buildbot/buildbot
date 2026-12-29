@@ -28,6 +28,7 @@ from zope.interface import implementer
 
 from buildbot import config
 from buildbot import interfaces
+from buildbot import locks
 from buildbot.process import properties
 from buildbot.process.results import CANCELLED
 from buildbot.process.results import EXCEPTION
@@ -575,7 +576,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
     async def test_waitForFinish_false_trigger_exception(self) -> None:
         await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b']))
         self.scheduler_a.ids_deferred = defer.fail(RuntimeError('oh noes'))
-        self.expect_outcome(result=EXCEPTION, state_string='triggered a, b')
+        self.expect_outcome(result=EXCEPTION, state_string='triggered b')
         self.expectTriggeredWith(b=(False, [], {}))
         self.exp_a_trigger = (False, [], {})
         await self.run_step()
@@ -618,6 +619,16 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expectTriggeredLinks('a')  # b doesn't return a brid
         yield self.run_step()
         self.assertEqual(len(self.get_nth_step(0).addCompleteLog.call_args_list), 1)  # type: ignore[attr-defined]
+
+    async def test_waitForFinish_trigger_exception(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
+        self.scheduler_a.ids_deferred = defer.fail(RuntimeError('oh noes'))
+        self.expect_outcome(result=EXCEPTION, state_string='triggered b, 1 success')
+        self.expectTriggeredWith(b=(True, [], {}))
+        self.exp_a_trigger = (True, [], {})
+        self.expectTriggeredLinks('b')
+        await self.run_step()
+        self.assertIn('err.text', self.get_nth_step(0).logs)
 
     @defer.inlineCallbacks
     def test_virtual_builder(self) -> InlineCallbacksType[None]:
@@ -707,6 +718,117 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
             [('buildrequests', 11), ('buildrequests', 22)],
         )
 
+    async def test_waitForFinish_interrupt_then_no_connection(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
+        self.scheduler_a.never_finish = True
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        self.expectTriggeredWith(a=(True, [], {}))
+        d = self.run_step()
+
+        step = self.get_nth_step(0)
+        _ = step.interrupt('stopped by user')
+        self.assertFalse(d.called)
+        self.build.conn = None  # type: ignore[attr-defined]
+        _ = step.interrupt(failure.Failure(error.ConnectionLost()))
+
+        await d
+
+    async def test_interrupt_before_run(self) -> None:
+        do_step: defer.Deferred[bool] = defer.Deferred()
+        await self.setup_step(
+            trigger.Trigger(schedulerNames=['a'], waitForFinish=True, doStepIf=lambda _: do_step)
+        )
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        d = self.run_step()
+
+        _ = self.get_nth_step(0).interrupt('stopped by user')
+        do_step.callback(True)
+
+        await d
+
+    async def test_interrupt_waiting_for_lock(self) -> None:
+        access = locks.MasterLock('lock').access('exclusive')
+        await self.setup_step(
+            trigger.Trigger(schedulerNames=['a'], waitForFinish=True, locks=[access])
+        )
+        step = self.get_nth_step(0)
+        await step._setup_locks()
+        real_lock, real_access = step._locks_to_acquire[0]
+        real_lock.claim(self, real_access)
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        d = self.run_step()
+
+        _ = step.interrupt('stopped by user')
+
+        await d
+
+    async def test_interrupt_during_getSchedulersAndProperties(self) -> None:
+        schedulers: defer.Deferred[list[dict[str, Any]]] = defer.Deferred()
+
+        class DynamicTrigger(trigger.Trigger):
+            def getSchedulersAndProperties(self) -> Any:
+                return schedulers
+
+        await self.setup_step(DynamicTrigger(schedulerNames=['a'], waitForFinish=True))
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        d = self.run_step()
+
+        _ = self.get_nth_step(0).interrupt('stopped by user')
+        schedulers.callback([{'sched_name': 'a', 'props_to_set': {}, 'unimportant': False}])
+
+        await d
+
+    async def test_interrupt_while_triggering_cancels_new_buildrequests(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
+        control = Mock()
+        self.patch(self.master.data, 'control', control)
+        ids: defer.Deferred[tuple[int, dict[int, int]]] = defer.Deferred()
+        self.scheduler_a.ids_deferred = ids
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        self.expectTriggeredWith(a=(True, [], {}))
+        d = self.run_step()
+
+        _ = self.get_nth_step(0).interrupt('stopped by user')
+        control.assert_not_called()
+        ids.callback((self.scheduler_a.bsid, self.scheduler_a.brids))
+
+        await d
+        control.assert_called_once_with(
+            'cancel', {'reason': 'parent build was interrupted'}, ('buildrequests', 11)
+        )
+
+    async def test_no_connection_while_triggering_last_scheduler(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
+        ids: defer.Deferred[tuple[int, dict[int, int]]] = defer.Deferred()
+        self.scheduler_a.ids_deferred = ids
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        self.expectTriggeredWith(a=(True, [], {}))
+        d = self.run_step()
+
+        self.build.conn = None  # type: ignore[attr-defined]
+        _ = self.get_nth_step(0).interrupt(failure.Failure(error.ConnectionLost()))
+        ids.callback((self.scheduler_a.bsid, self.scheduler_a.brids))
+
+        # the builds never finish, so the step must not wait for them
+        await d
+
+    async def test_interrupt_while_triggering_logs_later_errors(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
+        log = Mock()
+        self.patch(trigger, 'log', log)
+        self.scheduler_a.exception = True
+        ids: defer.Deferred[tuple[int, dict[int, int]]] = defer.Deferred()
+        self.scheduler_b.ids_deferred = ids
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
+        d = self.run_step()
+
+        _ = self.get_nth_step(0).interrupt('stopped by user')
+        ids.callback((self.scheduler_b.bsid, self.scheduler_b.brids))
+
+        await d
+        log.err.assert_called_once()
+
     async def test_waitForFinish_counts_builds_as_they_finish(self) -> None:
         await self.setup_step(trigger.Trigger(schedulerNames=['c'], waitForFinish=True))
         self.scheduler_c.never_finish = True
@@ -735,6 +857,18 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expect_outcome(result=SUCCESS, state_string='triggered a, b')
         self.expectTriggeredWith(a=(False, [], {}), b=(False, [], {}))
         yield self.run_step()
+
+    async def test_getSchedulersAndProperties_unimportant_is_optional(self) -> None:
+        class DynamicTrigger(trigger.Trigger):
+            def getSchedulersAndProperties(self) -> Any:
+                return [{'sched_name': 'a', 'props_to_set': {}}]
+
+        await self.setup_step(DynamicTrigger(schedulerNames=['a'], waitForFinish=True))
+        self.scheduler_a.result = FAILURE
+        self.expect_outcome(result=FAILURE, state_string='triggered a, 1 failure')
+        self.expectTriggeredWith(a=(True, [], {}))
+        self.expectTriggeredLinks('afailed')
+        await self.run_step(results_dict={11: FAILURE})
 
     @defer.inlineCallbacks
     def test_unimportantSchedulerNames(self) -> InlineCallbacksType[None]:
