@@ -83,23 +83,15 @@ class Trigger(BuildStep):
         if alwaysUseLatest and (updateSourceStamp is not None):
             config.error("You can't specify both alwaysUseLatest and updateSourceStamp")
 
-        def hasRenderable(l: list[Any]) -> bool:
-            for s in l:
-                if IRenderable.providedBy(s):
-                    return True
-            return False
-
-        if not hasRenderable(schedulerNames) and not hasRenderable(unimportantSchedulerNames):
-            if not set(schedulerNames).issuperset(set(unimportantSchedulerNames)):
-                config.error("unimportantSchedulerNames must be a subset of schedulerNames")
+        has_renderable = any(
+            IRenderable.providedBy(name) for name in [*schedulerNames, *unimportantSchedulerNames]
+        )
+        if not has_renderable and not set(unimportantSchedulerNames).issubset(schedulerNames):
+            config.error("unimportantSchedulerNames must be a subset of schedulerNames")
 
         self.schedulerNames = schedulerNames
         self.unimportantSchedulerNames = unimportantSchedulerNames
-        self.sourceStamps: list[dict[str, Any]] = (
-            list(sourceStamps) if sourceStamps is not None else []
-        )
-        if sourceStamp:
-            self.sourceStamps.append(sourceStamp)
+        self.sourceStamps = [*(sourceStamps or []), *([sourceStamp] if sourceStamp else [])]
         if updateSourceStamp is not None:
             self.updateSourceStamp = updateSourceStamp
         else:
@@ -107,16 +99,10 @@ class Trigger(BuildStep):
         self.alwaysUseLatest = alwaysUseLatest
         self.waitForFinish = waitForFinish
 
-        if set_properties is None:
-            set_properties = {}
-        if copy_properties is None:
-            copy_properties = []
-
-        properties: dict[str, Any] = {}
-        properties.update(set_properties)
-        for i in copy_properties:
-            properties[i] = Property(i)
-        self.set_properties = properties
+        self.set_properties = {
+            **(set_properties or {}),
+            **{name: Property(name) for name in copy_properties or []},
+        }
         self.parent_relationship = parent_relationship
         self.running = False
         self.ended = False
