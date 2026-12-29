@@ -587,9 +587,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.assertIn('err.text', self.get_nth_step(0).logs)
 
     async def test_waitForFinish_false_adds_build_urls_on_complete(self) -> None:
-        # Regression for #8204: with waitForFinish=False the step finishes while the
-        # child is still pending. Once the buildrequest completes, build URLs must
-        # be attached so the web UI stops showing a stale "pending build" count.
+        # the child completes after the step has finished
         await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=False))
         self.expect_outcome(result=SUCCESS, state_string='triggered a')
         self.expectTriggeredWith(a=(False, [], {}))
@@ -601,6 +599,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.master.mq.verifyMessages = False
         self.master.mq.callConsumer(('buildrequests', '11', 'complete'), {'buildrequestid': 11})
         await self.master.mq.wait_consumed()
+        self.reactor.advance(1)
 
         step_data = await self.master.data.get(('steps', self.get_nth_step(0).stepid))
         step_urls = [(url['name'], url['url']) for url in step_data['urls']]
@@ -608,6 +607,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
             ('success: A #4011', 'baseurl/#/builders/77/builds/4011'),
             step_urls,
         )
+        self.assertEqual(step_data['state_string'], 'triggered a')
 
     @defer.inlineCallbacks
     def test_waitForFinish(self) -> InlineCallbacksType[None]:

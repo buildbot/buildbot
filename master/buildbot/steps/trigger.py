@@ -236,21 +236,14 @@ class Trigger(BuildStep):
             return buildrequest.complete
 
         await self.master.mq.waitUntilEvent(('buildrequests', str(brid), 'complete'), is_complete)
-        builderNames: dict[int, str] = {}
         for build in await db.builds.getBuilds(buildrequestid=brid):
             self._result_list.append(build.results)
-            # Add the URL of the finished build.
             # When virtual builders are used, the builderid used for triggering
             # is not the same as the one that the build actually got
-            builderid = build.builderid
-            if builderid not in builderNames:
-                builderDict = await self.master.data.get(("builders", builderid))
-                builderNames[builderid] = builderDict["name"]
-            num = build.number
-            url = getURLForBuild(self.master, builderid, num)
+            builder = await self.master.data.get(("builders", build.builderid))
             await self.addURL(
-                f'{statusToString(build.results)}: {builderNames[builderid]} #{num}',
-                url,
+                f'{statusToString(build.results)}: {builder["name"]} #{build.number}',
+                getURLForBuild(self.master, build.builderid, build.number),
             )
         self.updateSummary()
 
