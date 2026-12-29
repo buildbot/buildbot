@@ -20,6 +20,7 @@ from typing import Optional
 from unittest.mock import Mock
 
 from twisted.internet import defer
+from twisted.internet import error
 from twisted.internet import reactor
 from twisted.python import failure
 from twisted.trial import unittest
@@ -53,9 +54,28 @@ class FakeTriggerable:
     brids: dict[int, int] = {}
     exception = False
     never_finish = False
+    # when set, returned as is by trigger(), and the results never fire
+    ids_deferred: defer.Deferred[tuple[int, dict[int, int]]] | None = None
+    master: Any = None
 
     def __init__(self, name: str) -> None:
         self.name = name
+
+    async def _send_complete_events(self, brids: list[int]) -> None:
+        self.master.mq.verifyMessages = False
+        for brid in brids:
+            self.master.mq.callConsumer(
+                ('buildrequests', str(brid), 'complete'), {'buildrequestid': brid}
+            )
+        await self.master.mq.wait_consumed()
+
+    async def _finish(self, resultsDeferred: defer.Deferred[tuple[int, dict[int, int]]]) -> None:
+        # Like the real scheduler, mark the buildrequests complete (which is what
+        # Trigger._add_results waits for) before the buildset results fire.
+        brids = list(self.brids.values())
+        await self.master.db.buildrequests.completeBuildRequests(brids, self.result)
+        await self._send_complete_events(brids)
+        resultsDeferred.callback((self.result, self.brids))
 
     def trigger(
         self,
@@ -70,12 +90,18 @@ class FakeTriggerable:
     ]:
         assert set_props is not None
         self.triggered_with = (waited_for, sourcestamps, set_props.properties)
+        if self.ids_deferred is not None:
+            return (self.ids_deferred, defer.Deferred())
         idsDeferred: defer.Deferred[tuple[int, dict[int, int]]] = defer.Deferred()
         idsDeferred.callback((self.bsid, self.brids))
         resultsDeferred: defer.Deferred[tuple[int, dict[int, int]]] = defer.Deferred()
         if not self.never_finish:
             if self.exception:
                 reactor.callLater(0, resultsDeferred.errback, RuntimeError('oh noes'))  # type: ignore[attr-defined]
+            elif waited_for:
+                reactor.callLater(  # type: ignore[attr-defined]
+                    0, lambda: defer.ensureDeferred(self._finish(resultsDeferred))
+                )
             else:
                 reactor.callLater(0, resultsDeferred.callback, (self.result, self.brids))  # type: ignore[attr-defined]
         return (idsDeferred, resultsDeferred)
@@ -144,6 +170,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.scheduler_b = b = FakeTriggerable(name='b')
         self.scheduler_c = c = FakeTriggerable(name='c')
         m.scheduler_manager.namedServices = {"a": a, "b": b, "c": c}
+        a.master = b.master = c.master = m
 
         a.brids = {77: 11}
         b.brids = {78: 22}
@@ -512,10 +539,19 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expectTriggeredWith(b=(False, [expected_ss], {}))
         yield self.run_step()
 
+    async def test_waitForFinish_false_trigger_exception(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b']))
+        self.scheduler_a.ids_deferred = defer.fail(RuntimeError('oh noes'))
+        self.expect_outcome(result=EXCEPTION, state_string='triggered a, b')
+        self.expectTriggeredWith(b=(False, [], {}))
+        self.exp_a_trigger = (False, [], {})
+        await self.run_step()
+        self.assertIn('err.text', self.get_nth_step(0).logs)
+
     @defer.inlineCallbacks
     def test_waitForFinish(self) -> InlineCallbacksType[None]:
         yield self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
-        self.expect_outcome(result=SUCCESS, state_string='triggered a, b')
+        self.expect_outcome(result=SUCCESS, state_string='triggered a, b, 2 successes')
         self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
         self.expectTriggeredLinks('a', 'b')
         yield self.run_step()
@@ -534,7 +570,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         yield self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
         self.scheduler_a.result = FAILURE
         self.scheduler_b.result = SUCCESS
-        self.expect_outcome(result=FAILURE, state_string='triggered a, b')
+        self.expect_outcome(result=FAILURE, state_string='triggered a, b, 1 success, 1 failure')
         self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
         self.expectTriggeredLinks('afailed', 'b')
         yield self.run_step(results_dict={11: FAILURE})
@@ -544,7 +580,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         yield self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
         self.get_nth_step(0).addCompleteLog = Mock()  # type: ignore[method-assign]
         self.scheduler_b.exception = True
-        self.expect_outcome(result=EXCEPTION, state_string='triggered a, b')
+        self.expect_outcome(result=EXCEPTION, state_string='triggered a, b, 1 success')
         self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
         self.expectTriggeredLinks('a')  # b doesn't return a brid
         yield self.run_step()
@@ -553,7 +589,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
     @defer.inlineCallbacks
     def test_virtual_builder(self) -> InlineCallbacksType[None]:
         yield self.setup_step(trigger.Trigger(schedulerNames=['c'], waitForFinish=True))
-        self.expect_outcome(result=SUCCESS, state_string='triggered c')
+        self.expect_outcome(result=SUCCESS, state_string='triggered c, 2 successes')
         self.expectTriggeredWith(c=(True, [], {}))
         self.expectTriggeredLinks('c')
         yield self.run_step()
@@ -619,6 +655,41 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
 
         yield d
 
+    async def test_waitForFinish_no_connection_cancels_all_schedulers(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
+        control = Mock()
+        self.patch(self.master.data, 'control', control)
+        self.scheduler_a.never_finish = True
+        self.scheduler_b.never_finish = True
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
+        d = self.run_step()
+
+        self.build.conn = None  # type: ignore[attr-defined]
+        _ = self.get_nth_step(0).interrupt(failure.Failure(error.ConnectionLost()))
+
+        await d
+        self.assertEqual(
+            [call.args[2] for call in control.call_args_list],
+            [('buildrequests', 11), ('buildrequests', 22)],
+        )
+
+    async def test_waitForFinish_counts_builds_as_they_finish(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['c'], waitForFinish=True))
+        self.scheduler_c.never_finish = True
+        self.expect_outcome(result=CANCELLED, state_string='interrupted')
+        self.expectTriggeredWith(c=(True, [], {}))
+        d = self.run_step()
+
+        await self.scheduler_c._send_complete_events([33])
+        self.reactor.advance(1)
+        step_data = await self.master.data.get(('steps', self.get_nth_step(0).stepid))
+        self.assertEqual(step_data['state_string'], 'triggered c, 1 success')
+
+        self.build.conn = None  # type: ignore[attr-defined]
+        _ = self.get_nth_step(0).interrupt(failure.Failure(error.ConnectionLost()))
+        await d
+
     @defer.inlineCallbacks
     def test_getSchedulersAndProperties_back_comp(self) -> InlineCallbacksType[None]:
         class DynamicTrigger(trigger.Trigger):
@@ -642,6 +713,41 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expect_outcome(result=SUCCESS, state_string='triggered a, b')
         self.expectTriggeredWith(a=(False, [], {}), b=(False, [], {}))
         yield self.run_step()
+
+    async def test_waitForFinish_results_without_brids(self) -> None:
+        # NightlyTriggerable triggers no buildrequest and only gives a result
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
+        results: defer.Deferred[int] = defer.Deferred()
+        reactor.callLater(0, results.callback, SUCCESS)  # type: ignore[attr-defined]
+        self.patch(
+            self.scheduler_a, 'trigger', lambda **kwargs: (defer.succeed((None, {})), results)
+        )
+        self.expect_outcome(result=SUCCESS, state_string='triggered a')
+        await self.run_step()
+
+    async def test_unimportantSchedulerNames_waitForFinish_failure(self) -> None:
+        await self.setup_step(
+            trigger.Trigger(
+                schedulerNames=['a', 'b'], unimportantSchedulerNames=['a'], waitForFinish=True
+            )
+        )
+        self.scheduler_a.result = FAILURE
+        self.expect_outcome(result=SUCCESS, state_string='triggered a, b, 1 success, 1 failure')
+        self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
+        self.expectTriggeredLinks('afailed', 'b')
+        await self.run_step(results_dict={11: FAILURE})
+
+    async def test_unimportantSchedulerNames_waitForFinish_exception(self) -> None:
+        await self.setup_step(
+            trigger.Trigger(
+                schedulerNames=['a', 'b'], unimportantSchedulerNames=['b'], waitForFinish=True
+            )
+        )
+        self.scheduler_b.exception = True
+        self.expect_outcome(result=EXCEPTION, state_string='triggered a, b, 1 success')
+        self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
+        self.expectTriggeredLinks('a')
+        await self.run_step()
 
     @defer.inlineCallbacks
     def test_unimportantSchedulerNames_with_more_brids_for_bsid(self) -> InlineCallbacksType[None]:
