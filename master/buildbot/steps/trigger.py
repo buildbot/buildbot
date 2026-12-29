@@ -230,7 +230,6 @@ class Trigger(BuildStep):
         self,
         results_deferred: defer.Deferred[tuple[int, dict[int, int]]] | defer.Deferred[int],
         brids: Iterable[int],
-        unimportant: bool,
     ) -> int:
         add_results = defer.ensureDeferred(gather(self._add_results(brid) for brid in brids))
         results = await results_deferred
@@ -238,7 +237,7 @@ class Trigger(BuildStep):
             results, _ = results
         # make sure the build URLs are added before the step finishes
         await add_results
-        return SUCCESS if unimportant else results
+        return results
 
     @async_to_deferred
     async def run(self) -> int:
@@ -266,6 +265,8 @@ class Trigger(BuildStep):
 
         results = SUCCESS
         waits: list[defer.Deferred[int]] = []
+        # whether the scheduler is unimportant, one per entry of waits
+        waits_unimportant: list[bool] = []
         triggered_names: list[str] = []
         for sch, props_to_set, unimportant in triggers:
             if self.stopped:
@@ -285,7 +286,8 @@ class Trigger(BuildStep):
             except Exception as e:
                 # results_deferred never fires in this case
                 await self.addLogWithException(e)
-                results = EXCEPTION
+                if not (unimportant and self.waitForFinish):
+                    results = EXCEPTION
                 continue
             triggered_names.append(sch.name)
             self.brids.extend(brids.values())
@@ -297,10 +299,9 @@ class Trigger(BuildStep):
                 # the beginning
                 await self.addURL(f"{sch.name} #{brid}", getURLForBuildrequest(self.master, brid))
             waits.append(
-                defer.ensureDeferred(
-                    self._wait_scheduler(results_deferred, brids.values(), unimportant)
-                )
+                defer.ensureDeferred(self._wait_scheduler(results_deferred, brids.values()))
             )
+            waits_unimportant.append(unimportant)
         self.triggeredNames = triggered_names
 
         if self.stopped or not self.waitForFinish:
@@ -313,10 +314,11 @@ class Trigger(BuildStep):
         if self.stopped:
             return CANCELLED
         outcomes = await finished
-        for success, result in outcomes:
+        for (success, result), unimportant in zip(outcomes, waits_unimportant):
             if not success:
                 await self.addLogWithFailure(result)
-            results = worst_status(results, result if success else EXCEPTION)
+            if not unimportant:
+                results = worst_status(results, result if success else EXCEPTION)
         return results
 
     def getResultSummary(self) -> dict[str, str]:

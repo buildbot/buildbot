@@ -1018,10 +1018,34 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
             )
         )
         self.scheduler_b.exception = True
-        self.expect_outcome(result=EXCEPTION, state_string='triggered a, b, 1 success')
+        self.expect_outcome(result=SUCCESS, state_string='triggered a, b, 1 success')
         self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
         self.expectTriggeredLinks('a')
         await self.run_step()
+        self.assertIn('err.text', self.get_nth_step(0).logs)
+
+    @parameterized.expand([
+        ('waitForFinish', True, SUCCESS, 'triggered a, 1 success'),
+        ('no_waitForFinish', False, EXCEPTION, 'triggered a'),
+    ])
+    async def test_unimportantSchedulerNames_trigger_exception(
+        self, _: str, wait_for_finish: bool, expected: int, state_string: str
+    ) -> None:
+        await self.setup_step(
+            trigger.Trigger(
+                schedulerNames=['a', 'b'],
+                unimportantSchedulerNames=['b'],
+                waitForFinish=wait_for_finish,
+            )
+        )
+        self.scheduler_b.ids_deferred = defer.fail(RuntimeError('oh noes'))
+        self.expect_outcome(result=expected, state_string=state_string)
+        self.expectTriggeredWith(a=(wait_for_finish, [], {}))
+        self.exp_b_trigger = (wait_for_finish, [], {})
+        if wait_for_finish:
+            self.expectTriggeredLinks('a')
+        await self.run_step()
+        self.assertIn('err.text', self.get_nth_step(0).logs)
 
     @defer.inlineCallbacks
     def test_unimportantSchedulerNames_with_more_brids_for_bsid(self) -> InlineCallbacksType[None]:
