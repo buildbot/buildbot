@@ -62,10 +62,9 @@ describe('StepBuildCounts', () => {
       buildrequests: [{buildrequestid: 11, complete: false}],
     });
     render(['11', '12']);
-    await flushEffects();
 
+    await vi.waitFor(() => expect(container.textContent).toBe('2 builds, 1 pending build'));
     expect(mock.history.get[0].params).toEqual({buildrequestid__eq: [11, 12], complete: false});
-    expect(container.textContent).toBe('2 builds, 1 pending build');
 
     // events of other steps' buildrequests are ignored
     webSocketClient.eventStream.push({
@@ -79,15 +78,14 @@ describe('StepBuildCounts', () => {
       k: 'buildrequests/11/complete',
       m: {buildrequestid: 11, complete: true},
     });
-    await flushEffects();
-    expect(container.textContent).toBe('2 builds, 0 pending builds');
+    await vi.waitFor(() => expect(container.textContent).toBe('2 builds, 0 pending builds'));
   });
 
   it('shows no pending count until the buildrequests are loaded', async () => {
     mock.onGet('http://localhost/api/buildrequests').reply(() => new Promise(() => {}));
     render(['11']);
     await flushEffects();
-    expect(container.textContent).toBe('1 build');
+    await vi.waitFor(() => expect(container.textContent).toBe('1 build'));
   });
 
   it('keeps the last pending count while a new buildrequest is loading', async () => {
@@ -95,8 +93,7 @@ describe('StepBuildCounts', () => {
       buildrequests: [{buildrequestid: 11, complete: false}],
     });
     render(['11']);
-    await flushEffects();
-    expect(container.textContent).toBe('1 build, 1 pending build');
+    await vi.waitFor(() => expect(container.textContent).toBe('1 build, 1 pending build'));
 
     let reply: (response: [number, object]) => void = () => {};
     mock.onGet('http://localhost/api/buildrequests').replyOnce(
@@ -106,9 +103,9 @@ describe('StepBuildCounts', () => {
         }),
     );
     render(['11', '12']);
+    await vi.waitFor(() => expect(mock.history.get.length).toBe(2));
     await flushEffects();
-    expect(mock.history.get.length).toBe(2);
-    expect(container.textContent).toBe('2 builds, 1 pending build');
+    await vi.waitFor(() => expect(container.textContent).toBe('2 builds, 1 pending build'));
 
     reply([
       200,
@@ -119,7 +116,6 @@ describe('StepBuildCounts', () => {
         ],
       },
     ]);
-    await flushEffects();
-    expect(container.textContent).toBe('2 builds, 2 pending builds');
+    await vi.waitFor(() => expect(container.textContent).toBe('2 builds, 2 pending builds'));
   });
 });
