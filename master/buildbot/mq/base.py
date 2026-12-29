@@ -24,8 +24,11 @@ from twisted.python import log
 
 from buildbot.util import deferwaiter
 from buildbot.util import service
+from buildbot.util.twisted import any_to_async
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
+
     from buildbot.util.twisted import InlineCallbacksType
 
 
@@ -45,13 +48,13 @@ class MQBase(service.AsyncService):
     def waitUntilEvent(
         self,
         filter: tuple[str | None, ...],
-        check_callback: Callable[[], defer.Deferred[bool]],
+        check_callback: Callable[[], Awaitable[bool] | bool],
     ) -> InlineCallbacksType[tuple[tuple[str, ...], Any] | None]:
         d: defer.Deferred[tuple[tuple[str, ...], Any]] = defer.Deferred()
         buildCompleteConsumer = yield self.startConsuming(
             lambda key, value: d.callback((key, value)), filter
         )
-        check = yield check_callback()
+        check = yield any_to_async(check_callback())
         # we only wait if the check callback return true
         if not check:
             res = yield d

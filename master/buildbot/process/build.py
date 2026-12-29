@@ -972,7 +972,7 @@ class Build(properties.PropertiesMixin):
         buildid = yield self.get_buildid()
         yield self.master.mq.waitUntilEvent(
             ('builds', str(buildid), 'finished'),
-            lambda: self.finished,  # type: ignore[arg-type,return-value]
+            lambda: self.finished,
         )
 
     def getWorkerInfo(self) -> Properties:
