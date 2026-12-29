@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Optional
 from unittest.mock import Mock
 
 from twisted.internet import defer
@@ -40,10 +41,13 @@ from buildbot.test.util.interfaces import InterfaceTests
 if TYPE_CHECKING:
     from buildbot.util.twisted import InlineCallbacksType
 
+    _TriggeredWith = tuple[bool, Optional[list[dict[str, Any]]], dict[str, tuple[Any, str]]]
+
 
 @implementer(interfaces.ITriggerableScheduler)
 class FakeTriggerable:
-    triggered_with = None
+    name = ''
+    triggered_with: _TriggeredWith | None = None
     result = SUCCESS
     bsid = 1
     brids: dict[int, int] = {}
@@ -55,17 +59,20 @@ class FakeTriggerable:
 
     def trigger(
         self,
-        waited_for: Any,
-        sourcestamps: Any = None,
-        set_props: Any = None,
-        parent_buildid: Any = None,
-        parent_relationship: Any = None,
-        priority: Any = None,
-    ) -> Any:
+        waited_for: bool,
+        sourcestamps: list[dict[str, Any]] | None = None,
+        set_props: properties.Properties | None = None,
+        parent_buildid: int | None = None,
+        parent_relationship: str | None = None,
+        priority: int | None = None,
+    ) -> tuple[
+        defer.Deferred[tuple[int, dict[int, int]]], defer.Deferred[tuple[int, dict[int, int]]]
+    ]:
+        assert set_props is not None
         self.triggered_with = (waited_for, sourcestamps, set_props.properties)
-        idsDeferred = defer.Deferred()  # type: ignore[var-annotated]
+        idsDeferred: defer.Deferred[tuple[int, dict[int, int]]] = defer.Deferred()
         idsDeferred.callback((self.bsid, self.brids))
-        resultsDeferred = defer.Deferred()  # type: ignore[var-annotated]
+        resultsDeferred: defer.Deferred[tuple[int, dict[int, int]]] = defer.Deferred()
         if not self.never_finish:
             if self.exception:
                 reactor.callLater(0, resultsDeferred.errback, RuntimeError('oh noes'))  # type: ignore[attr-defined]

@@ -122,7 +122,7 @@ class Trigger(BuildStep):
         self.ended = False
         self.brids: list[int] = []
         self.triggeredNames: list[str] | None = None
-        self.waitForFinishDeferred: defer.Deferred[Any] | None = None
+        self.waitForFinishDeferred: defer.Deferred[list[tuple[bool, Any]]] | None = None
         self._result_list: list[int] = []
         super().__init__(**kwargs)
 
@@ -151,7 +151,7 @@ class Trigger(BuildStep):
         trigger_properties.update(properties, "Trigger")
         return trigger_properties
 
-    def getSchedulerByName(self, name: str) -> Any:
+    def getSchedulerByName(self, name: str) -> ITriggerableScheduler:
         # we use the fact that scheduler_manager is a multiservice, with schedulers as childs
         # this allow to quickly find schedulers instance by name
         schedulers = self.master.scheduler_manager.namedServices  # type: ignore[union-attr]
@@ -203,7 +203,7 @@ class Trigger(BuildStep):
         trigger_values2 = [ss_for_trigger2[k] for k in sorted(ss_for_trigger2.keys())]
         return trigger_values2
 
-    def getAllGotRevisions(self) -> dict[str, Any]:
+    def getAllGotRevisions(self) -> dict[str, str]:
         all_got_revisions = self.getProperty('got_revision', {})
         # For backwards compatibility all_got_revisions is a string if codebases
         # are not used. Convert to the default internal type (dict)

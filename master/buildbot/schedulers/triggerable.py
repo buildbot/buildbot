@@ -43,7 +43,9 @@ class Triggerable(base.ReconfigurableBaseScheduler):
 
     def __init__(self, name: str, builderNames: Any, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, name=name, builderNames=builderNames, **kwargs)
-        self._waiters: dict[int, tuple[defer.Deferred[Any], dict[int, int]]] = {}
+        self._waiters: dict[
+            int, tuple[defer.Deferred[tuple[int, dict[int, int]]], dict[int, int]]
+        ] = {}
         self._buildset_complete_consumer = None
 
     def checkConfig(  # type: ignore[override]
@@ -69,7 +71,9 @@ class Triggerable(base.ReconfigurableBaseScheduler):
         parent_buildid: int | None = None,
         parent_relationship: str | None = None,
         priority: int | None = None,
-    ) -> tuple[defer.Deferred[tuple[int, dict[int, int]]], defer.Deferred[Any]]:
+    ) -> tuple[
+        defer.Deferred[tuple[int, dict[int, int]]], defer.Deferred[tuple[int, dict[int, int]]]
+    ]:
         """Trigger this scheduler with the optional given list of sourcestamps and the optional
         priority.
         Returns two deferreds:
@@ -105,7 +109,7 @@ class Triggerable(base.ReconfigurableBaseScheduler):
             parent_relationship=parent_relationship,
         )
 
-        resultsDeferred: defer.Deferred[Any] = defer.Deferred()
+        resultsDeferred: defer.Deferred[tuple[int, dict[int, int]]] = defer.Deferred()
 
         @idsDeferred.addCallback
         def setup_waiter(ids: tuple[int, dict[int, int]]) -> tuple[int, dict[int, int]]:
