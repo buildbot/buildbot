@@ -342,14 +342,19 @@ class ITriggerableScheduler(Interface):
     A scheduler that can be triggered by buildsteps.
     """
 
+    name = Attribute('name', 'The scheduler name')
+
     def trigger(
         waited_for: bool,
-        sourcestamps: Any = None,
-        set_props: Any = None,
-        parent_buildid: Any = None,
-        parent_relationship: Any = None,
+        sourcestamps: list[dict[str, Any]] | None = None,
+        set_props: Properties | None = None,
+        parent_buildid: int | None = None,
+        parent_relationship: str | None = None,
         priority: int | None = None,
-    ) -> Any:
+    ) -> tuple[
+        Deferred[tuple[int, dict[int, int]]] | Deferred[tuple[None, dict[int, int]]],
+        Deferred[tuple[int, dict[int, int]]] | Deferred[int],
+    ]:
         """Trigger a build with the given source stamp and properties."""
 
 
