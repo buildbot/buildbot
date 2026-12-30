@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.db import sourcestamps
@@ -29,12 +28,9 @@ from buildbot.util import epoch2datetime
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from twisted.internet.defer import Deferred
-
     from buildbot.db.sourcestamps import SourceStampModel
     from buildbot.test.fakedb import FakeDBConnector
     from buildbot.test.fakedb.row import Row
-    from buildbot.util.twisted import InlineCallbacksType
 
 CREATED_AT = 927845299
 
@@ -46,23 +42,21 @@ def sourceStampKey(sourceStamp: sourcestamps.SourceStampModel) -> tuple[str, str
 class Tests(TestReactorMixin, unittest.TestCase):
     db: FakeDBConnector
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.db = self.master.db
 
-    @defer.inlineCallbacks
-    def test_findSourceStampId_simple(self) -> InlineCallbacksType[None]:
+    async def test_findSourceStampId_simple(self) -> None:
         self.reactor.advance(CREATED_AT)
-        ssid = yield self.db.sourcestamps.findSourceStampId(
+        ssid = await self.db.sourcestamps.findSourceStampId(
             branch='production',
             revision='abdef',
             repository='test://repo',
             codebase='cb',
             project='stamper',
         )
-        ssdict = yield self.db.sourcestamps.getSourceStamp(ssid)
+        ssdict = await self.db.sourcestamps.getSourceStamp(ssid)
         self.assertEqual(
             ssdict,
             sourcestamps.SourceStampModel(
@@ -77,23 +71,22 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_findSourceStampId_simple_unique(self) -> InlineCallbacksType[None]:
-        ssid1 = yield self.db.sourcestamps.findSourceStampId(
+    async def test_findSourceStampId_simple_unique(self) -> None:
+        ssid1 = await self.db.sourcestamps.findSourceStampId(
             branch='production',
             revision='abdef',
             repository='test://repo',
             codebase='cb',
             project='stamper',
         )
-        ssid2 = yield self.db.sourcestamps.findSourceStampId(
+        ssid2 = await self.db.sourcestamps.findSourceStampId(
             branch='production',
             revision='xxxxx',  # different revision
             repository='test://repo',
             codebase='cb',
             project='stamper',
         )
-        ssid3 = yield self.db.sourcestamps.findSourceStampId(  # same as ssid1
+        ssid3 = await self.db.sourcestamps.findSourceStampId(  # same as ssid1
             branch='production',
             revision='abdef',
             repository='test://repo',
@@ -103,9 +96,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
         self.assertEqual(ssid1, ssid3)
         self.assertNotEqual(ssid1, ssid2)
 
-    @defer.inlineCallbacks
-    def test_findSourceStampId_simple_unique_patch(self) -> InlineCallbacksType[None]:
-        ssid1 = yield self.db.sourcestamps.findSourceStampId(
+    async def test_findSourceStampId_simple_unique_patch(self) -> None:
+        ssid1 = await self.db.sourcestamps.findSourceStampId(
             branch='production',
             revision='abdef',
             repository='test://repo',
@@ -117,7 +109,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             patch_comment='hi',
             patch_subdir='.',
         )
-        ssid2 = yield self.db.sourcestamps.findSourceStampId(
+        ssid2 = await self.db.sourcestamps.findSourceStampId(
             branch='production',
             revision='abdef',
             repository='test://repo',
@@ -132,10 +124,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
         # even with the same patch contents, we get different ids
         self.assertNotEqual(ssid1, ssid2)
 
-    @defer.inlineCallbacks
-    def test_findSourceStampId_patch(self) -> InlineCallbacksType[None]:
+    async def test_findSourceStampId_patch(self) -> None:
         self.reactor.advance(CREATED_AT)
-        ssid = yield self.db.sourcestamps.findSourceStampId(
+        ssid = await self.db.sourcestamps.findSourceStampId(
             branch='production',
             revision='abdef',
             repository='test://repo',
@@ -147,7 +138,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             patch_author='me',
             patch_comment="comment",
         )
-        ssdict = yield self.db.sourcestamps.getSourceStamp(ssid)
+        ssdict = await self.db.sourcestamps.getSourceStamp(ssid)
         self.assertEqual(
             ssdict,
             sourcestamps.SourceStampModel(
@@ -169,9 +160,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getSourceStamp_simple(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getSourceStamp_simple(self) -> None:
+        await self.db.insert_test_data([
             fakedb.SourceStamp(
                 id=234,
                 branch='br',
@@ -182,7 +172,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 created_at=CREATED_AT,
             ),
         ])
-        ssdict = yield self.db.sourcestamps.getSourceStamp(234)
+        ssdict = await self.db.sourcestamps.getSourceStamp(234)
 
         self.assertEqual(
             ssdict,
@@ -198,22 +188,25 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getSourceStamp_simple_None(self) -> InlineCallbacksType[None]:
+    async def test_getSourceStamp_simple_None(self) -> None:
         "check that NULL branch and revision are handled correctly"
-        yield self.db.insert_test_data([
+        await self.db.insert_test_data([
             fakedb.SourceStamp(
-                id=234, branch=None, revision=None, repository='rep', codebase='cb', project='prj'
+                id=234,
+                branch=None,
+                revision=None,
+                repository='rep',
+                codebase='cb',
+                project='prj',
             ),
         ])
-        ssdict = yield self.db.sourcestamps.getSourceStamp(234)
+        ssdict = await self.db.sourcestamps.getSourceStamp(234)
 
         self.assertIsInstance(ssdict, sourcestamps.SourceStampModel)
         self.assertEqual((ssdict.branch, ssdict.revision), (None, None))
 
-    @defer.inlineCallbacks
-    def test_getSourceStamp_patch(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getSourceStamp_patch(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Patch(
                 id=99,
                 patch_base64='aGVsbG8sIHdvcmxk',
@@ -224,7 +217,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
             fakedb.SourceStamp(id=234, patchid=99),
         ])
-        res = yield self.db.sourcestamps.getSourceStamp(234)
+        res = await self.db.sourcestamps.getSourceStamp(234)
         assert res is not None
         ssdict = res
 
@@ -236,15 +229,13 @@ class Tests(TestReactorMixin, unittest.TestCase):
         self.assertEqual(ssdict.patch.comment, 'foo')
         self.assertEqual(ssdict.patch.subdir, '/foo')
 
-    @defer.inlineCallbacks
-    def test_getSourceStamp_nosuch(self) -> InlineCallbacksType[None]:
-        ssdict = yield self.db.sourcestamps.getSourceStamp(234)
+    async def test_getSourceStamp_nosuch(self) -> None:
+        ssdict = await self.db.sourcestamps.getSourceStamp(234)
 
         self.assertEqual(ssdict, None)
 
-    @defer.inlineCallbacks
-    def test_getSourceStamps(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getSourceStamps(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Patch(
                 id=99,
                 patch_base64='aGVsbG8sIHdvcmxk',
@@ -274,7 +265,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 created_at=CREATED_AT + 10,
             ),
         ])
-        db_sourcestamps = yield self.db.sourcestamps.getSourceStamps()
+        db_sourcestamps = await self.db.sourcestamps.getSourceStamps()
 
         self.assertEqual(
             sorted(db_sourcestamps, key=sourceStampKey),
@@ -312,15 +303,13 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getSourceStamps_empty(self) -> InlineCallbacksType[None]:
-        sourcestamps = yield self.db.sourcestamps.getSourceStamps()
+    async def test_getSourceStamps_empty(self) -> None:
+        sourcestamps = await self.db.sourcestamps.getSourceStamps()
 
         self.assertEqual(sourcestamps, [])
 
-    @defer.inlineCallbacks
-    def test_get_sourcestamps_for_buildset_one_codebase(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_get_sourcestamps_for_buildset_one_codebase(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Master(id=88, name="bar"),
             fakedb.Worker(id=13, name="one"),
             fakedb.Builder(id=77, name="A"),
@@ -329,7 +318,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.BuildsetSourceStamp(sourcestampid=234, buildsetid=30),
         ])
 
-        db_sourcestamps = yield self.db.sourcestamps.get_sourcestamps_for_buildset(30)
+        db_sourcestamps = await self.db.sourcestamps.get_sourcestamps_for_buildset(30)
 
         expected = [
             sourcestamps.SourceStampModel(
@@ -348,9 +337,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             sorted(db_sourcestamps, key=sourceStampKey), sorted(expected, key=sourceStampKey)
         )
 
-    @defer.inlineCallbacks
-    def test_get_sourcestamps_for_buildset_three_codebases(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_get_sourcestamps_for_buildset_three_codebases(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Master(id=88, name="bar"),
             fakedb.Worker(id=13, name="one"),
             fakedb.Builder(id=77, name="A"),
@@ -363,7 +351,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.BuildsetSourceStamp(sourcestampid=236, buildsetid=30),
         ])
 
-        db_sourcestamps = yield self.db.sourcestamps.get_sourcestamps_for_buildset(30)
+        db_sourcestamps = await self.db.sourcestamps.get_sourcestamps_for_buildset(30)
 
         expected = [
             sourcestamps.SourceStampModel(
@@ -402,19 +390,18 @@ class Tests(TestReactorMixin, unittest.TestCase):
             sorted(db_sourcestamps, key=sourceStampKey), sorted(expected, key=sourceStampKey)
         )
 
-    @defer.inlineCallbacks
-    def do_test_getSourceStampsForBuild(
+    async def do_test_getSourceStampsForBuild(
         self, rows: list[Row], buildid: int, expected: list[SourceStampModel]
-    ) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(rows)
+    ) -> None:
+        await self.db.insert_test_data(rows)
 
-        sourcestamps = yield self.db.sourcestamps.getSourceStampsForBuild(buildid)
+        sourcestamps = await self.db.sourcestamps.getSourceStampsForBuild(buildid)
 
         self.assertEqual(
             sorted(sourcestamps, key=sourceStampKey), sorted(expected, key=sourceStampKey)
         )
 
-    def test_getSourceStampsForBuild_OneCodeBase(self) -> Deferred[None]:
+    async def test_getSourceStampsForBuild_OneCodeBase(self) -> None:
         rows = [
             fakedb.Master(id=88, name="bar"),
             fakedb.Worker(id=13, name='one'),
@@ -451,9 +438,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
             )
         ]
 
-        return self.do_test_getSourceStampsForBuild(rows, 50, expected)
+        await self.do_test_getSourceStampsForBuild(rows, 50, expected)
 
-    def test_getSourceStampsForBuild_3CodeBases(self) -> Deferred[None]:
+    async def test_getSourceStampsForBuild_3CodeBases(self) -> None:
         rows = [
             fakedb.Master(id=88, name="bar"),
             fakedb.Worker(id=13, name='one'),
@@ -513,4 +500,4 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 ssid=236,
             ),
         ]
-        return self.do_test_getSourceStampsForBuild(rows, 50, expected)
+        await self.do_test_getSourceStampsForBuild(rows, 50, expected)

@@ -39,29 +39,26 @@ if TYPE_CHECKING:
 
     from buildbot.test.fakedb.buildsets import Buildset
     from buildbot.test.fakedb.buildsets import BuildsetProperty
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class Tests(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.db = self.master.db
 
         self.now = 9272359
         self.reactor.advance(self.now)
 
         # set up a sourcestamp with id 234 for use below
-        yield self.db.insert_test_data([
+        await self.db.insert_test_data([
             fakedb.SourceStamp(id=234),
             fakedb.Builder(id=1, name='bldr1'),
             fakedb.Builder(id=2, name='bldr2'),
         ])
 
-    @defer.inlineCallbacks
-    def test_addBuildset_getBuildset(self) -> InlineCallbacksType[None]:
-        bsid, _ = yield self.db.buildsets.addBuildset(
+    async def test_addBuildset_getBuildset(self) -> None:
+        bsid, _ = await self.db.buildsets.addBuildset(
             sourcestamps=[234],
             reason='because',
             properties={},
@@ -71,7 +68,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
         )
 
         # TODO: verify buildrequests too
-        bsdict = yield self.db.buildsets.getBuildset(bsid)
+        bsdict = await self.db.buildsets.getBuildset(bsid)
         self.assertIsInstance(bsdict, buildsets.BuildSetModel)
         self.assertEqual(
             bsdict,
@@ -85,9 +82,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_addBuildset_getBuildset_explicit_submitted_at(self) -> InlineCallbacksType[None]:
-        bsid_brids = yield self.db.buildsets.addBuildset(
+    async def test_addBuildset_getBuildset_explicit_submitted_at(self) -> None:
+        bsid_brids = await self.db.buildsets.addBuildset(
             sourcestamps=[234],
             reason='because',
             properties={},
@@ -96,7 +92,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             submitted_at=epoch2datetime(8888888),
             waited_for=False,
         )
-        bsdict = yield self.db.buildsets.getBuildset(bsid_brids[0])
+        bsdict = await self.db.buildsets.getBuildset(bsid_brids[0])
 
         self.assertIsInstance(bsdict, buildsets.BuildSetModel)
         self.assertEqual(
@@ -111,20 +107,19 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def do_test_getBuildsetProperties(
+    async def do_test_getBuildsetProperties(
         self,
         buildsetid: int,
         rows: list[Buildset | BuildsetProperty | Any],
         expected: dict[str, tuple[str, str]],
-    ) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(rows)
-        props = yield self.db.buildsets.getBuildsetProperties(buildsetid)
+    ) -> None:
+        await self.db.insert_test_data(rows)
+        props = await self.db.buildsets.getBuildsetProperties(buildsetid)
 
         self.assertEqual(props, expected)
 
-    def test_getBuildsetProperties_multiple(self) -> Deferred:
-        return self.do_test_getBuildsetProperties(
+    async def test_getBuildsetProperties_multiple(self) -> None:
+        await self.do_test_getBuildsetProperties(
             91,
             [
                 fakedb.Buildset(id=91, complete=0, results=-1, submitted_at=0),
@@ -138,8 +133,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             {"prop1": ('one', 'fake1'), "prop2": ('two', 'fake2')},
         )
 
-    def test_getBuildsetProperties_empty(self) -> Deferred:
-        return self.do_test_getBuildsetProperties(
+    async def test_getBuildsetProperties_empty(self) -> None:
+        await self.do_test_getBuildsetProperties(
             91,
             [
                 fakedb.Buildset(id=91, complete=0, results=-1, submitted_at=0),
@@ -147,28 +142,26 @@ class Tests(TestReactorMixin, unittest.TestCase):
             {},
         )
 
-    def test_getBuildsetProperties_nosuch(self) -> Deferred:
+    async def test_getBuildsetProperties_nosuch(self) -> None:
         "returns an empty dict even if no such buildset exists"
-        return self.do_test_getBuildsetProperties(91, [], {})
+        await self.do_test_getBuildsetProperties(91, [], {})
 
-    @defer.inlineCallbacks
-    def test_addBuildset_large_property_value(self) -> InlineCallbacksType[None]:
+    async def test_addBuildset_large_property_value(self) -> None:
         # Larger than MySQL TEXT (65535 bytes); must succeed with LONGTEXT.
         large_value = 'x' * 70000
         props = {"large": (large_value, 'test')}
-        bsid, _ = yield self.db.buildsets.addBuildset(
+        bsid, _ = await self.db.buildsets.addBuildset(
             sourcestamps=[234],
             reason='because',
             waited_for=False,
             properties=props,
             builderids=[1],
         )
-        got = yield self.db.buildsets.getBuildsetProperties(bsid)
+        got = await self.db.buildsets.getBuildsetProperties(bsid)
         self.assertEqual(got, props)
 
-    @defer.inlineCallbacks
-    def test_getBuildset_incomplete_zero(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getBuildset_incomplete_zero(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Buildset(
                 id=91,
                 complete=0,
@@ -180,7 +173,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
             fakedb.BuildsetSourceStamp(buildsetid=91, sourcestampid=234),
         ])
-        bsdict = yield self.db.buildsets.getBuildset(91)
+        bsdict = await self.db.buildsets.getBuildset(91)
 
         self.assertIsInstance(bsdict, buildsets.BuildSetModel)
         self.assertEqual(
@@ -197,9 +190,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getBuildset_complete(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getBuildset_complete(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Buildset(
                 id=91,
                 complete=1,
@@ -211,7 +203,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
             fakedb.BuildsetSourceStamp(buildsetid=91, sourcestampid=234),
         ])
-        bsdict = yield self.db.buildsets.getBuildset(91)
+        bsdict = await self.db.buildsets.getBuildset(91)
 
         self.assertIsInstance(bsdict, buildsets.BuildSetModel)
         self.assertEqual(
@@ -228,9 +220,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getBuildset_nosuch(self) -> InlineCallbacksType[None]:
-        bsdict = yield self.db.buildsets.getBuildset(91)
+    async def test_getBuildset_nosuch(self) -> None:
+        bsdict = await self.db.buildsets.getBuildset(91)
 
         self.assertEqual(bsdict, None)
 
@@ -258,16 +249,14 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.BuildsetSourceStamp(buildsetid=92, sourcestampid=234),
         ])
 
-    @defer.inlineCallbacks
-    def test_getBuildsets_empty(self) -> InlineCallbacksType[None]:
-        bsdictlist = yield self.db.buildsets.getBuildsets()
+    async def test_getBuildsets_empty(self) -> None:
+        bsdictlist = await self.db.buildsets.getBuildsets()
 
         self.assertEqual(bsdictlist, [])
 
-    @defer.inlineCallbacks
-    def test_getBuildsets_all(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getBuildsets_data()
-        bsdictlist = yield self.db.buildsets.getBuildsets()
+    async def test_getBuildsets_all(self) -> None:
+        await self.insert_test_getBuildsets_data()
+        bsdictlist = await self.db.buildsets.getBuildsets()
 
         def bsdictKey(bsdict: buildsets.BuildSetModel) -> str | None:
             return bsdict.reason
@@ -303,10 +292,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getBuildsets_complete(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getBuildsets_data()
-        bsdictlist = yield self.db.buildsets.getBuildsets(complete=True)
+    async def test_getBuildsets_complete(self) -> None:
+        await self.insert_test_getBuildsets_data()
+        bsdictlist = await self.db.buildsets.getBuildsets(complete=True)
 
         for bsdict in bsdictlist:
             self.assertIsInstance(bsdict, buildsets.BuildSetModel)
@@ -326,10 +314,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_getBuildsets_incomplete(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getBuildsets_data()
-        bsdictlist = yield self.db.buildsets.getBuildsets(complete=False)
+    async def test_getBuildsets_incomplete(self) -> None:
+        await self.insert_test_getBuildsets_data()
+        bsdictlist = await self.db.buildsets.getBuildsets(complete=False)
 
         for bsdict in bsdictlist:
             self.assertIsInstance(bsdict, buildsets.BuildSetModel)
@@ -349,25 +336,22 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_completeBuildset_already_completed(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getBuildsets_data()
+    async def test_completeBuildset_already_completed(self) -> None:
+        await self.insert_test_getBuildsets_data()
         with self.assertRaises(buildsets.AlreadyCompleteError):
-            yield self.db.buildsets.completeBuildset(bsid=92, results=6)
+            await self.db.buildsets.completeBuildset(bsid=92, results=6)
 
-    @defer.inlineCallbacks
-    def test_completeBuildset_missing(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getBuildsets_data()
+    async def test_completeBuildset_missing(self) -> None:
+        await self.insert_test_getBuildsets_data()
         with self.assertRaises(buildsets.AlreadyCompleteError):
-            yield self.db.buildsets.completeBuildset(bsid=93, results=6)
+            await self.db.buildsets.completeBuildset(bsid=93, results=6)
 
-    @defer.inlineCallbacks
-    def test_completeBuildset(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getBuildsets_data()
-        yield self.db.buildsets.completeBuildset(bsid=91, results=6)
-        bsdicts = yield self.db.buildsets.getBuildsets()
+    async def test_completeBuildset(self) -> None:
+        await self.insert_test_getBuildsets_data()
+        await self.db.buildsets.completeBuildset(bsid=91, results=6)
+        bsdicts = await self.db.buildsets.getBuildsets()
 
-        bsdicts = [
+        rows = [
             (
                 bsdict.bsid,
                 bsdict.complete,
@@ -376,17 +360,16 @@ class Tests(TestReactorMixin, unittest.TestCase):
             )
             for bsdict in bsdicts
         ]
-        self.assertEqual(sorted(bsdicts), sorted([(91, 1, self.now, 6), (92, 1, 298297876, 7)]))
+        self.assertEqual(sorted(rows), sorted([(91, 1, self.now, 6), (92, 1, 298297876, 7)]))
 
-    @defer.inlineCallbacks
-    def test_completeBuildset_explicit_complete_at(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getBuildsets_data()
-        yield self.db.buildsets.completeBuildset(
+    async def test_completeBuildset_explicit_complete_at(self) -> None:
+        await self.insert_test_getBuildsets_data()
+        await self.db.buildsets.completeBuildset(
             bsid=91, results=6, complete_at=epoch2datetime(72759)
         )
-        bsdicts = yield self.db.buildsets.getBuildsets()
+        bsdicts = await self.db.buildsets.getBuildsets()
 
-        bsdicts = [
+        rows = [
             (
                 bsdict.bsid,
                 bsdict.complete,
@@ -395,7 +378,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             )
             for bsdict in bsdicts
         ]
-        self.assertEqual(sorted(bsdicts), sorted([(91, 1, 72759, 6), (92, 1, 298297876, 7)]))
+        self.assertEqual(sorted(rows), sorted([(91, 1, 72759, 6), (92, 1, 298297876, 7)]))
 
     def insert_test_getRecentBuildsets_data(self) -> Deferred:
         return self.db.insert_test_data([
@@ -432,10 +415,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         ])
 
-    @defer.inlineCallbacks
-    def test_getRecentBuildsets_all(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getRecentBuildsets_data()
-        bsdictlist = yield self.db.buildsets.getRecentBuildsets(
+    async def test_getRecentBuildsets_all(self) -> None:
+        await self.insert_test_getRecentBuildsets_data()
+        bsdictlist = await self.db.buildsets.getRecentBuildsets(
             2, branch='branch_a', repository='repo_a'
         )
 
@@ -465,10 +447,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_getRecentBuildsets_one(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getRecentBuildsets_data()
-        bsdictlist = yield self.db.buildsets.getRecentBuildsets(
+    async def test_getRecentBuildsets_one(self) -> None:
+        await self.insert_test_getRecentBuildsets_data()
+        bsdictlist = await self.db.buildsets.getRecentBuildsets(
             1, branch='branch_a', repository='repo_a'
         )
 
@@ -488,36 +469,32 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_getRecentBuildsets_zero(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getRecentBuildsets_data()
-        bsdictlist = yield self.db.buildsets.getRecentBuildsets(
+    async def test_getRecentBuildsets_zero(self) -> None:
+        await self.insert_test_getRecentBuildsets_data()
+        bsdictlist = await self.db.buildsets.getRecentBuildsets(
             0, branch='branch_a', repository='repo_a'
         )
 
         self.assertEqual(bsdictlist, [])
 
-    @defer.inlineCallbacks
-    def test_getRecentBuildsets_noBranchMatch(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getRecentBuildsets_data()
-        bsdictlist = yield self.db.buildsets.getRecentBuildsets(
+    async def test_getRecentBuildsets_noBranchMatch(self) -> None:
+        await self.insert_test_getRecentBuildsets_data()
+        bsdictlist = await self.db.buildsets.getRecentBuildsets(
             2, branch='bad_branch', repository='repo_a'
         )
 
         self.assertEqual(bsdictlist, [])
 
-    @defer.inlineCallbacks
-    def test_getRecentBuildsets_noRepoMatch(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_getRecentBuildsets_data()
-        bsdictlist = yield self.db.buildsets.getRecentBuildsets(
+    async def test_getRecentBuildsets_noRepoMatch(self) -> None:
+        await self.insert_test_getRecentBuildsets_data()
+        bsdictlist = await self.db.buildsets.getRecentBuildsets(
             2, branch='branch_a', repository='bad_repo'
         )
 
         self.assertEqual(bsdictlist, [])
 
-    @defer.inlineCallbacks
-    def test_addBuildset_simple(self) -> InlineCallbacksType[None]:
-        (bsid, brids) = yield self.db.buildsets.addBuildset(
+    async def test_addBuildset_simple(self) -> None:
+        (bsid, brids) = await self.db.buildsets.addBuildset(
             sourcestamps=[234],
             reason='because',
             properties={},
@@ -569,13 +546,12 @@ class Tests(TestReactorMixin, unittest.TestCase):
             self.assertEqual(list(r.keys()), ['id', 'buildsetid', 'sourcestampid'])
             self.assertEqual(r.fetchall(), [(1, bsid, 234)])
 
-        yield self.db.pool.do(thd)
+        await self.db.pool.do(thd)
 
-    @defer.inlineCallbacks
-    def test_addBuildset_bigger(self) -> InlineCallbacksType[None]:
+    async def test_addBuildset_bigger(self) -> None:
         props = {"prop": (['list'], 'test')}
-        yield defer.succeed(None)
-        xxx_todo_changeme1 = yield self.db.buildsets.addBuildset(
+        await defer.succeed(None)
+        xxx_todo_changeme1 = await self.db.buildsets.addBuildset(
             sourcestamps=[234],
             reason='because',
             waited_for=False,
@@ -622,10 +598,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
             # buildername, but either one will do
             self.assertEqual(sorted(rows), [(bsid, brids[1], 1), (bsid, brids[2], 2)])
 
-        yield self.db.pool.do(thd)
+        await self.db.pool.do(thd)
 
-    @defer.inlineCallbacks
-    def test_addBuildset_properties_cache(self) -> InlineCallbacksType[None]:
+    async def test_addBuildset_properties_cache(self) -> None:
         """
         Test that `addChange` properly seeds the `getChange` cache.
         """
@@ -633,14 +608,14 @@ class Tests(TestReactorMixin, unittest.TestCase):
         # Patchup the buildset properties cache so we can verify that
         # it got called form `addBuildset`.
         mockedCachePut = mock.Mock()
-        self.patch(self.db.buildsets.getBuildsetProperties.cache, "put", mockedCachePut)
+        self.patch(self.db.buildsets.getBuildsetProperties.cache, "put", mockedCachePut)  # type: ignore[attr-defined]
 
         # Setup a dummy set of properties to insert with the buildset.
         props = {"prop": (['list'], 'test')}
 
         # Now, call `addBuildset`, and verify that the above properties
         # were seed in the `getBuildsetProperties` cache.
-        bsid, _ = yield self.db.buildsets.addBuildset(
+        bsid, _ = await self.db.buildsets.addBuildset(
             sourcestamps=[234],
             reason='because',
             properties=props,

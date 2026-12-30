@@ -16,8 +16,8 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from typing import Any
 
-from twisted.internet import defer
 from twisted.internet import threads
 from twisted.trial import unittest
 
@@ -28,21 +28,19 @@ from buildbot.test.fake import fakemaster
 if TYPE_CHECKING:
     from twisted.internet.defer import Deferred
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestDbConfig(unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         # as we will open the db twice, we can't use in memory sqlite
-        self.master = yield fakemaster.make_master(
+        self.master = await fakemaster.make_master(
             self, wantRealReactor=True, wantDb=True, sqlite_memory=False
         )
-        self.db_config = {
+        assert self.master.db.configured_db_config is not None
+        self.db_config: dict[str, Any] = {
             "db_url": self.master.db.configured_db_config.db_url,
             "engine_kwargs": self.master.db.configured_db_config.engine_kwargs,
         }
-        yield threads.deferToThread(self.createDbConfig)
+        await threads.deferToThread(self.createDbConfig)
 
     def createDbConfig(self) -> None:
         self.dbConfig = dbconfig.DbConfig(self.db_config, self.master.basedir)
@@ -95,12 +93,12 @@ class TestDbConfig(unittest.TestCase):
 
 
 class TestDbConfigNotInitialized(unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         # as we will open the db twice, we can't use in memory sqlite
-        self.master = yield fakemaster.make_master(
+        self.master = await fakemaster.make_master(
             self, wantRealReactor=True, wantDb=True, sqlite_memory=False
         )
+        assert self.master.db.configured_db_config is not None
         self.db_url = self.master.db.configured_db_config.db_url
 
     def createDbConfig(self, db_url: str | None = None) -> dbconfig.DbConfig:

@@ -38,43 +38,38 @@ if TYPE_CHECKING:
     from twisted.internet.defer import Deferred
     from twisted.internet.interfaces import IReactorTime
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class Basic(unittest.TestCase):
     # basic tests, just using an in-memory SQL db and one thread
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         url = db.resolve_test_db_url(None, sqlite_memory=True)
         self.engine = enginestrategy.create_engine(url, basedir=os.getcwd())
         self.engine.should_retry = lambda _: False  # type: ignore[attr-defined]
         self.engine.optimal_thread_pool_size = 1  # type: ignore[attr-defined]
         self.pool = pool.DBThreadPool(self.engine, reactor=reactor)
         self.pool.start()
-        yield self.pool.do(thd_clean_database)
+        await self.pool.do(thd_clean_database)
         self.addCleanup(self.pool.stop)
 
-    @defer.inlineCallbacks
-    def test_do(self) -> InlineCallbacksType[None]:
+    async def test_do(self) -> None:
         def add(conn: sa.Connection, addend1: int, addend2: int) -> Any | None:
             rp = conn.execute(sa.text(f"SELECT {addend1} + {addend2}"))
             return rp.scalar()
 
-        res = yield self.pool.do(add, 10, 11)
+        res = await self.pool.do(add, 10, 11)
 
         self.assertEqual(res, 21)
 
-    @defer.inlineCallbacks
-    def expect_failure(
+    async def expect_failure(
         self,
         d: Deferred,
         expected_exceptions: tuple[type[Exception], ...],
         expect_logged_error: bool = False,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         exception = None
         try:
-            yield d
+            await d
         except Exception as e:
             exception = e
         errors = []
@@ -84,48 +79,46 @@ class Basic(unittest.TestCase):
             self.assertEqual(len(errors), 1)
         self.assertTrue(isinstance(exception, expected_exceptions))
 
-    def test_do_error(self) -> Deferred[None]:
+    async def test_do_error(self) -> None:
         def fail(conn: sa.Connection) -> Any | None:
             rp = conn.execute(sa.text("EAT COOKIES"))
             return rp.scalar()
 
-        return self.expect_failure(
+        await self.expect_failure(
             self.pool.do(fail),
             (sa.exc.ProgrammingError, sa.exc.OperationalError),
             expect_logged_error=True,
         )
 
-    def test_do_exception(self) -> Deferred[None]:
+    async def test_do_exception(self) -> None:
         def raise_something(conn: sa.Connection) -> NoReturn:
             raise RuntimeError("oh noes")
 
-        return self.expect_failure(
+        await self.expect_failure(
             self.pool.do(raise_something), (RuntimeError,), expect_logged_error=True
         )
 
-    @defer.inlineCallbacks
-    def test_do_with_engine(self) -> InlineCallbacksType[None]:
+    async def test_do_with_engine(self) -> None:
         def add(engine: sa.Engine, addend1: int, addend2: int) -> Any | None:
             with engine.connect() as conn:
                 rp = conn.execute(sa.text(f"SELECT {addend1} + {addend2}"))
                 return rp.scalar()
 
-        res = yield self.pool.do_with_engine(add, 10, 11)
+        res = await self.pool.do_with_engine(add, 10, 11)
 
         self.assertEqual(res, 21)
 
-    def test_do_with_engine_exception(self) -> Deferred[None]:
+    async def test_do_with_engine_exception(self) -> None:
         def fail(engine: sa.Engine) -> Any | None:
             with engine.connect() as conn:
                 rp = conn.execute(sa.text("EAT COOKIES"))
             return rp.scalar()
 
-        return self.expect_failure(
+        await self.expect_failure(
             self.pool.do_with_engine(fail), (sa.exc.ProgrammingError, sa.exc.OperationalError)
         )
 
-    @defer.inlineCallbacks
-    def test_persistence_across_invocations(self) -> InlineCallbacksType[None]:
+    async def test_persistence_across_invocations(self) -> None:
         # NOTE: this assumes that both methods are called with the same
         # connection; if they run in parallel threads then it is not valid to
         # assume that the database engine will have finalized the first
@@ -137,17 +130,16 @@ class Basic(unittest.TestCase):
                 conn.execute(sa.text("CREATE TABLE tmp ( a integer )"))
                 conn.commit()
 
-        yield self.pool.do_with_engine(create_table)
+        await self.pool.do_with_engine(create_table)
 
         def insert_into_table(engine: sa.Engine) -> None:
             with engine.connect() as conn:
                 conn.execute(sa.text("INSERT INTO tmp values ( 1 )"))
                 conn.commit()
 
-        yield self.pool.do_with_engine(insert_into_table)
+        await self.pool.do_with_engine(insert_into_table)
 
-    @defer.inlineCallbacks
-    def test_ddl_and_queries(self) -> InlineCallbacksType[None]:
+    async def test_ddl_and_queries(self) -> None:
         meta = sa.MetaData()
         native_tests = sautils.Table("native_tests", meta, sa.Column('name', sa.String(length=200)))
 
@@ -159,12 +151,12 @@ class Basic(unittest.TestCase):
             native_tests.create(bind=conn)
             t.commit()
 
-        yield self.pool.do(ddl)
+        await self.pool.do(ddl)
 
         def access(conn: sa.Connection) -> None:
             conn.execute(native_tests.insert().values({'name': 'foo'}))
 
-        yield self.pool.do_with_transaction(access)
+        await self.pool.do_with_transaction(access)
 
 
 class Stress(unittest.TestCase):
@@ -182,8 +174,7 @@ class Stress(unittest.TestCase):
     def tearDown(self) -> None:
         os.unlink("test.sqlite")
 
-    @defer.inlineCallbacks
-    def test_inserts(self) -> InlineCallbacksType[None]:
+    async def test_inserts(self) -> None:
         def write(conn: sa.Connection) -> None:
             trans = conn.begin()
             conn.execute("INSERT INTO test VALUES (1, 1)")  # type: ignore[call-overload]
@@ -201,7 +192,7 @@ class Stress(unittest.TestCase):
         _ = d2.addCallback(lambda _: self.pool.do(write2))
         cast("IReactorTime", reactor).callLater(0.1, d2.callback, None)
 
-        yield defer.DeferredList([d1, d2], consumeErrors=True)
+        await defer.DeferredList([d1, d2], consumeErrors=True)
 
     # don't run this test, since it takes 30s
     del test_inserts
@@ -210,9 +201,9 @@ class Stress(unittest.TestCase):
 class BasicWithDebug(Basic):
     # same thing, but with debug=True
 
-    def setUp(self) -> Deferred[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         pool.debug = True
-        return super().setUp()
+        await super().setUp()
 
     def tearDown(self) -> None:
         pool.debug = False

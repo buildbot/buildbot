@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.db import buildrequests
@@ -37,7 +36,6 @@ if TYPE_CHECKING:
     from twisted.internet.defer import Deferred
 
     from buildbot.test.fakedb.row import Row
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class Tests(TestReactorMixin, unittest.TestCase):
@@ -57,10 +55,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
     MASTER_ID: int  # "set in setUp"
     OTHER_MASTER_ID: int  # "set in setUp"
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
 
         # set up a sourcestamp and buildset for use below
         self.MASTER_ID = fakedb.FakeDBConnector.MASTER_ID
@@ -68,7 +65,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
         self.master.masterid = self.MASTER_ID
         self.db = self.master.db
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.SourceStamp(id=234),
             fakedb.Master(id=self.MASTER_ID, name="fake master"),
             fakedb.Master(id=self.OTHER_MASTER_ID, name="other"),
@@ -79,9 +76,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.BuildsetSourceStamp(buildsetid=self.BSID, sourcestampid=234),
         ])
 
-    @defer.inlineCallbacks
-    def test_getBuildRequest(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def test_getBuildRequest(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.BuildRequest(
                 id=44,
                 buildsetid=self.BSID,
@@ -96,9 +92,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 brid=44, masterid=self.MASTER_ID, claimed_at=self.CLAIMED_AT_EPOCH
             ),
         ])
-        brdict = yield self.db.buildrequests.getBuildRequest(44)
+        brdict = await self.db.buildrequests.getBuildRequest(44)
 
-        yield self.assertEqual(
+        self.assertEqual(
             brdict,
             buildrequests.BuildRequestModel(
                 buildrequestid=44,
@@ -116,16 +112,14 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getBuildRequest_missing(self) -> InlineCallbacksType[None]:
-        brdict = yield self.db.buildrequests.getBuildRequest(44)
+    async def test_getBuildRequest_missing(self) -> None:
+        brdict = await self.db.buildrequests.getBuildRequest(44)
 
         self.assertEqual(brdict, None)
 
-    @defer.inlineCallbacks
-    def do_test_getBuildRequests_claim_args(self, **kwargs: Any) -> InlineCallbacksType[None]:
+    async def do_test_getBuildRequests_claim_args(self, **kwargs: Any) -> None:
         expected = kwargs.pop('expected')
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             # 50: claimed by this master
             fakedb.BuildRequest(id=50, buildsetid=self.BSID, builderid=self.BLDRID1),
             fakedb.BuildRequestClaim(
@@ -141,26 +135,25 @@ class Tests(TestReactorMixin, unittest.TestCase):
             # 53: unclaimed but complete (should not appear for claimed=False)
             fakedb.BuildRequest(id=53, buildsetid=self.BSID, builderid=self.BLDRID1, complete=1),
         ])
-        brlist = yield self.db.buildrequests.getBuildRequests(**kwargs)
+        brlist = await self.db.buildrequests.getBuildRequests(**kwargs)
 
         self.assertEqual(sorted([br.buildrequestid for br in brlist]), sorted(expected))
 
-    def test_getBuildRequests_no_claimed_arg(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_claim_args(expected=[50, 51, 52, 53])
+    async def test_getBuildRequests_no_claimed_arg(self) -> None:
+        await self.do_test_getBuildRequests_claim_args(expected=[50, 51, 52, 53])
 
-    def test_getBuildRequests_claimed_mine(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_claim_args(claimed=self.MASTER_ID, expected=[50])
+    async def test_getBuildRequests_claimed_mine(self) -> None:
+        await self.do_test_getBuildRequests_claim_args(claimed=self.MASTER_ID, expected=[50])
 
-    def test_getBuildRequests_claimed_true(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_claim_args(claimed=True, expected=[50, 51])
+    async def test_getBuildRequests_claimed_true(self) -> None:
+        await self.do_test_getBuildRequests_claim_args(claimed=True, expected=[50, 51])
 
-    def test_getBuildRequests_unclaimed(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_claim_args(claimed=False, expected=[52])
+    async def test_getBuildRequests_unclaimed(self) -> None:
+        await self.do_test_getBuildRequests_claim_args(claimed=False, expected=[52])
 
-    @defer.inlineCallbacks
-    def do_test_getBuildRequests_buildername_arg(self, **kwargs: Any) -> InlineCallbacksType[None]:
+    async def do_test_getBuildRequests_buildername_arg(self, **kwargs: Any) -> None:
         expected = kwargs.pop('expected')
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             # 8: 'bb'
             fakedb.BuildRequest(id=8, buildsetid=self.BSID, builderid=self.BLDRID1),
             # 9: 'cc'
@@ -168,17 +161,20 @@ class Tests(TestReactorMixin, unittest.TestCase):
             # 10: 'cc'
             fakedb.BuildRequest(id=10, buildsetid=self.BSID, builderid=self.BLDRID2),
         ])
-        brlist = yield self.db.buildrequests.getBuildRequests(**kwargs)
+        brlist = await self.db.buildrequests.getBuildRequests(**kwargs)
 
         self.assertEqual(sorted([br.buildrequestid for br in brlist]), sorted(expected))
 
-    @defer.inlineCallbacks
-    def do_test_getBuildRequests_complete_arg(self, **kwargs: Any) -> InlineCallbacksType[None]:
+    async def do_test_getBuildRequests_complete_arg(self, **kwargs: Any) -> None:
         expected = kwargs.pop('expected')
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             # 70: incomplete
             fakedb.BuildRequest(
-                id=70, buildsetid=self.BSID, builderid=self.BLDRID1, complete=0, complete_at=None
+                id=70,
+                buildsetid=self.BSID,
+                builderid=self.BLDRID1,
+                complete=0,
+                complete_at=None,
             ),
             # 80: complete
             fakedb.BuildRequest(
@@ -201,26 +197,29 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 complete_at=self.COMPLETE_AT_EPOCH,
             ),
         ])
-        brlist = yield self.db.buildrequests.getBuildRequests(**kwargs)
+        brlist = await self.db.buildrequests.getBuildRequests(**kwargs)
 
         self.assertEqual(sorted([br.buildrequestid for br in brlist]), sorted(expected))
 
-    def test_getBuildRequests_complete_none(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_complete_arg(expected=[70, 80, 81, 82])
+    async def test_getBuildRequests_complete_none(self) -> None:
+        await self.do_test_getBuildRequests_complete_arg(expected=[70, 80, 81, 82])
 
-    def test_getBuildRequests_complete_true(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_complete_arg(complete=True, expected=[80, 81])
+    async def test_getBuildRequests_complete_true(self) -> None:
+        await self.do_test_getBuildRequests_complete_arg(complete=True, expected=[80, 81])
 
-    def test_getBuildRequests_complete_false(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_complete_arg(complete=False, expected=[70, 82])
+    async def test_getBuildRequests_complete_false(self) -> None:
+        await self.do_test_getBuildRequests_complete_arg(complete=False, expected=[70, 82])
 
-    @defer.inlineCallbacks
-    def test_getBuildRequests_bsid_arg(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def test_getBuildRequests_bsid_arg(self) -> None:
+        await self.master.db.insert_test_data([
             # the buildset that we are *not* looking for
             fakedb.Buildset(id=self.BSID + 1),
             fakedb.BuildRequest(
-                id=70, buildsetid=self.BSID, builderid=self.BLDRID1, complete=0, complete_at=None
+                id=70,
+                buildsetid=self.BSID,
+                builderid=self.BLDRID1,
+                complete=0,
+                complete_at=None,
             ),
             fakedb.BuildRequest(
                 id=71,
@@ -230,16 +229,19 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 complete_at=None,
             ),
             fakedb.BuildRequest(
-                id=72, buildsetid=self.BSID, builderid=self.BLDRID1, complete=0, complete_at=None
+                id=72,
+                buildsetid=self.BSID,
+                builderid=self.BLDRID1,
+                complete=0,
+                complete_at=None,
             ),
         ])
-        brlist = yield self.db.buildrequests.getBuildRequests(bsid=self.BSID)
+        brlist = await self.db.buildrequests.getBuildRequests(bsid=self.BSID)
 
         self.assertEqual(sorted([br.buildrequestid for br in brlist]), sorted([70, 72]))
 
-    @defer.inlineCallbacks
-    def test_getBuildRequests_combo(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def test_getBuildRequests_combo(self) -> None:
+        await self.master.db.insert_test_data([
             # 44: everything we want
             fakedb.BuildRequest(
                 id=44,
@@ -310,16 +312,15 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 brid=49, masterid=self.MASTER_ID, claimed_at=self.CLAIMED_AT_EPOCH
             ),
         ])
-        brlist = yield self.db.buildrequests.getBuildRequests(
+        brlist = await self.db.buildrequests.getBuildRequests(
             builderid=self.BLDRID1, claimed=self.MASTER_ID, complete=True, bsid=self.BSID
         )
 
         self.assertEqual([br.buildrequestid for br in brlist], [44])
 
-    @defer.inlineCallbacks
-    def do_test_getBuildRequests_branch_arg(self, **kwargs: Any) -> InlineCallbacksType[None]:
+    async def do_test_getBuildRequests_branch_arg(self, **kwargs: Any) -> None:
         expected = kwargs.pop('expected')
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Buildset(id=self.BSID + 1),
             fakedb.BuildRequest(id=70, buildsetid=self.BSID + 1, builderid=self.BLDRID1),
             fakedb.SourceStamp(id=self.BSID + 1, branch='branch_A'),
@@ -336,31 +337,29 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.SourceStamp(id=self.BSID + 4, branch='branch_B', repository='repository_B'),
             fakedb.BuildsetSourceStamp(buildsetid=self.BSID + 3, sourcestampid=self.BSID + 4),
         ])
-        brlist = yield self.db.buildrequests.getBuildRequests(**kwargs)
+        brlist = await self.db.buildrequests.getBuildRequests(**kwargs)
 
         self.assertEqual(sorted([br.buildrequestid for br in brlist]), sorted(expected))
 
-    def test_getBuildRequests_branch(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_branch_arg(branch='branch_A', expected=[70, 90])
+    async def test_getBuildRequests_branch(self) -> None:
+        await self.do_test_getBuildRequests_branch_arg(branch='branch_A', expected=[70, 90])
 
-    def test_getBuildRequests_branch_empty(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_branch_arg(branch='absent_branch', expected=[])
+    async def test_getBuildRequests_branch_empty(self) -> None:
+        await self.do_test_getBuildRequests_branch_arg(branch='absent_branch', expected=[])
 
-    def test_getBuildRequests_repository(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_branch_arg(
-            repository='repository_A', expected=[80, 90]
-        )
+    async def test_getBuildRequests_repository(self) -> None:
+        await self.do_test_getBuildRequests_branch_arg(repository='repository_A', expected=[80, 90])
 
-    def test_getBuildRequests_repository_empty(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_branch_arg(repository='absent_repository', expected=[])
+    async def test_getBuildRequests_repository_empty(self) -> None:
+        await self.do_test_getBuildRequests_branch_arg(repository='absent_repository', expected=[])
 
-    def test_getBuildRequests_repository_and_branch(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_branch_arg(
+    async def test_getBuildRequests_repository_and_branch(self) -> None:
+        await self.do_test_getBuildRequests_branch_arg(
             repository='repository_A', branch='branch_A', expected=[90]
         )
 
-    def test_getBuildRequests_no_repository_nor_branch(self) -> Deferred[None]:
-        return self.do_test_getBuildRequests_branch_arg(expected=[70, 80, 90])
+    async def test_getBuildRequests_no_repository_nor_branch(self) -> None:
+        await self.do_test_getBuildRequests_branch_arg(expected=[70, 80, 90])
 
     def failWithExpFailure(self, exc: Exception, expfailure: type[Exception] | None = None) -> None:
         if not expfailure:
@@ -370,8 +369,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             return
         raise exc
 
-    @defer.inlineCallbacks
-    def do_test_claimBuildRequests(
+    async def do_test_claimBuildRequests(
         self,
         rows: list[Row],
         now: float,
@@ -379,13 +377,13 @@ class Tests(TestReactorMixin, unittest.TestCase):
         expected: Iterable[tuple[int, datetime.datetime | None, int | None]] | None = None,
         expfailure: type[Exception] | None = None,
         claimed_at: datetime.datetime | None = None,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.reactor.advance(now)
 
         try:
-            yield self.master.db.insert_test_data(rows)
-            yield self.db.buildrequests.claimBuildRequests(brids=brids, claimed_at=claimed_at)
-            results = yield self.db.buildrequests.getBuildRequests()
+            await self.master.db.insert_test_data(rows)
+            await self.db.buildrequests.claimBuildRequests(brids=brids, claimed_at=claimed_at)
+            results = await self.db.buildrequests.getBuildRequests()
 
             self.assertNotEqual(expected, None, "unexpected success from claimBuildRequests")
             self.assertEqual(
@@ -395,8 +393,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
         except Exception as e:
             self.failWithExpFailure(e, expfailure)
 
-    def test_claimBuildRequests_single(self) -> Deferred[None]:
-        return self.do_test_claimBuildRequests(
+    async def test_claimBuildRequests_single(self) -> None:
+        await self.do_test_claimBuildRequests(
             [
                 fakedb.BuildRequest(id=44, buildsetid=self.BSID, builderid=self.BLDRID1),
             ],
@@ -405,8 +403,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             [(44, epoch2datetime(1300305712), self.MASTER_ID)],
         )
 
-    def test_claimBuildRequests_single_explicit_claimed_at(self) -> Deferred[None]:
-        return self.do_test_claimBuildRequests(
+    async def test_claimBuildRequests_single_explicit_claimed_at(self) -> None:
+        await self.do_test_claimBuildRequests(
             [
                 fakedb.BuildRequest(id=44, buildsetid=self.BSID, builderid=self.BLDRID1),
             ],
@@ -416,8 +414,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             claimed_at=epoch2datetime(14000000),
         )
 
-    def test_claimBuildRequests_multiple(self) -> Deferred[None]:
-        return self.do_test_claimBuildRequests(
+    async def test_claimBuildRequests_multiple(self) -> None:
+        await self.do_test_claimBuildRequests(
             [
                 fakedb.BuildRequest(id=44, buildsetid=self.BSID, builderid=self.BLDRID1),
                 fakedb.BuildRequest(id=45, buildsetid=self.BSID, builderid=self.BLDRID1),
@@ -432,8 +430,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    def test_claimBuildRequests_stress(self) -> Deferred[None]:
-        return self.do_test_claimBuildRequests(
+    async def test_claimBuildRequests_stress(self) -> None:
+        await self.do_test_claimBuildRequests(
             [
                 fakedb.BuildRequest(id=id, buildsetid=self.BSID, builderid=self.BLDRID1)
                 for id in range(1, 1000)
@@ -443,8 +441,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             [(id, epoch2datetime(1300305713), self.MASTER_ID) for id in range(1, 1000)],
         )
 
-    def test_claimBuildRequests_other_master_claim(self) -> Deferred[None]:
-        return self.do_test_claimBuildRequests(
+    async def test_claimBuildRequests_other_master_claim(self) -> None:
+        await self.do_test_claimBuildRequests(
             [
                 fakedb.BuildRequest(id=44, buildsetid=self.BSID, builderid=self.BLDRID1),
                 fakedb.BuildRequestClaim(
@@ -457,9 +455,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
         )
 
     @db.skip_for_dialect('mysql')
-    @defer.inlineCallbacks
-    def test_claimBuildRequests_other_master_claim_stress(self) -> InlineCallbacksType[None]:
-        yield self.do_test_claimBuildRequests(
+    async def test_claimBuildRequests_other_master_claim_stress(self) -> None:
+        await self.do_test_claimBuildRequests(
             [
                 fakedb.BuildRequest(id=id, buildsetid=self.BSID, builderid=self.BLDRID1)
                 for id in range(1, 1000)
@@ -475,7 +472,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             list(range(1, 1001)),
             expfailure=buildrequests.AlreadyClaimedError,
         )
-        results = yield self.db.buildrequests.getBuildRequests(claimed=True)
+        results = await self.db.buildrequests.getBuildRequests(claimed=True)
 
         # check that [1,1000) were not claimed, and 1000 is still claimed
         self.assertEqual(
@@ -483,23 +480,21 @@ class Tests(TestReactorMixin, unittest.TestCase):
             [(1000, self.OTHER_MASTER_ID, epoch2datetime(1300103810))],
         )
 
-    @defer.inlineCallbacks
-    def test_claimBuildRequests_sequential(self) -> InlineCallbacksType[None]:
+    async def test_claimBuildRequests_sequential(self) -> None:
         now = 120350934
         self.reactor.advance(now)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.BuildRequest(id=44, buildsetid=self.BSID, builderid=self.BLDRID1),
             fakedb.BuildRequest(id=45, buildsetid=self.BSID, builderid=self.BLDRID1),
         ])
-        yield self.db.buildrequests.claimBuildRequests(brids=[44])
-        yield self.db.buildrequests.claimBuildRequests(brids=[45])
-        results = yield self.db.buildrequests.getBuildRequests(claimed=False)
+        await self.db.buildrequests.claimBuildRequests(brids=[44])
+        await self.db.buildrequests.claimBuildRequests(brids=[45])
+        results = await self.db.buildrequests.getBuildRequests(claimed=False)
 
         self.assertEqual(results, [])
 
-    @defer.inlineCallbacks
-    def do_test_completeBuildRequests(
+    async def do_test_completeBuildRequests(
         self,
         rows: list[Row],
         now: float,
@@ -507,17 +502,17 @@ class Tests(TestReactorMixin, unittest.TestCase):
         expfailure: type[Exception] | None = None,
         brids: list[int] | None = None,
         complete_at: datetime.datetime | None = None,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         if brids is None:
             brids = [44]
         self.reactor.advance(now)
 
         try:
-            yield self.master.db.insert_test_data(rows)
-            yield self.db.buildrequests.completeBuildRequests(
+            await self.master.db.insert_test_data(rows)
+            await self.db.buildrequests.completeBuildRequests(
                 brids=brids, results=7, complete_at=complete_at
             )
-            results = yield self.db.buildrequests.getBuildRequests()
+            results = await self.db.buildrequests.getBuildRequests()
 
             self.assertNotEqual(expected, None, "unexpected success from completeBuildRequests")
             self.assertEqual(
@@ -528,8 +523,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
         except Exception as e:
             self.failWithExpFailure(e, expfailure)
 
-    def test_completeBuildRequests(self) -> Deferred[None]:
-        return self.do_test_completeBuildRequests(
+    async def test_completeBuildRequests(self) -> None:
+        await self.do_test_completeBuildRequests(
             [
                 fakedb.BuildRequest(id=44, buildsetid=self.BSID, builderid=self.BLDRID1),
                 fakedb.BuildRequestClaim(brid=44, masterid=self.MASTER_ID, claimed_at=1300103810),
@@ -538,8 +533,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             [(44, True, 7, epoch2datetime(1300305712))],
         )
 
-    def test_completeBuildRequests_explicit_time(self) -> Deferred[None]:
-        return self.do_test_completeBuildRequests(
+    async def test_completeBuildRequests_explicit_time(self) -> None:
+        await self.do_test_completeBuildRequests(
             [
                 fakedb.BuildRequest(id=44, buildsetid=self.BSID, builderid=self.BLDRID1),
                 fakedb.BuildRequestClaim(brid=44, masterid=self.MASTER_ID, claimed_at=1300103810),
@@ -549,8 +544,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             complete_at=epoch2datetime(999999),
         )
 
-    def test_completeBuildRequests_multiple(self) -> Deferred[None]:
-        return self.do_test_completeBuildRequests(
+    async def test_completeBuildRequests_multiple(self) -> None:
+        await self.do_test_completeBuildRequests(
             [
                 fakedb.BuildRequest(id=44, buildsetid=self.BSID, builderid=self.BLDRID1),
                 fakedb.BuildRequestClaim(brid=44, masterid=self.MASTER_ID, claimed_at=1300103810),
@@ -570,8 +565,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             brids=[44, 46],
         )
 
-    def test_completeBuildRequests_stress(self) -> Deferred[None]:
-        return self.do_test_completeBuildRequests(
+    async def test_completeBuildRequests_stress(self) -> None:
+        await self.do_test_completeBuildRequests(
             [
                 fakedb.BuildRequest(id=id, buildsetid=self.BSID, builderid=self.BLDRID1)
                 for id in range(1, 280)
@@ -585,9 +580,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
             brids=list(range(1, 280)),
         )
 
-    def test_completeBuildRequests_multiple_notmine(self) -> Deferred[None]:
+    async def test_completeBuildRequests_multiple_notmine(self) -> None:
         # note that the requests are completed even though they are not mine!
-        return self.do_test_completeBuildRequests(
+        await self.do_test_completeBuildRequests(
             [
                 # two unclaimed requests
                 fakedb.BuildRequest(id=44, buildsetid=self.BSID, builderid=self.BLDRID1),
@@ -607,8 +602,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             brids=[44, 45, 46],
         )
 
-    def test_completeBuildRequests_already_completed(self) -> Deferred[None]:
-        return self.do_test_completeBuildRequests(
+    async def test_completeBuildRequests_already_completed(self) -> None:
+        await self.do_test_completeBuildRequests(
             [
                 fakedb.BuildRequest(
                     id=44,
@@ -622,8 +617,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             expfailure=buildrequests.NotClaimedError,
         )
 
-    def test_completeBuildRequests_no_such(self) -> Deferred[None]:
-        return self.do_test_completeBuildRequests(
+    async def test_completeBuildRequests_no_such(self) -> None:
+        await self.do_test_completeBuildRequests(
             [
                 fakedb.BuildRequest(id=45, buildsetid=self.BSID, builderid=self.BLDRID1),
             ],
@@ -662,11 +657,10 @@ class Tests(TestReactorMixin, unittest.TestCase):
         if self.db.pool.engine.dialect.name != 'mysql':
             self.assertEqual(await self.get_priorities(), [(44, 3), (45, 3), (46, 3)])
 
-    @defer.inlineCallbacks
-    def do_test_unclaimMethod(
+    async def do_test_unclaimMethod(
         self, method: Callable[[], Deferred[None]], expected: Iterable[int]
-    ) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    ) -> None:
+        await self.master.db.insert_test_data([
             # 44: a complete build (should not be unclaimed)
             fakedb.BuildRequest(
                 id=44,
@@ -712,13 +706,13 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 brid=49, masterid=self.OTHER_MASTER_ID, claimed_at=self.CLAIMED_AT_EPOCH - 1000
             ),
         ])
-        yield method()
+        await method()
         # just select the unclaimed requests
-        results = yield self.db.buildrequests.getBuildRequests(claimed=False)
+        results = await self.db.buildrequests.getBuildRequests(claimed=False)
 
         self.assertEqual(sorted([r.buildrequestid for r in results]), sorted(expected))
 
-    def test_unclaimBuildRequests(self) -> Deferred[None]:
+    async def test_unclaimBuildRequests(self) -> None:
         to_unclaim = [
             44,  # completed -> should not be unclaimed
             45,  # incomplete -> unclaimed
@@ -728,6 +722,6 @@ class Tests(TestReactorMixin, unittest.TestCase):
             49,  # another master -> not unclaimed
             50,  # no such buildrequest -> no error
         ]
-        return self.do_test_unclaimMethod(
+        await self.do_test_unclaimMethod(
             lambda: self.db.buildrequests.unclaimBuildRequests(to_unclaim), [45, 47, 48]
         )

@@ -18,7 +18,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.db import build_data
@@ -28,8 +27,6 @@ from buildbot.test.reactor import TestReactorMixin
 
 if TYPE_CHECKING:
     from sqlalchemy import Connection
-
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class Tests(TestReactorMixin, unittest.TestCase):
@@ -47,19 +44,17 @@ class Tests(TestReactorMixin, unittest.TestCase):
         fakedb.Build(id=40, buildrequestid=43, number=9, masterid=88, builderid=89, workerid=47),
     ]
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.db = self.master.db
 
-    @defer.inlineCallbacks
-    def test_add_data_get_data(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data)
-        yield self.db.build_data.setBuildData(
+    async def test_add_data_get_data(self) -> None:
+        await self.db.insert_test_data(self.common_data)
+        await self.db.build_data.setBuildData(
             buildid=30, name='mykey', value=b'myvalue', source='mysource'
         )
-        data_dict = yield self.db.build_data.getBuildData(buildid=30, name='mykey')
+        data_dict = await self.db.build_data.getBuildData(buildid=30, name='mykey')
         self.assertIsInstance(data_dict, build_data.BuildDataModel)
         self.assertEqual(
             data_dict,
@@ -72,23 +67,21 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_get_data_non_existing(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data)
-        data_dict = yield self.db.build_data.getBuildData(buildid=30, name='mykey')
+    async def test_get_data_non_existing(self) -> None:
+        await self.db.insert_test_data(self.common_data)
+        data_dict = await self.db.build_data.getBuildData(buildid=30, name='mykey')
         self.assertIsNone(data_dict)
 
-    @defer.inlineCallbacks
-    def test_add_data_replace_value(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data)
-        yield self.db.build_data.setBuildData(
+    async def test_add_data_replace_value(self) -> None:
+        await self.db.insert_test_data(self.common_data)
+        await self.db.build_data.setBuildData(
             buildid=30, name='mykey', value=b'myvalue', source='mysource'
         )
-        yield self.db.build_data.setBuildData(
+        await self.db.build_data.setBuildData(
             buildid=30, name='mykey', value=b'myvalue2', source='mysource2'
         )
 
-        data_dict = yield self.db.build_data.getBuildData(buildid=30, name='mykey')
+        data_dict = await self.db.build_data.getBuildData(buildid=30, name='mykey')
         self.assertIsInstance(data_dict, build_data.BuildDataModel)
         self.assertEqual(
             data_dict,
@@ -101,9 +94,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_add_data_insert_race(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data)
+    async def test_add_data_insert_race(self) -> None:
+        await self.db.insert_test_data(self.common_data)
 
         def hook(conn: Connection) -> None:
             value = b'myvalue_old'
@@ -117,13 +109,13 @@ class Tests(TestReactorMixin, unittest.TestCase):
             q = self.db.model.build_data.insert().values(insert_values)
             conn.execute(q)
 
-        self.db.build_data._test_timing_hook = hook
+        self.db.build_data._test_timing_hook = hook  # type: ignore[attr-defined]
 
-        yield self.db.build_data.setBuildData(
+        await self.db.build_data.setBuildData(
             buildid=30, name='mykey', value=b'myvalue', source='mysource'
         )
 
-        data_dict = yield self.db.build_data.getBuildData(buildid=30, name='mykey')
+        data_dict = await self.db.build_data.getBuildData(buildid=30, name='mykey')
         self.assertIsInstance(data_dict, build_data.BuildDataModel)
         self.assertEqual(
             data_dict,
@@ -136,13 +128,12 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_add_data_get_data_no_value(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data)
-        yield self.db.build_data.setBuildData(
+    async def test_add_data_get_data_no_value(self) -> None:
+        await self.db.insert_test_data(self.common_data)
+        await self.db.build_data.setBuildData(
             buildid=30, name='mykey', value=b'myvalue', source='mysource'
         )
-        data_dict = yield self.db.build_data.getBuildDataNoValue(buildid=30, name='mykey')
+        data_dict = await self.db.build_data.getBuildDataNoValue(buildid=30, name='mykey')
         self.assertIsInstance(data_dict, build_data.BuildDataModel)
         self.assertEqual(
             data_dict,
@@ -151,22 +142,20 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_get_data_no_values_non_existing(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data)
-        data_dict = yield self.db.build_data.getBuildDataNoValue(buildid=30, name='mykey')
+    async def test_get_data_no_values_non_existing(self) -> None:
+        await self.db.insert_test_data(self.common_data)
+        data_dict = await self.db.build_data.getBuildDataNoValue(buildid=30, name='mykey')
         self.assertIsNone(data_dict)
 
-    @defer.inlineCallbacks
-    def test_get_all_build_data_no_values(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_get_all_build_data_no_values(self) -> None:
+        await self.db.insert_test_data([
             *self.common_data,
             fakedb.BuildData(id=91, buildid=30, name='name1', value=b'value1', source='source1'),
             fakedb.BuildData(id=92, buildid=30, name='name2', value=b'value2', source='source2'),
             fakedb.BuildData(id=93, buildid=31, name='name3', value=b'value3', source='source3'),
         ])
 
-        data_dicts = yield self.db.build_data.getAllBuildDataNoValues(30)
+        data_dicts = await self.db.build_data.getAllBuildDataNoValues(30)
         self.assertEqual([d.name for d in data_dicts], ['name1', 'name2'])
         for d in data_dicts:
             self.assertIsInstance(d, build_data.BuildDataModel)
@@ -179,9 +168,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-        data_dicts = yield self.db.build_data.getAllBuildDataNoValues(31)
+        data_dicts = await self.db.build_data.getAllBuildDataNoValues(31)
         self.assertEqual([d.name for d in data_dicts], ['name3'])
-        data_dicts = yield self.db.build_data.getAllBuildDataNoValues(32)
+        data_dicts = await self.db.build_data.getAllBuildDataNoValues(32)
         self.assertEqual([d.name for d in data_dicts], [])
 
     @parameterized.expand([
@@ -192,11 +181,10 @@ class Tests(TestReactorMixin, unittest.TestCase):
         (1000004, 4, ['name1', 'name2']),
         (1000005, 4, ['name1', 'name2']),
     ])
-    @defer.inlineCallbacks
-    def test_remove_old_build_data(
+    async def test_remove_old_build_data(
         self, older_than_timestamp: int, exp_num_deleted: int, exp_remaining_names: list[str]
-    ) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    ) -> None:
+        await self.db.insert_test_data([
             *self.common_data,
             fakedb.Build(
                 id=50,
@@ -242,12 +230,12 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.BuildData(id=96, buildid=53, name='name6', value=b'value6', source='src6'),
         ])
 
-        num_deleted = yield self.db.build_data.deleteOldBuildData(older_than_timestamp)
+        num_deleted = await self.db.build_data.deleteOldBuildData(older_than_timestamp)
         self.assertEqual(num_deleted, exp_num_deleted)
 
         remaining_names: list[str] = []
         for buildid in [50, 51, 52, 53]:
-            data_dicts = yield self.db.build_data.getAllBuildDataNoValues(buildid)
+            data_dicts = await self.db.build_data.getAllBuildDataNoValues(buildid)
             remaining_names.extend(d.name for d in data_dicts)
 
         self.assertEqual(sorted(remaining_names), sorted(exp_remaining_names))
