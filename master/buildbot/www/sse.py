@@ -28,8 +28,13 @@ from buildbot.data.exceptions import InvalidPathError
 from buildbot.util import bytes2unicode
 from buildbot.util import toJson
 from buildbot.util import unicode2bytes
+from buildbot.util.twisted import any_to_async
+from buildbot.util.twisted import async_to_deferred
+from buildbot.www import auth
 
 if TYPE_CHECKING:
+    from twisted.python.failure import Failure
+
     from buildbot.master import BuildMaster
     from buildbot.mq.base import QueueRef
 
@@ -79,7 +84,35 @@ class EventResource(resource.Resource):
         request.setHeader(b'content-type', b'text/plain; charset=utf-8')
         request.write(msg)
 
-    def render(self, request: server.Request) -> int | None:
+    def render(self, request: server.Request) -> int:
+        d = self._check_access_and_render(request)
+
+        @d.addErrback
+        def fail(f: Failure) -> None:
+            request.processingFailed(f)
+
+        return server.NOT_DONE_YET
+
+    @async_to_deferred
+    async def _check_access_and_render(self, request: server.Request) -> None:
+        www = self.master.www
+        try:
+            await any_to_async(
+                auth.assert_user_allowed_any_access(www.authz, www.getUserInfos(request))
+            )
+        except Exception:
+            self.finish(request, 403, b"Forbidden")
+            request.finish()
+            return
+
+        if request.channel is None:
+            # the client disconnected while its access was being checked
+            return
+
+        if self._render_allowed(request) != server.NOT_DONE_YET:
+            request.finish()
+
+    def _render_allowed(self, request: server.Request) -> int | None:
         consumer: Consumer | None = None
         command = b"listen"
         path: list[bytes] | None = request.postpath

@@ -322,8 +322,8 @@ It allows or denies access to the REST APIs according to rules.
 Restricting Read Access
 +++++++++++++++++++++++
 
-Please note that you can use this framework to deny read access to the REST API, but there is no access control in websocket or SSE APIs.
-Practically this means user will still see live updates from running builds in the UI, as those will come from websocket.
+Please note that you can use this framework to deny read access to individual endpoints of the REST API, but the websocket and SSE APIs only check whether the user can read the ``/masters`` endpoint.
+Practically this means that a user who can read it will still see live updates from all running builds in the UI, as those will come from websocket.
 
 The only resources that are only available for read in REST API are the log data (a.k.a ``logchunks``).
 

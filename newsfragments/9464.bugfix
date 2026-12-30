@@ -1,0 +1,1 @@
+The ``/sse`` endpoint now rejects users who have no read access when authorization is enabled, like the WebSocket endpoint does (:issue:`9464`).
