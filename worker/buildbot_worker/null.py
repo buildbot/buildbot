@@ -14,16 +14,11 @@
 # Copyright Buildbot Team Members
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
-
 from buildbot_worker.base import WorkerBase
 from buildbot_worker.pb import BotPbLike
 from buildbot_worker.pb import WorkerForBuilderPbLike
-
-if TYPE_CHECKING:
-    from buildbot_worker.util.twisted import InlineCallbacksType
+from buildbot_worker.util.twisted import any_to_async
+from buildbot_worker.util.twisted import async_to_deferred
 
 
 class WorkerForBuilderNull(WorkerForBuilderPbLike):
@@ -52,19 +47,19 @@ class LocalWorker(WorkerBase):
             delete_leftover_dirs=delete_leftover_dirs,
         )
 
-    @defer.inlineCallbacks
-    def startService(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def startService(self) -> None:
         # importing here to avoid dependency on buildbot master package
         from buildbot.worker.protocols.null import Connection  # noqa: PLC0415
 
-        yield WorkerBase.startService(self)
+        await any_to_async(WorkerBase.startService(self))
         self.workername = self.name
         conn = Connection(self)
         # I don't have a master property, but my parent has.
         assert self.parent is not None
         master = self.parent.master
-        res = yield master.workers.newConnection(conn, self.name)
+        res = await master.workers.newConnection(conn, self.name)
         if res:
-            yield self.parent.attached(conn)
+            await any_to_async(self.parent.attached(conn))
             # detached() will be called automatically on connection disconnection which is
             # invoked from the master side when the AbstarctWorker.stopService() is called.
