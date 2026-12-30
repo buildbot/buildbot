@@ -41,10 +41,10 @@ from buildbot.process.properties import renderer
 from buildbot.test.fake.fakebuild import FakeBuild
 from buildbot.test.util.config import ConfigErrorsMixin
 from buildbot.test.util.properties import ConstantRenderable
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from buildbot.interfaces import IProperties
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeSource:
@@ -97,198 +97,193 @@ class TestPropertyMap(unittest.TestCase):
         )
         self.build = FakeBuild(props=self.props)
 
-    @defer.inlineCallbacks
-    def doTestSimpleWithProperties(
+    async def doTestSimpleWithProperties(
         self, fmtstring: str, expect: object, **kwargs: Callable[[IProperties], object]
-    ) -> InlineCallbacksType[None]:
-        res = yield self.build.render(WithProperties(fmtstring, **kwargs))
+    ) -> None:
+        res = await self.build.render(WithProperties(fmtstring, **kwargs))
         self.assertEqual(res, f"{expect}")
 
-    def testSimpleStr(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_str)s', 'a-string')
+    async def testSimpleStr(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_str)s', 'a-string')
 
-    def testSimpleNone(self) -> defer.Deferred[None]:
+    async def testSimpleNone(self) -> None:
         # None is special-cased to become an empty string
-        return self.doTestSimpleWithProperties('%(prop_none)s', '')
+        await self.doTestSimpleWithProperties('%(prop_none)s', '')
 
-    def testSimpleList(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_list)s', ['a', 'b'])
+    async def testSimpleList(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_list)s', ['a', 'b'])
 
-    def testSimpleZero(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_zero)s', 0)
+    async def testSimpleZero(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_zero)s', 0)
 
-    def testSimpleOne(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_one)s', 1)
+    async def testSimpleOne(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_one)s', 1)
 
-    def testSimpleFalse(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_false)s', False)
+    async def testSimpleFalse(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_false)s', False)
 
-    def testSimpleTrue(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_true)s', True)
+    async def testSimpleTrue(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_true)s', True)
 
-    def testSimpleEmpty(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_empty)s', '')
+    async def testSimpleEmpty(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_empty)s', '')
 
-    @defer.inlineCallbacks
-    def testSimpleUnset(self) -> InlineCallbacksType[None]:
+    async def testSimpleUnset(self) -> None:
         with self.assertRaises(KeyError):
-            yield self.build.render(WithProperties('%(prop_nosuch)s'))
+            await self.build.render(WithProperties('%(prop_nosuch)s'))
 
-    def testColonMinusSet(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_str:-missing)s', 'a-string')
+    async def testColonMinusSet(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_str:-missing)s', 'a-string')
 
-    def testColonMinusNone(self) -> defer.Deferred[None]:
+    async def testColonMinusNone(self) -> None:
         # None is special-cased here, too
-        return self.doTestSimpleWithProperties('%(prop_none:-missing)s', '')
+        await self.doTestSimpleWithProperties('%(prop_none:-missing)s', '')
 
-    def testColonMinusZero(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_zero:-missing)s', 0)
+    async def testColonMinusZero(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_zero:-missing)s', 0)
 
-    def testColonMinusOne(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_one:-missing)s', 1)
+    async def testColonMinusOne(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_one:-missing)s', 1)
 
-    def testColonMinusFalse(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_false:-missing)s', False)
+    async def testColonMinusFalse(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_false:-missing)s', False)
 
-    def testColonMinusTrue(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_true:-missing)s', True)
+    async def testColonMinusTrue(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_true:-missing)s', True)
 
-    def testColonMinusEmpty(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_empty:-missing)s', '')
+    async def testColonMinusEmpty(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_empty:-missing)s', '')
 
-    def testColonMinusUnset(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_nosuch:-missing)s', 'missing')
+    async def testColonMinusUnset(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_nosuch:-missing)s', 'missing')
 
-    def testColonTildeSet(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_str:~missing)s', 'a-string')
+    async def testColonTildeSet(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_str:~missing)s', 'a-string')
 
-    def testColonTildeNone(self) -> defer.Deferred[None]:
+    async def testColonTildeNone(self) -> None:
         # None is special-cased *differently* for ~:
-        return self.doTestSimpleWithProperties('%(prop_none:~missing)s', 'missing')
+        await self.doTestSimpleWithProperties('%(prop_none:~missing)s', 'missing')
 
-    def testColonTildeZero(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_zero:~missing)s', 'missing')
+    async def testColonTildeZero(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_zero:~missing)s', 'missing')
 
-    def testColonTildeOne(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_one:~missing)s', 1)
+    async def testColonTildeOne(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_one:~missing)s', 1)
 
-    def testColonTildeFalse(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_false:~missing)s', 'missing')
+    async def testColonTildeFalse(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_false:~missing)s', 'missing')
 
-    def testColonTildeTrue(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_true:~missing)s', True)
+    async def testColonTildeTrue(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_true:~missing)s', True)
 
-    def testColonTildeEmpty(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_empty:~missing)s', 'missing')
+    async def testColonTildeEmpty(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_empty:~missing)s', 'missing')
 
-    def testColonTildeUnset(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_nosuch:~missing)s', 'missing')
+    async def testColonTildeUnset(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_nosuch:~missing)s', 'missing')
 
-    def testColonPlusSet(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_str:+present)s', 'present')
+    async def testColonPlusSet(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_str:+present)s', 'present')
 
-    def testColonPlusNone(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_none:+present)s', 'present')
+    async def testColonPlusNone(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_none:+present)s', 'present')
 
-    def testColonPlusZero(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_zero:+present)s', 'present')
+    async def testColonPlusZero(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_zero:+present)s', 'present')
 
-    def testColonPlusOne(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_one:+present)s', 'present')
+    async def testColonPlusOne(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_one:+present)s', 'present')
 
-    def testColonPlusFalse(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_false:+present)s', 'present')
+    async def testColonPlusFalse(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_false:+present)s', 'present')
 
-    def testColonPlusTrue(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_true:+present)s', 'present')
+    async def testColonPlusTrue(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_true:+present)s', 'present')
 
-    def testColonPlusEmpty(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_empty:+present)s', 'present')
+    async def testColonPlusEmpty(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_empty:+present)s', 'present')
 
-    def testColonPlusUnset(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_nosuch:+present)s', '')
+    async def testColonPlusUnset(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_nosuch:+present)s', '')
 
-    @defer.inlineCallbacks
-    def testClearTempValues(self) -> InlineCallbacksType[None]:
-        yield self.doTestSimpleWithProperties('', '', prop_temp=lambda b: 'present')
-        yield self.doTestSimpleWithProperties('%(prop_temp:+present)s', '')
+    async def testClearTempValues(self) -> None:
+        await self.doTestSimpleWithProperties('', '', prop_temp=lambda b: 'present')
+        await self.doTestSimpleWithProperties('%(prop_temp:+present)s', '')
 
-    def testTempValue(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValue(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_temp)s', 'present', prop_temp=lambda b: 'present'
         )
 
-    def testTempValueOverrides(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_one)s', 2, prop_one=lambda b: 2)
+    async def testTempValueOverrides(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_one)s', 2, prop_one=lambda b: 2)
 
-    def testTempValueColonMinusSet(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_one:-missing)s', 2, prop_one=lambda b: 2)
+    async def testTempValueColonMinusSet(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_one:-missing)s', 2, prop_one=lambda b: 2)
 
-    def testTempValueColonMinusUnset(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValueColonMinusUnset(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_nosuch:-missing)s', 'temp', prop_nosuch=lambda b: 'temp'
         )
 
-    def testTempValueColonTildeTrueSet(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValueColonTildeTrueSet(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_false:~nontrue)s', 'temp', prop_false=lambda b: 'temp'
         )
 
-    def testTempValueColonTildeTrueUnset(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValueColonTildeTrueUnset(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_nosuch:~nontrue)s', 'temp', prop_nosuch=lambda b: 'temp'
         )
 
-    def testTempValueColonTildeFalseFalse(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValueColonTildeFalseFalse(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_false:~nontrue)s', 'nontrue', prop_false=lambda b: False
         )
 
-    def testTempValueColonTildeTrueFalse(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValueColonTildeTrueFalse(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_true:~nontrue)s', True, prop_true=lambda b: False
         )
 
-    def testTempValueColonTildeNoneFalse(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValueColonTildeNoneFalse(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_nosuch:~nontrue)s', 'nontrue', prop_nosuch=lambda b: False
         )
 
-    def testTempValueColonTildeFalseZero(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValueColonTildeFalseZero(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_false:~nontrue)s', 'nontrue', prop_false=lambda b: 0
         )
 
-    def testTempValueColonTildeTrueZero(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
-            '%(prop_true:~nontrue)s', True, prop_true=lambda b: 0
-        )
+    async def testTempValueColonTildeTrueZero(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_true:~nontrue)s', True, prop_true=lambda b: 0)
 
-    def testTempValueColonTildeNoneZero(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValueColonTildeNoneZero(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_nosuch:~nontrue)s', 'nontrue', prop_nosuch=lambda b: 0
         )
 
-    def testTempValueColonTildeFalseBlank(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValueColonTildeFalseBlank(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_false:~nontrue)s', 'nontrue', prop_false=lambda b: ''
         )
 
-    def testTempValueColonTildeTrueBlank(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValueColonTildeTrueBlank(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_true:~nontrue)s', True, prop_true=lambda b: ''
         )
 
-    def testTempValueColonTildeNoneBlank(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValueColonTildeNoneBlank(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_nosuch:~nontrue)s', 'nontrue', prop_nosuch=lambda b: ''
         )
 
-    def testTempValuePlusSetSet(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties('%(prop_one:+set)s', 'set', prop_one=lambda b: 2)
+    async def testTempValuePlusSetSet(self) -> None:
+        await self.doTestSimpleWithProperties('%(prop_one:+set)s', 'set', prop_one=lambda b: 2)
 
-    def testTempValuePlusUnsetSet(self) -> defer.Deferred[None]:
-        return self.doTestSimpleWithProperties(
+    async def testTempValuePlusUnsetSet(self) -> None:
+        await self.doTestSimpleWithProperties(
             '%(prop_nosuch:+set)s', 'set', prop_nosuch=lambda b: 1
         )
 
@@ -373,16 +368,14 @@ class TestInterpolatePositional(unittest.TestCase):
         self.props = Properties()
         self.build = FakeBuild(props=self.props)
 
-    @defer.inlineCallbacks
-    def test_string(self) -> InlineCallbacksType[None]:
+    async def test_string(self) -> None:
         command = Interpolate("test %s", "one fish")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "test one fish")
 
-    @defer.inlineCallbacks
-    def test_twoString(self) -> InlineCallbacksType[None]:
+    async def test_twoString(self) -> None:
         command = Interpolate("test %s, %s", "one fish", "two fish")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "test one fish, two fish")
 
     def test_deferred(self) -> defer.Deferred[None]:
@@ -393,11 +386,10 @@ class TestInterpolatePositional(unittest.TestCase):
         renderable.callback("red fish")
         return d
 
-    @defer.inlineCallbacks
-    def test_renderable(self) -> InlineCallbacksType[None]:
+    async def test_renderable(self) -> None:
         self.props.setProperty("buildername", "blue fish", "test")
         command = Interpolate("echo '%s'", Property("buildername"))
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'blue fish'")
 
 
@@ -406,144 +398,126 @@ class TestInterpolateProperties(unittest.TestCase):
         self.props = Properties()
         self.build = FakeBuild(props=self.props)
 
-    @defer.inlineCallbacks
-    def test_properties(self) -> InlineCallbacksType[None]:
+    async def test_properties(self) -> None:
         self.props.setProperty("buildername", "winbld", "test")
         command = Interpolate("echo buildby-%(prop:buildername)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo buildby-winbld")
 
-    @defer.inlineCallbacks
-    def test_properties_newline(self) -> InlineCallbacksType[None]:
+    async def test_properties_newline(self) -> None:
         self.props.setProperty("buildername", "winbld", "test")
         command = Interpolate("aa\n%(prop:buildername)s\nbb")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "aa\nwinbld\nbb")
 
-    @defer.inlineCallbacks
-    def test_property_not_set(self) -> InlineCallbacksType[None]:
+    async def test_property_not_set(self) -> None:
         command = Interpolate("echo buildby-%(prop:buildername)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo buildby-")
 
-    @defer.inlineCallbacks
-    def test_property_colon_minus(self) -> InlineCallbacksType[None]:
+    async def test_property_colon_minus(self) -> None:
         command = Interpolate("echo buildby-%(prop:buildername:-blddef)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo buildby-blddef")
 
-    @defer.inlineCallbacks
-    def test_deepcopy(self) -> InlineCallbacksType[None]:
+    async def test_deepcopy(self) -> None:
         # After a deepcopy, Interpolate instances used to lose track
         # that they didn't have a ``hasKey`` value
         # see http://trac.buildbot.net/ticket/3505
         self.props.setProperty("buildername", "linux4", "test")
         command = deepcopy(Interpolate("echo buildby-%(prop:buildername:-blddef)s"))
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo buildby-linux4")
 
-    @defer.inlineCallbacks
-    def test_property_colon_tilde_true(self) -> InlineCallbacksType[None]:
+    async def test_property_colon_tilde_true(self) -> None:
         self.props.setProperty("buildername", "winbld", "test")
         command = Interpolate("echo buildby-%(prop:buildername:~blddef)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo buildby-winbld")
 
-    @defer.inlineCallbacks
-    def test_property_colon_tilde_false(self) -> InlineCallbacksType[None]:
+    async def test_property_colon_tilde_false(self) -> None:
         self.props.setProperty("buildername", "", "test")
         command = Interpolate("echo buildby-%(prop:buildername:~blddef)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo buildby-blddef")
 
-    @defer.inlineCallbacks
-    def test_property_colon_plus(self) -> InlineCallbacksType[None]:
+    async def test_property_colon_plus(self) -> None:
         self.props.setProperty("project", "proj1", "test")
         command = Interpolate("echo %(prop:project:+projectdefined)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo projectdefined")
 
-    @defer.inlineCallbacks
-    def test_nested_property(self) -> InlineCallbacksType[None]:
+    async def test_nested_property(self) -> None:
         self.props.setProperty("project", "so long!", "test")
         command = Interpolate("echo '%(prop:missing:~%(prop:project)s)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'so long!'")
 
-    @defer.inlineCallbacks
-    def test_property_substitute_recursively(self) -> InlineCallbacksType[None]:
+    async def test_property_substitute_recursively(self) -> None:
         self.props.setProperty("project", "proj1", "test")
         command = Interpolate("echo '%(prop:no_such:-%(prop:project)s)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'proj1'")
 
-    @defer.inlineCallbacks
-    def test_property_colon_ternary_present(self) -> InlineCallbacksType[None]:
+    async def test_property_colon_ternary_present(self) -> None:
         self.props.setProperty("project", "proj1", "test")
         command = Interpolate("echo %(prop:project:?:defined:missing)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo defined")
 
-    @defer.inlineCallbacks
-    def test_property_colon_ternary_missing(self) -> InlineCallbacksType[None]:
+    async def test_property_colon_ternary_missing(self) -> None:
         command = Interpolate("echo %(prop:project:?|defined|missing)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo missing")
 
-    @defer.inlineCallbacks
-    def test_property_colon_ternary_hash_true(self) -> InlineCallbacksType[None]:
+    async def test_property_colon_ternary_hash_true(self) -> None:
         self.props.setProperty("project", "winbld", "test")
         command = Interpolate("echo buildby-%(prop:project:#?:T:F)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo buildby-T")
 
-    @defer.inlineCallbacks
-    def test_property_colon_ternary_hash_false(self) -> InlineCallbacksType[None]:
+    async def test_property_colon_ternary_hash_false(self) -> None:
         self.props.setProperty("project", "", "test")
         command = Interpolate("echo buildby-%(prop:project:#?|T|F)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo buildby-F")
 
-    @defer.inlineCallbacks
-    def test_property_colon_ternary_substitute_recursively_true(self) -> InlineCallbacksType[None]:
+    async def test_property_colon_ternary_substitute_recursively_true(self) -> None:
         self.props.setProperty("P", "present", "test")
         self.props.setProperty("one", "proj1", "test")
         self.props.setProperty("two", "proj2", "test")
         command = Interpolate("echo '%(prop:P:?|%(prop:one)s|%(prop:two)s)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'proj1'")
 
-    @defer.inlineCallbacks
-    def test_property_colon_ternary_substitute_recursively_false(self) -> InlineCallbacksType[None]:
+    async def test_property_colon_ternary_substitute_recursively_false(self) -> None:
         self.props.setProperty("one", "proj1", "test")
         self.props.setProperty("two", "proj2", "test")
         command = Interpolate("echo '%(prop:P:?|%(prop:one)s|%(prop:two)s)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'proj2'")
 
-    @defer.inlineCallbacks
-    def test_property_colon_ternary_substitute_recursively_delimited_true(
+    async def test_property_colon_ternary_substitute_recursively_delimited_true(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.props.setProperty("P", "present", "test")
         self.props.setProperty("one", "proj1", "test")
         self.props.setProperty("two", "proj2", "test")
         command = Interpolate(
             "echo '%(prop:P:?|%(prop:one:?|true|false)s|%(prop:two:?|false|true)s)s'"
         )
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'true'")
 
-    @defer.inlineCallbacks
-    def test_property_colon_ternary_substitute_recursively_delimited_false(
+    async def test_property_colon_ternary_substitute_recursively_delimited_false(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.props.setProperty("one", "proj1", "test")
         self.props.setProperty("two", "proj2", "test")
         command = Interpolate(
             "echo '%(prop:P:?|%(prop:one:?|true|false)s|%(prop:two:?|false|true)s)s'"
         )
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'false'")
 
 
@@ -570,88 +544,74 @@ class TestInterpolateSrc(unittest.TestCase):
         sc.project = None  # type: ignore[assignment]
         self.build.sources['cbC'] = sc
 
-    @defer.inlineCallbacks
-    def test_src(self) -> InlineCallbacksType[None]:
+    async def test_src(self) -> None:
         command = Interpolate("echo %(src:cbB:repository)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo cvs://B..")
 
-    @defer.inlineCallbacks
-    def test_src_src(self) -> InlineCallbacksType[None]:
+    async def test_src_src(self) -> None:
         command = Interpolate("echo %(src:cbB:repository)s %(src:cbB:project)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo cvs://B.. Project")
 
-    @defer.inlineCallbacks
-    def test_src_attr_empty(self) -> InlineCallbacksType[None]:
+    async def test_src_attr_empty(self) -> None:
         command = Interpolate("echo %(src:cbC:project)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo ")
 
-    @defer.inlineCallbacks
-    def test_src_attr_codebase_notfound(self) -> InlineCallbacksType[None]:
+    async def test_src_attr_codebase_notfound(self) -> None:
         command = Interpolate("echo %(src:unknown_codebase:project)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo ")
 
-    @defer.inlineCallbacks
-    def test_src_colon_plus_false(self) -> InlineCallbacksType[None]:
+    async def test_src_colon_plus_false(self) -> None:
         command = Interpolate("echo '%(src:cbD:project:+defaultrepo)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo ''")
 
-    @defer.inlineCallbacks
-    def test_src_colon_plus_true(self) -> InlineCallbacksType[None]:
+    async def test_src_colon_plus_true(self) -> None:
         command = Interpolate("echo '%(src:cbB:project:+defaultrepo)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'defaultrepo'")
 
-    @defer.inlineCallbacks
-    def test_src_colon_minus(self) -> InlineCallbacksType[None]:
+    async def test_src_colon_minus(self) -> None:
         command = Interpolate("echo %(src:cbB:nonattr:-defaultrepo)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo defaultrepo")
 
-    @defer.inlineCallbacks
-    def test_src_colon_minus_false(self) -> InlineCallbacksType[None]:
+    async def test_src_colon_minus_false(self) -> None:
         command = Interpolate("echo '%(src:cbC:project:-noproject)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo ''")
 
-    @defer.inlineCallbacks
-    def test_src_colon_minus_true(self) -> InlineCallbacksType[None]:
+    async def test_src_colon_minus_true(self) -> None:
         command = Interpolate("echo '%(src:cbB:project:-noproject)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'Project'")
 
-    @defer.inlineCallbacks
-    def test_src_colon_minus_codebase_notfound(self) -> InlineCallbacksType[None]:
+    async def test_src_colon_minus_codebase_notfound(self) -> None:
         command = Interpolate("echo '%(src:unknown_codebase:project:-noproject)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'noproject'")
 
-    @defer.inlineCallbacks
-    def test_src_colon_tilde_true(self) -> InlineCallbacksType[None]:
+    async def test_src_colon_tilde_true(self) -> None:
         command = Interpolate("echo '%(src:cbB:project:~noproject)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'Project'")
 
-    @defer.inlineCallbacks
-    def test_src_colon_tilde_false(self) -> InlineCallbacksType[None]:
+    async def test_src_colon_tilde_false(self) -> None:
         command = Interpolate("echo '%(src:cbC:project:~noproject)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'noproject'")
 
-    @defer.inlineCallbacks
-    def test_src_colon_tilde_false_src_as_replacement(self) -> InlineCallbacksType[None]:
+    async def test_src_colon_tilde_false_src_as_replacement(self) -> None:
         command = Interpolate("echo '%(src:cbC:project:~%(src:cbA:project)s)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'Project'")
 
-    @defer.inlineCallbacks
-    def test_src_colon_tilde_codebase_notfound(self) -> InlineCallbacksType[None]:
+    async def test_src_colon_tilde_codebase_notfound(self) -> None:
         command = Interpolate("echo '%(src:unknown_codebase:project:~noproject)s'")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'noproject'")
 
 
@@ -667,84 +627,71 @@ class TestInterpolateKwargs(unittest.TestCase):
         sa.branch = "default"  # type: ignore[assignment]
         self.build.sources['cbA'] = sa
 
-    @defer.inlineCallbacks
-    def test_kwarg(self) -> InlineCallbacksType[None]:
+    async def test_kwarg(self) -> None:
         command = Interpolate("echo %(kw:repository)s", repository="cvs://A..")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo cvs://A..")
 
-    @defer.inlineCallbacks
-    def test_kwarg_kwarg(self) -> InlineCallbacksType[None]:
+    async def test_kwarg_kwarg(self) -> None:
         command = Interpolate(
             "echo %(kw:repository)s %(kw:branch)s", repository="cvs://A..", branch="default"
         )
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo cvs://A.. default")
 
-    @defer.inlineCallbacks
-    def test_kwarg_not_mapped(self) -> InlineCallbacksType[None]:
+    async def test_kwarg_not_mapped(self) -> None:
         command = Interpolate("echo %(kw:repository)s", project="projectA")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo ")
 
-    @defer.inlineCallbacks
-    def test_kwarg_colon_minus_not_available(self) -> InlineCallbacksType[None]:
+    async def test_kwarg_colon_minus_not_available(self) -> None:
         command = Interpolate("echo %(kw:repository)s", project="projectA")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo ")
 
-    @defer.inlineCallbacks
-    def test_kwarg_colon_minus_not_available_default(self) -> InlineCallbacksType[None]:
+    async def test_kwarg_colon_minus_not_available_default(self) -> None:
         command = Interpolate("echo %(kw:repository:-cvs://A..)s", project="projectA")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo cvs://A..")
 
-    @defer.inlineCallbacks
-    def test_kwarg_colon_minus_available(self) -> InlineCallbacksType[None]:
+    async def test_kwarg_colon_minus_available(self) -> None:
         command = Interpolate("echo %(kw:repository:-cvs://A..)s", repository="cvs://B..")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo cvs://B..")
 
-    @defer.inlineCallbacks
-    def test_kwarg_colon_tilde_true(self) -> InlineCallbacksType[None]:
+    async def test_kwarg_colon_tilde_true(self) -> None:
         command = Interpolate("echo %(kw:repository:~cvs://B..)s", repository="cvs://A..")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo cvs://A..")
 
-    @defer.inlineCallbacks
-    def test_kwarg_colon_tilde_false(self) -> InlineCallbacksType[None]:
+    async def test_kwarg_colon_tilde_false(self) -> None:
         command = Interpolate("echo %(kw:repository:~cvs://B..)s", repository="")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo cvs://B..")
 
-    @defer.inlineCallbacks
-    def test_kwarg_colon_tilde_none(self) -> InlineCallbacksType[None]:
+    async def test_kwarg_colon_tilde_none(self) -> None:
         command = Interpolate("echo %(kw:repository:~cvs://B..)s", repository=None)
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo cvs://B..")
 
-    @defer.inlineCallbacks
-    def test_kwarg_colon_plus_false(self) -> InlineCallbacksType[None]:
+    async def test_kwarg_colon_plus_false(self) -> None:
         command = Interpolate("echo %(kw:repository:+cvs://B..)s", project="project")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo ")
 
-    @defer.inlineCallbacks
-    def test_kwarg_colon_plus_true(self) -> InlineCallbacksType[None]:
+    async def test_kwarg_colon_plus_true(self) -> None:
         command = Interpolate("echo %(kw:repository:+cvs://B..)s", repository=None)
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo cvs://B..")
 
-    @defer.inlineCallbacks
-    def test_kwargs_colon_minus_false_src_as_replacement(self) -> InlineCallbacksType[None]:
+    async def test_kwargs_colon_minus_false_src_as_replacement(self) -> None:
         command = Interpolate("echo '%(kw:text:-%(src:cbA:branch)s)s'", notext='ddd')
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'default'")
 
-    @defer.inlineCallbacks
-    def test_kwargs_renderable(self) -> InlineCallbacksType[None]:
+    async def test_kwargs_renderable(self) -> None:
         command = Interpolate("echo '%(kw:test)s'", test=ConstantRenderable('testing'))
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo 'testing'")
 
     def test_kwargs_deferred(self) -> defer.Deferred[None]:
@@ -783,120 +730,105 @@ class TestWithProperties(unittest.TestCase):
         with self.assertRaises(ValueError):
             WithProperties("%s %(foo)s", 1, foo=2)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def testBasic(self) -> InlineCallbacksType[None]:
+    async def testBasic(self) -> None:
         # test basic substitution with WithProperties
         self.props.setProperty("revision", "47", "test")
         command = WithProperties("build-%s.tar.gz", "revision")
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, "build-47.tar.gz")
 
-    @defer.inlineCallbacks
-    def testDict(self) -> InlineCallbacksType[None]:
+    async def testDict(self) -> None:
         # test dict-style substitution with WithProperties
         self.props.setProperty("other", "foo", "test")
         command = WithProperties("build-%(other)s.tar.gz")
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, "build-foo.tar.gz")
 
-    @defer.inlineCallbacks
-    def testDictColonMinus(self) -> InlineCallbacksType[None]:
+    async def testDictColonMinus(self) -> None:
         # test dict-style substitution with WithProperties
         self.props.setProperty("prop1", "foo", "test")
         command = WithProperties("build-%(prop1:-empty)s-%(prop2:-empty)s.tar.gz")
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, "build-foo-empty.tar.gz")
 
-    @defer.inlineCallbacks
-    def testDictColonPlus(self) -> InlineCallbacksType[None]:
+    async def testDictColonPlus(self) -> None:
         # test dict-style substitution with WithProperties
         self.props.setProperty("prop1", "foo", "test")
         command = WithProperties("build-%(prop1:+exists)s-%(prop2:+exists)s.tar.gz")
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, "build-exists-.tar.gz")
 
-    @defer.inlineCallbacks
-    def testEmpty(self) -> InlineCallbacksType[None]:
+    async def testEmpty(self) -> None:
         # None should render as ''
         self.props.setProperty("empty", None, "test")
         command = WithProperties("build-%(empty)s.tar.gz")
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, "build-.tar.gz")
 
-    @defer.inlineCallbacks
-    def testRecursiveList(self) -> InlineCallbacksType[None]:
+    async def testRecursiveList(self) -> None:
         self.props.setProperty("x", 10, "test")
         self.props.setProperty("y", 20, "test")
         command = [WithProperties("%(x)s %(y)s"), "and", WithProperties("%(y)s %(x)s")]
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, ["10 20", "and", "20 10"])
 
-    @defer.inlineCallbacks
-    def testRecursiveTuple(self) -> InlineCallbacksType[None]:
+    async def testRecursiveTuple(self) -> None:
         self.props.setProperty("x", 10, "test")
         self.props.setProperty("y", 20, "test")
         command = (WithProperties("%(x)s %(y)s"), "and", WithProperties("%(y)s %(x)s"))
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, ("10 20", "and", "20 10"))
 
-    @defer.inlineCallbacks
-    def testRecursiveDict(self) -> InlineCallbacksType[None]:
+    async def testRecursiveDict(self) -> None:
         self.props.setProperty("x", 10, "test")
         self.props.setProperty("y", 20, "test")
         command = {WithProperties("%(x)s %(y)s"): WithProperties("%(y)s %(x)s")}
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, {"10 20": "20 10"})
 
-    @defer.inlineCallbacks
-    def testLambdaSubst(self) -> InlineCallbacksType[None]:
+    async def testLambdaSubst(self) -> None:
         command = WithProperties('%(foo)s', foo=lambda _: 'bar')
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, 'bar')
 
-    @defer.inlineCallbacks
-    def testLambdaHasattr(self) -> InlineCallbacksType[None]:
+    async def testLambdaHasattr(self) -> None:
         command = WithProperties('%(foo)s', foo=lambda b: (b.hasProperty('x') and 'x') or 'y')
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, 'y')
 
-    @defer.inlineCallbacks
-    def testLambdaOverride(self) -> InlineCallbacksType[None]:
+    async def testLambdaOverride(self) -> None:
         self.props.setProperty('x', 10, 'test')
         command = WithProperties('%(x)s', x=lambda _: 20)
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, '20')
 
     def testLambdaCallable(self) -> None:
         with self.assertRaises(ValueError):
             WithProperties('%(foo)s', foo='bar')  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def testLambdaUseExisting(self) -> InlineCallbacksType[None]:
+    async def testLambdaUseExisting(self) -> None:
         self.props.setProperty('x', 10, 'test')
         self.props.setProperty('y', 20, 'test')
         command = WithProperties(
             '%(z)s', z=lambda props: props.getProperty('x') + props.getProperty('y')
         )
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, '30')
 
-    @defer.inlineCallbacks
-    def testColon(self) -> InlineCallbacksType[None]:
+    async def testColon(self) -> None:
         self.props.setProperty('some:property', 10, 'test')
         command = WithProperties('%(some:property:-with-default)s')
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, '10')
 
-    @defer.inlineCallbacks
-    def testColon_default(self) -> InlineCallbacksType[None]:
+    async def testColon_default(self) -> None:
         command = WithProperties('%(some:property:-with-default)s')
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, 'with-default')
 
-    @defer.inlineCallbacks
-    def testColon_colon(self) -> InlineCallbacksType[None]:
+    async def testColon_colon(self) -> None:
         command = WithProperties('%(some:property:-with:default)s')
-        res = yield self.build.render(command)
+        res = await self.build.render(command)
         self.assertEqual(res, 'with:default')
 
 
@@ -1068,15 +1000,14 @@ class TestProperties(unittest.TestCase):
         self.assertEqual(self.props.changes[0]['author'], 'me')
         self.assertEqual(self.props.files[0], 'main.c')
 
-    @defer.inlineCallbacks
-    def test_render(self) -> InlineCallbacksType[None]:
+    async def test_render(self) -> None:
         @implementer(IRenderable)
         class Renderable:
             def getRenderingFor(self, props: IProperties) -> None:  # type: ignore[override]
                 return props.getProperty('x') + 'z'  # type: ignore[operator]
 
         self.props.setProperty('x', 'y', 'test')
-        res = yield self.props.render(Renderable())
+        res = await self.props.render(Renderable())
         self.assertEqual(res, 'yz')
 
 
@@ -1130,54 +1061,47 @@ class TestProperty(unittest.TestCase):
         self.props = Properties()
         self.build = FakeBuild(props=self.props)
 
-    @defer.inlineCallbacks
-    def testIntProperty(self) -> InlineCallbacksType[None]:
+    async def testIntProperty(self) -> None:
         self.props.setProperty("do-tests", 1, "scheduler")
         value = Property("do-tests")
 
-        res = yield self.build.render(value)
+        res = await self.build.render(value)
         self.assertEqual(res, 1)
 
-    @defer.inlineCallbacks
-    def testStringProperty(self) -> InlineCallbacksType[None]:
+    async def testStringProperty(self) -> None:
         self.props.setProperty("do-tests", "string", "scheduler")
         value = Property("do-tests")
 
-        res = yield self.build.render(value)
+        res = await self.build.render(value)
         self.assertEqual(res, "string")
 
-    @defer.inlineCallbacks
-    def testMissingProperty(self) -> InlineCallbacksType[None]:
+    async def testMissingProperty(self) -> None:
         value = Property("do-tests")
 
-        res = yield self.build.render(value)
+        res = await self.build.render(value)
         self.assertEqual(res, None)
 
-    @defer.inlineCallbacks
-    def testDefaultValue(self) -> InlineCallbacksType[None]:
+    async def testDefaultValue(self) -> None:
         value = Property("do-tests", default="Hello!")
 
-        res = yield self.build.render(value)
+        res = await self.build.render(value)
         self.assertEqual(res, "Hello!")
 
-    @defer.inlineCallbacks
-    def testDefaultValueNested(self) -> InlineCallbacksType[None]:
+    async def testDefaultValueNested(self) -> None:
         self.props.setProperty("xxx", 'yyy', "scheduler")
         value = Property("do-tests", default=WithProperties("a-%(xxx)s-b"))
 
-        res = yield self.build.render(value)
+        res = await self.build.render(value)
         self.assertEqual(res, "a-yyy-b")
 
-    @defer.inlineCallbacks
-    def testIgnoreDefaultValue(self) -> InlineCallbacksType[None]:
+    async def testIgnoreDefaultValue(self) -> None:
         self.props.setProperty("do-tests", "string", "scheduler")
         value = Property("do-tests", default="Hello!")
 
-        res = yield self.build.render(value)
+        res = await self.build.render(value)
         self.assertEqual(res, "string")
 
-    @defer.inlineCallbacks
-    def testIgnoreFalseValue(self) -> InlineCallbacksType[None]:
+    async def testIgnoreFalseValue(self) -> None:
         self.props.setProperty("do-tests-string", "", "scheduler")
         self.props.setProperty("do-tests-int", 0, "scheduler")
         self.props.setProperty("do-tests-list", [], "scheduler")
@@ -1190,11 +1114,10 @@ class TestProperty(unittest.TestCase):
             Property("do-tests-None", default="Hello!"),
         ]
 
-        res = yield self.build.render(value)
+        res = await self.build.render(value)
         self.assertEqual(res, ["Hello!"] * 4)
 
-    @defer.inlineCallbacks
-    def testDefaultWhenFalse(self) -> InlineCallbacksType[None]:
+    async def testDefaultWhenFalse(self) -> None:
         self.props.setProperty("do-tests-string", "", "scheduler")
         self.props.setProperty("do-tests-int", 0, "scheduler")
         self.props.setProperty("do-tests-list", [], "scheduler")
@@ -1207,7 +1130,7 @@ class TestProperty(unittest.TestCase):
             Property("do-tests-None", default="Hello!", defaultWhenFalse=False),
         ]
 
-        res = yield self.build.render(value)
+        res = await self.build.render(value)
         self.assertEqual(res, ["", 0, [], None])
 
     def testDeferredDefault(self) -> defer.Deferred[None]:
@@ -1218,139 +1141,119 @@ class TestProperty(unittest.TestCase):
         default.callback("default-value")
         return d
 
-    @defer.inlineCallbacks
-    def testFlattenList(self) -> InlineCallbacksType[None]:
+    async def testFlattenList(self) -> None:
         self.props.setProperty("do-tests", "string", "scheduler")
         value = FlattenList([Property("do-tests"), ["bla"]])
 
-        res = yield self.build.render(value)
+        res = await self.build.render(value)
         self.assertEqual(res, ["string", "bla"])
 
-    @defer.inlineCallbacks
-    def testFlattenListAdd(self) -> InlineCallbacksType[None]:
+    async def testFlattenListAdd(self) -> None:
         self.props.setProperty("do-tests", "string", "scheduler")
         value = FlattenList([Property("do-tests"), ["bla"]])
         value = value + FlattenList([Property("do-tests"), ["bla"]])
 
-        res = yield self.build.render(value)
+        res = await self.build.render(value)
         self.assertEqual(res, ["string", "bla", "string", "bla"])
 
-    @defer.inlineCallbacks
-    def testFlattenListAdd2(self) -> InlineCallbacksType[None]:
+    async def testFlattenListAdd2(self) -> None:
         self.props.setProperty("do-tests", "string", "scheduler")
         value = FlattenList([Property("do-tests"), ["bla"]])
         value = value + [Property('do-tests'), ['bla']]  # noqa: RUF005
 
-        res = yield self.build.render(value)
+        res = await self.build.render(value)
         self.assertEqual(res, ["string", "bla", "string", "bla"])
 
-    @defer.inlineCallbacks
-    def testCompEq(self) -> InlineCallbacksType[None]:
+    async def testCompEq(self) -> None:
         self.props.setProperty("do-tests", "string", "scheduler")
-        result = yield self.build.render(Property("do-tests") == "string")
+        result = await self.build.render(Property("do-tests") == "string")
         self.assertEqual(result, True)
 
-    @defer.inlineCallbacks
-    def testCompNe(self) -> InlineCallbacksType[None]:
+    async def testCompNe(self) -> None:
         self.props.setProperty("do-tests", "not-string", "scheduler")
-        result = yield self.build.render(Property("do-tests") != "string")
+        result = await self.build.render(Property("do-tests") != "string")
         self.assertEqual(result, True)
 
-    @defer.inlineCallbacks
-    def testCompLt(self) -> InlineCallbacksType[None]:
+    async def testCompLt(self) -> None:
         self.props.setProperty("do-tests", 1, "scheduler")
         x = Property("do-tests") < 2
         self.assertEqual(repr(x), 'Property(do-tests) < 2')
-        result = yield self.build.render(x)
+        result = await self.build.render(x)
         self.assertEqual(result, True)
 
-    @defer.inlineCallbacks
-    def testCompLe(self) -> InlineCallbacksType[None]:
+    async def testCompLe(self) -> None:
         self.props.setProperty("do-tests", 1, "scheduler")
-        result = yield self.build.render(Property("do-tests") <= 2)
+        result = await self.build.render(Property("do-tests") <= 2)
         self.assertEqual(result, True)
 
-    @defer.inlineCallbacks
-    def testCompGt(self) -> InlineCallbacksType[None]:
+    async def testCompGt(self) -> None:
         self.props.setProperty("do-tests", 3, "scheduler")
-        result = yield self.build.render(Property("do-tests") > 2)
+        result = await self.build.render(Property("do-tests") > 2)
         self.assertEqual(result, True)
 
-    @defer.inlineCallbacks
-    def testCompGe(self) -> InlineCallbacksType[None]:
+    async def testCompGe(self) -> None:
         self.props.setProperty("do-tests", 3, "scheduler")
-        result = yield self.build.render(Property("do-tests") >= 2)
+        result = await self.build.render(Property("do-tests") >= 2)
         self.assertEqual(result, True)
 
-    @defer.inlineCallbacks
-    def testStringCompEq(self) -> InlineCallbacksType[None]:
+    async def testStringCompEq(self) -> None:
         self.props.setProperty("do-tests", "string", "scheduler")
         test_string = "string"
-        result = yield self.build.render(test_string == Property("do-tests"))
+        result = await self.build.render(test_string == Property("do-tests"))
         self.assertEqual(result, True)
 
-    @defer.inlineCallbacks
-    def testIntCompLe(self) -> InlineCallbacksType[None]:
+    async def testIntCompLe(self) -> None:
         self.props.setProperty("do-tests", 1, "scheduler")
         test_int = 1
-        result = yield self.build.render(test_int <= Property("do-tests"))
+        result = await self.build.render(test_int <= Property("do-tests"))
         self.assertEqual(result, True)
 
-    @defer.inlineCallbacks
-    def testPropCompGe(self) -> InlineCallbacksType[None]:
+    async def testPropCompGe(self) -> None:
         self.props.setProperty("do-tests", 1, "scheduler")
-        result = yield self.build.render(Property("do-tests") >= Property("do-tests"))
+        result = await self.build.render(Property("do-tests") >= Property("do-tests"))
         self.assertEqual(result, True)
 
-    @defer.inlineCallbacks
-    def testPropAdd(self) -> InlineCallbacksType[None]:
+    async def testPropAdd(self) -> None:
         self.props.setProperty("do-tests", 1, "scheduler")
-        result = yield self.build.render(Property("do-tests") + Property("do-tests"))
+        result = await self.build.render(Property("do-tests") + Property("do-tests"))
         self.assertEqual(result, 2)
 
-    @defer.inlineCallbacks
-    def testPropSub(self) -> InlineCallbacksType[None]:
+    async def testPropSub(self) -> None:
         self.props.setProperty("do-tests", 1, "scheduler")
-        result = yield self.build.render(Property("do-tests") - Property("do-tests"))
+        result = await self.build.render(Property("do-tests") - Property("do-tests"))
         self.assertEqual(result, 0)
 
-    @defer.inlineCallbacks
-    def testPropDiv(self) -> InlineCallbacksType[None]:
+    async def testPropDiv(self) -> None:
         self.props.setProperty("do-tests", 1, "scheduler")
         self.props.setProperty("do-tests2", 3, "scheduler")
-        result = yield self.build.render(Property("do-tests") / Property("do-tests2"))
+        result = await self.build.render(Property("do-tests") / Property("do-tests2"))
         self.assertEqual(result, 1 / 3)
 
-    @defer.inlineCallbacks
-    def testPropFDiv(self) -> InlineCallbacksType[None]:
+    async def testPropFDiv(self) -> None:
         self.props.setProperty("do-tests", 5, "scheduler")
         self.props.setProperty("do-tests2", 2, "scheduler")
-        result = yield self.build.render(Property("do-tests") // Property("do-tests2"))
+        result = await self.build.render(Property("do-tests") // Property("do-tests2"))
         self.assertEqual(result, 2)
 
-    @defer.inlineCallbacks
-    def testPropMod(self) -> InlineCallbacksType[None]:
+    async def testPropMod(self) -> None:
         self.props.setProperty("do-tests", 5, "scheduler")
         self.props.setProperty("do-tests2", 3, "scheduler")
-        result = yield self.build.render(Property("do-tests") % Property("do-tests2"))
+        result = await self.build.render(Property("do-tests") % Property("do-tests2"))
         self.assertEqual(result, 2)
 
-    @defer.inlineCallbacks
-    def testPropMult(self) -> InlineCallbacksType[None]:
+    async def testPropMult(self) -> None:
         self.props.setProperty("do-tests", 2, "scheduler")
-        result = yield self.build.render(Property("do-tests") * Interpolate("%(prop:do-tests)s"))
+        result = await self.build.render(Property("do-tests") * Interpolate("%(prop:do-tests)s"))
         self.assertEqual(result, '22')
 
-    @defer.inlineCallbacks
-    def testPropIn(self) -> InlineCallbacksType[None]:
+    async def testPropIn(self) -> None:
         self.props.setProperty("do-tests", 2, "scheduler")
-        result = yield self.build.render(Property("do-tests").in_([1, 2]))
+        result = await self.build.render(Property("do-tests").in_([1, 2]))
         self.assertEqual(result, True)
 
-    @defer.inlineCallbacks
-    def testPropIn2(self) -> InlineCallbacksType[None]:
+    async def testPropIn2(self) -> None:
         self.props.setProperty("do-tests", 2, "scheduler")
-        result = yield self.build.render(Property("do-tests").in_([1, 3]))
+        result = await self.build.render(Property("do-tests").in_([1, 3]))
         self.assertEqual(result, False)
 
 
@@ -1400,18 +1303,16 @@ class Renderer(unittest.TestCase):
         self.props = Properties()
         self.build = FakeBuild(props=self.props)
 
-    @defer.inlineCallbacks
-    def test_renderer(self) -> InlineCallbacksType[None]:
+    async def test_renderer(self) -> None:
         self.props.setProperty("x", "X", "test")
 
         def rend(p: IProperties) -> str:
             return f"x{p.getProperty('x')}x"
 
-        res = yield self.build.render(renderer(rend))
+        res = await self.build.render(renderer(rend))
         self.assertEqual('xXx', res)
 
-    @defer.inlineCallbacks
-    def test_renderer_called(self) -> InlineCallbacksType[None]:
+    async def test_renderer_called(self) -> None:
         # it's tempting to try to call the decorated function.  Don't do that.
         # It's not a function anymore.
 
@@ -1419,46 +1320,42 @@ class Renderer(unittest.TestCase):
             return 'x'
 
         with self.assertRaises(TypeError):
-            yield self.build.render(renderer(rend)('y'))  # type: ignore[operator]
+            await self.build.render(renderer(rend)('y'))  # type: ignore[operator]
 
-    @defer.inlineCallbacks
-    def test_renderer_decorator(self) -> InlineCallbacksType[None]:
+    async def test_renderer_decorator(self) -> None:
         self.props.setProperty("x", "X", "test")
 
         @renderer
         def rend(p: IProperties) -> str:
             return f"x{p.getProperty('x')}x"
 
-        res = yield self.build.render(rend)
+        res = await self.build.render(rend)
         self.assertEqual('xXx', res)
 
-    @defer.inlineCallbacks
-    def test_renderer_deferred(self) -> InlineCallbacksType[None]:
+    async def test_renderer_deferred(self) -> None:
         self.props.setProperty("x", "X", "test")
 
         def rend(p: IProperties) -> defer.Deferred[str]:
             return defer.succeed(f"y{p.getProperty('x')}y")
 
-        res = yield self.build.render(renderer(rend))
+        res = await self.build.render(renderer(rend))
         self.assertEqual('yXy', res)
 
-    @defer.inlineCallbacks
-    def test_renderer_fails(self) -> InlineCallbacksType[None]:
-        @defer.inlineCallbacks  # type: ignore[arg-type]
-        def rend(p: IProperties) -> None:
+    async def test_renderer_fails(self) -> None:
+        @async_to_deferred
+        async def rend(p: IProperties) -> None:
             raise RuntimeError("oops")
 
         with self.assertRaises(RuntimeError):
-            yield self.build.render(renderer(rend))
+            await self.build.render(renderer(rend))
 
-    @defer.inlineCallbacks
-    def test_renderer_recursive(self) -> InlineCallbacksType[None]:
+    async def test_renderer_recursive(self) -> None:
         self.props.setProperty("x", "X", "test")
 
         def rend(p: IProperties) -> IRenderable:
             return Interpolate("x%(prop:x)sx")
 
-        ret = yield self.build.render(renderer(rend))
+        ret = await self.build.render(renderer(rend))
         self.assertEqual('xXx', ret)
 
     def test_renderer_repr(self) -> None:
@@ -1471,18 +1368,16 @@ class Renderer(unittest.TestCase):
         # but they always contain the name of function
         self.assertIn('myrend', repr(myrend))
 
-    @defer.inlineCallbacks
-    def test_renderer_with_state(self) -> InlineCallbacksType[None]:
+    async def test_renderer_with_state(self) -> None:
         self.props.setProperty("x", "X", "test")
 
         def rend(p: IProperties, arg: object, kwarg: object = 'y') -> str:
             return f"x-{p.getProperty('x')}-{arg}-{kwarg}"
 
-        res = yield self.build.render(renderer(rend).withArgs('a', kwarg='kw'))
+        res = await self.build.render(renderer(rend).withArgs('a', kwarg='kw'))
         self.assertEqual('x-X-a-kw', res)
 
-    @defer.inlineCallbacks
-    def test_renderer_with_state_called(self) -> InlineCallbacksType[None]:
+    async def test_renderer_with_state_called(self) -> None:
         # it's tempting to try to call the decorated function.  Don't do that.
         # It's not a function anymore.
 
@@ -1491,10 +1386,9 @@ class Renderer(unittest.TestCase):
 
         with self.assertRaises(TypeError):
             rend_with_args = renderer(rend).withArgs('a', kwarg='kw')
-            yield self.build.render(rend_with_args('y'))  # type: ignore[operator]
+            await self.build.render(rend_with_args('y'))  # type: ignore[operator]
 
-    @defer.inlineCallbacks
-    def test_renderer_with_state_renders_args(self) -> InlineCallbacksType[None]:
+    async def test_renderer_with_state_renders_args(self) -> None:
         self.props.setProperty("x", "X", "test")
         self.props.setProperty('arg', 'ARG', 'test2')
         self.props.setProperty('kw', 'KW', 'test3')
@@ -1502,24 +1396,22 @@ class Renderer(unittest.TestCase):
         def rend(p: IProperties, arg: object, kwarg: object = 'y') -> str:
             return f"x-{p.getProperty('x')}-{arg}-{kwarg}"
 
-        res = yield self.build.render(
+        res = await self.build.render(
             renderer(rend).withArgs(Property('arg'), kwarg=Property('kw'))
         )
         self.assertEqual('x-X-ARG-KW', res)
 
-    @defer.inlineCallbacks
-    def test_renderer_decorator_with_state(self) -> InlineCallbacksType[None]:
+    async def test_renderer_decorator_with_state(self) -> None:
         self.props.setProperty("x", "X", "test")
 
         @renderer
         def rend(p: IProperties, arg: object, kwarg: object = 'y') -> str:
             return f"x-{p.getProperty('x')}-{arg}-{kwarg}"
 
-        res = yield self.build.render(rend.withArgs('a', kwarg='kw'))
+        res = await self.build.render(rend.withArgs('a', kwarg='kw'))
         self.assertEqual('x-X-a-kw', res)
 
-    @defer.inlineCallbacks
-    def test_renderer_decorator_with_state_does_not_share_state(self) -> InlineCallbacksType[None]:
+    async def test_renderer_decorator_with_state_does_not_share_state(self) -> None:
         self.props.setProperty("x", "X", "test")
 
         @renderer
@@ -1529,40 +1421,37 @@ class Renderer(unittest.TestCase):
         rend1 = rend.withArgs('a', kwarg1='kw1')
         rend2 = rend.withArgs('b', kwarg2='kw2')
 
-        res1 = yield self.build.render(rend1)
-        res2 = yield self.build.render(rend2)
+        res1 = await self.build.render(rend1)
+        res2 = await self.build.render(rend2)
 
         self.assertEqual('x-X-(\'a\',)-{\'kwarg1\': \'kw1\'}', res1)
         self.assertEqual('x-X-(\'b\',)-{\'kwarg2\': \'kw2\'}', res2)
 
-    @defer.inlineCallbacks
-    def test_renderer_deferred_with_state(self) -> InlineCallbacksType[None]:
+    async def test_renderer_deferred_with_state(self) -> None:
         self.props.setProperty("x", "X", "test")
 
         def rend(p: IProperties, arg: object, kwarg: object = 'y') -> defer.Deferred[str]:
             return defer.succeed(f"x-{p.getProperty('x')}-{arg}-{kwarg}")
 
-        res = yield self.build.render(renderer(rend).withArgs('a', kwarg='kw'))
+        res = await self.build.render(renderer(rend).withArgs('a', kwarg='kw'))
         self.assertEqual('x-X-a-kw', res)
 
-    @defer.inlineCallbacks
-    def test_renderer_fails_with_state(self) -> InlineCallbacksType[None]:
+    async def test_renderer_fails_with_state(self) -> None:
         self.props.setProperty("x", "X", "test")
 
         def rend(p: IProperties, arg: object, kwarg: object = 'y') -> None:
             raise RuntimeError('oops')
 
         with self.assertRaises(RuntimeError):
-            yield self.build.render(renderer(rend).withArgs('a', kwarg='kw'))
+            await self.build.render(renderer(rend).withArgs('a', kwarg='kw'))
 
-    @defer.inlineCallbacks
-    def test_renderer_recursive_with_state(self) -> InlineCallbacksType[None]:
+    async def test_renderer_recursive_with_state(self) -> None:
         self.props.setProperty("x", "X", "test")
 
         def rend(p: IProperties, arg: object, kwarg: object = 'y') -> IRenderable:
             return Interpolate('x-%(prop:x)s-%(kw:arg)s-%(kw:kwarg)s', arg=arg, kwarg=kwarg)
 
-        res = yield self.build.render(renderer(rend).withArgs('a', kwarg='kw'))
+        res = await self.build.render(renderer(rend).withArgs('a', kwarg='kw'))
         self.assertEqual('x-X-a-kw', res)
 
     def test_renderer_repr_with_state(self) -> None:
@@ -1578,10 +1467,9 @@ class Renderer(unittest.TestCase):
         self.assertIn('args=[\'a\']', repr(rend))
         self.assertIn('kwargs={\'kwarg\': \'kw\'}', repr(rend))
 
-    @defer.inlineCallbacks
-    def test_interpolate_worker(self) -> InlineCallbacksType[None]:
+    async def test_interpolate_worker(self) -> None:
         self.build.workerforbuilder.worker.info.setProperty('test', 'testvalue', 'Worker')
-        rend = yield self.build.render(Interpolate("%(worker:test)s"))
+        rend = await self.build.render(Interpolate("%(worker:test)s"))
         self.assertEqual(rend, "testvalue")
 
 
@@ -1729,32 +1617,28 @@ class TestTransform(ConfigErrorsMixin, unittest.TestCase):
         ):
             Transform(None)
 
-    @defer.inlineCallbacks
-    def test_argless(self) -> InlineCallbacksType[None]:
+    async def test_argless(self) -> None:
         t = Transform(lambda: 'abc')
-        res = yield self.props.render(t)
+        res = await self.props.render(t)
         self.assertEqual(res, 'abc')
 
-    @defer.inlineCallbacks
-    def test_argless_renderable(self) -> InlineCallbacksType[None]:
+    async def test_argless_renderable(self) -> None:
         @renderer
         def function(iprops: IProperties) -> Callable[[], object]:
             return lambda: iprops.getProperty('propname')
 
         t = Transform(function)
-        res = yield self.props.render(t)
+        res = await self.props.render(t)
         self.assertEqual(res, 'propvalue')
 
-    @defer.inlineCallbacks
-    def test_args(self) -> InlineCallbacksType[None]:
+    async def test_args(self) -> None:
         t = Transform(lambda x, y: x + '|' + y, 'abc', Property('propname'))
-        res = yield self.props.render(t)
+        res = await self.props.render(t)
         self.assertEqual(res, 'abc|propvalue')
 
-    @defer.inlineCallbacks
-    def test_kwargs(self) -> InlineCallbacksType[None]:
+    async def test_kwargs(self) -> None:
         t = Transform(lambda x, y: x + '|' + y, x='abc', y=Property('propname'))
-        res = yield self.props.render(t)
+        res = await self.props.render(t)
         self.assertEqual(res, 'abc|propvalue')
 
     def test_deferred(self) -> defer.Deferred[None]:

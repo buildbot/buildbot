@@ -20,39 +20,34 @@ import json
 from typing import TYPE_CHECKING
 from unittest import mock
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process import buildrequest
 from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from buildbot.data.buildrequests import BuildRequestData
     from buildbot.master import BuildMaster
     from buildbot.process.builder import Builder
     from buildbot.test.fakedb.row import Row
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True)
         self.master.botmaster = mock.Mock(name='botmaster')
         self.master.botmaster.builders = {}
         self.builders = {}  # type: ignore[var-annotated]
-        self.bldr = yield self.createBuilder('A', builderid=77)
+        self.bldr = await self.createBuilder('A', builderid=77)
 
-    @defer.inlineCallbacks
-    def createBuilder(
-        self, name: str, builderid: int | None = None
-    ) -> InlineCallbacksType[mock.Mock]:
+    async def createBuilder(self, name: str, builderid: int | None = None) -> mock.Mock:
         if builderid is None:
             b = fakedb.Builder(name=name)
-            yield self.master.db.insert_test_data([b])
+            await self.master.db.insert_test_data([b])
             builderid = b.id  # type: ignore[attr-defined]
 
         bldr = mock.Mock(name=name)
@@ -65,13 +60,11 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
 
         return bldr
 
-    @defer.inlineCallbacks
-    def do_request_collapse(self, brids: list[int], exp: list[int]) -> InlineCallbacksType[None]:
-        brCollapser = buildrequest.BuildRequestCollapser(self.master, brids)
-        self.assertEqual(exp, sorted((yield brCollapser.collapse())))
+    async def do_request_collapse(self, brids: list[int], exp: list[int]) -> None:
+        brCollapser = buildrequest.BuildRequestCollapser(self.master, brids)  # type: ignore[arg-type]
+        self.assertEqual(exp, sorted(await brCollapser.collapse()))
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_no_other_request(self) -> InlineCallbacksType[None]:
+    async def test_collapseRequests_no_other_request(self) -> None:
         def collapseRequests_fn(
             master: BuildMaster,
             builder: Builder,
@@ -94,8 +87,8 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
                 id=19, buildsetid=30, builderid=77, priority=13, submitted_at=1300305712, results=-1
             ),
         ]
-        yield self.master.db.insert_test_data(rows)
-        yield self.do_request_collapse([19], [])
+        await self.master.db.insert_test_data(rows)
+        await self.do_request_collapse([19], [])
 
     BASE_ROWS = [
         fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
@@ -118,8 +111,7 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
         ),
     ]
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_no_collapse(self) -> InlineCallbacksType[None]:
+    async def test_collapseRequests_no_collapse(self) -> None:
         def collapseRequests_fn(
             master: BuildMaster,
             builder: Builder,
@@ -130,11 +122,10 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
             return False
 
         self.bldr.config.collapseRequests = collapseRequests_fn
-        yield self.master.db.insert_test_data(self.BASE_ROWS)
-        yield self.do_request_collapse([21], [])
+        await self.master.db.insert_test_data(self.BASE_ROWS)
+        await self.do_request_collapse([21], [])
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_all(self) -> InlineCallbacksType[None]:
+    async def test_collapseRequests_collapse_all(self) -> None:
         def collapseRequests_fn(
             master: BuildMaster,
             builder: Builder,
@@ -145,11 +136,10 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
             return True
 
         self.bldr.config.collapseRequests = collapseRequests_fn
-        yield self.master.db.insert_test_data(self.BASE_ROWS)
-        yield self.do_request_collapse([21], [19, 20])
+        await self.master.db.insert_test_data(self.BASE_ROWS)
+        await self.do_request_collapse([21], [19, 20])
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_all_duplicates(self) -> InlineCallbacksType[None]:
+    async def test_collapseRequests_collapse_all_duplicates(self) -> None:
         def collapseRequests_fn(
             master: BuildMaster,
             builder: Builder,
@@ -160,13 +150,12 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
             return True
 
         self.bldr.config.collapseRequests = collapseRequests_fn
-        yield self.master.db.insert_test_data(self.BASE_ROWS)
-        yield self.do_request_collapse([21, 21], [19, 20])
+        await self.master.db.insert_test_data(self.BASE_ROWS)
+        await self.do_request_collapse([21, 21], [19, 20])
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_builder_missing_uses_master_callable(
+    async def test_collapseRequests_builder_missing_uses_master_callable(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         collapse_calls = []
 
         def collapseRequests_fn(
@@ -178,11 +167,11 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
             collapse_calls.append(builder)
             return True
 
-        self.master.config.collapseRequests = collapseRequests_fn
+        self.master.config.collapseRequests = collapseRequests_fn  # type: ignore[assignment]
         del self.master.botmaster.builders['A']
 
-        yield self.master.db.insert_test_data(self.BASE_ROWS)
-        yield self.do_request_collapse([21], [19, 20])
+        await self.master.db.insert_test_data(self.BASE_ROWS)
+        await self.do_request_collapse([21], [19, 20])
 
         self.assertTrue(collapse_calls)
         self.assertTrue(all(bldr is None for bldr in collapse_calls))
@@ -250,8 +239,7 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
 
         return rows
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_default_with_codebases(self) -> InlineCallbacksType[None]:
+    async def test_collapseRequests_collapse_default_with_codebases(self) -> None:
         rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.SourceStamp(id=222, codebase='A'),
@@ -265,14 +253,13 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
         self.bldr.config.collapseRequests = (
             buildrequest.BuildRequestCollapser._defaultCollapseRequestFn
         )
-        yield self.master.db.insert_test_data(rows)
-        yield self.do_request_collapse([22], [])
-        yield self.do_request_collapse([21], [19, 20])
+        await self.master.db.insert_test_data(rows)
+        await self.do_request_collapse([22], [])
+        await self.do_request_collapse([21], [19, 20])
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_default_does_not_collapse_older(
+    async def test_collapseRequests_collapse_default_does_not_collapse_older(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.SourceStamp(id=222),
@@ -284,25 +271,23 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
         self.bldr.config.collapseRequests = (
             buildrequest.BuildRequestCollapser._defaultCollapseRequestFn
         )
-        yield self.master.db.insert_test_data(rows)
-        yield self.do_request_collapse([19], [])
-        yield self.do_request_collapse([20], [19])
-        yield self.do_request_collapse([21], [20])
+        await self.master.db.insert_test_data(rows)
+        await self.do_request_collapse([19], [])
+        await self.do_request_collapse([20], [19])
+        await self.do_request_collapse([21], [20])
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_builder_missing_uses_default(
+    async def test_collapseRequests_builder_missing_uses_default(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.master.config.collapseRequests = None
         del self.master.botmaster.builders['A']
 
-        yield self.master.db.insert_test_data(self.BASE_ROWS)
-        yield self.do_request_collapse([21], [19, 20])
+        await self.master.db.insert_test_data(self.BASE_ROWS)
+        await self.do_request_collapse([21], [19, 20])
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_default_does_not_collapse_concurrent_claims(
+    async def test_collapseRequests_collapse_default_does_not_collapse_concurrent_claims(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.SourceStamp(id=222),
@@ -314,30 +299,29 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
 
         claimed = []  # type: ignore[var-annotated]
 
-        @defer.inlineCallbacks
-        def collapse_fn(
+        @async_to_deferred
+        async def collapse_fn(
             master: BuildMaster,
             builder: Builder,
             brdict1: BuildRequestData,
             brdict2: BuildRequestData,
-        ) -> InlineCallbacksType[None]:
+        ) -> bool:
             if not claimed:
-                yield self.master.data.updates.claimBuildRequests([20])
+                await self.master.data.updates.claimBuildRequests([20])
                 claimed.append(20)
-            res = yield buildrequest.BuildRequestCollapser._defaultCollapseRequestFn(
+            res = await buildrequest.BuildRequestCollapser._defaultCollapseRequestFn(
                 master, builder, brdict1, brdict2
             )
             return res
 
         self.bldr.config.collapseRequests = collapse_fn
 
-        yield self.master.db.insert_test_data(rows)
-        yield self.do_request_collapse([21], [19])
+        await self.master.db.insert_test_data(rows)
+        await self.do_request_collapse([21], [19])
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_default_does_not_collapse_scheduler_props(
+    async def test_collapseRequests_collapse_default_does_not_collapse_scheduler_props(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.SourceStamp(id=222),
@@ -364,16 +348,15 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
             buildrequest.BuildRequestCollapser._defaultCollapseRequestFn
         )
 
-        yield self.master.db.insert_test_data(rows)
+        await self.master.db.insert_test_data(rows)
         # only the same property coming from a scheduler is matched
-        yield self.do_request_collapse([21], [18])
+        await self.do_request_collapse([21], [18])
         # only takes into account properties coming from scheduler
-        yield self.do_request_collapse([20], [16, 17])
+        await self.do_request_collapse([20], [16, 17])
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_default_with_codebases_branches(
+    async def test_collapseRequests_collapse_default_with_codebases_branches(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.SourceStamp(id=222, codebase='A', branch='br1'),
@@ -389,14 +372,13 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
             buildrequest.BuildRequestCollapser._defaultCollapseRequestFn
         )
 
-        yield self.master.db.insert_test_data(rows)
-        yield self.do_request_collapse([22], [])
-        yield self.do_request_collapse([21], [19])
+        await self.master.db.insert_test_data(rows)
+        await self.do_request_collapse([22], [])
+        await self.do_request_collapse([21], [19])
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_default_with_codebases_repository(
+    async def test_collapseRequests_collapse_default_with_codebases_repository(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.SourceStamp(id=222, codebase='A', repository='repo1'),
@@ -412,14 +394,13 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
             buildrequest.BuildRequestCollapser._defaultCollapseRequestFn
         )
 
-        yield self.master.db.insert_test_data(rows)
-        yield self.do_request_collapse([22], [])
-        yield self.do_request_collapse([21], [19])
+        await self.master.db.insert_test_data(rows)
+        await self.do_request_collapse([22], [])
+        await self.do_request_collapse([21], [19])
 
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_default_with_codebases_projects(
+    async def test_collapseRequests_collapse_default_with_codebases_projects(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.SourceStamp(id=222, codebase='A', project='proj1'),
@@ -435,13 +416,12 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
             buildrequest.BuildRequestCollapser._defaultCollapseRequestFn
         )
 
-        yield self.master.db.insert_test_data(rows)
-        yield self.do_request_collapse([22], [])
-        yield self.do_request_collapse([21], [19])
+        await self.master.db.insert_test_data(rows)
+        await self.do_request_collapse([22], [])
+        await self.do_request_collapse([21], [19])
 
     # * Neither source stamp has a patch (e.g., from a try scheduler)
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_default_with_a_patch(self) -> InlineCallbacksType[None]:
+    async def test_collapseRequests_collapse_default_with_a_patch(self) -> None:
         rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.SourceStamp(id=222, codebase='A'),
@@ -464,13 +444,12 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
         self.bldr.config.collapseRequests = (
             buildrequest.BuildRequestCollapser._defaultCollapseRequestFn
         )
-        yield self.master.db.insert_test_data(rows)
-        yield self.do_request_collapse([22], [])
-        yield self.do_request_collapse([21], [20])
+        await self.master.db.insert_test_data(rows)
+        await self.do_request_collapse([22], [])
+        await self.do_request_collapse([21], [20])
 
     # * Either both source stamps are associated with changes..
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_default_with_changes(self) -> InlineCallbacksType[None]:
+    async def test_collapseRequests_collapse_default_with_changes(self) -> None:
         rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.SourceStamp(id=222, codebase='A'),
@@ -484,15 +463,14 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
         self.bldr.config.collapseRequests = (
             buildrequest.BuildRequestCollapser._defaultCollapseRequestFn
         )
-        yield self.master.db.insert_test_data(rows)
-        yield self.do_request_collapse([22], [])
-        yield self.do_request_collapse([21], [19, 20])
+        await self.master.db.insert_test_data(rows)
+        await self.do_request_collapse([22], [])
+        await self.do_request_collapse([21], [19, 20])
 
     # * ... or neither are associated with changes but they have matching revisions.
-    @defer.inlineCallbacks
-    def test_collapseRequests_collapse_default_with_non_matching_revision(
+    async def test_collapseRequests_collapse_default_with_non_matching_revision(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.SourceStamp(id=222, codebase='A'),
@@ -507,9 +485,9 @@ class TestBuildRequestCollapser(TestReactorMixin, unittest.TestCase):
         self.bldr.config.collapseRequests = (
             buildrequest.BuildRequestCollapser._defaultCollapseRequestFn
         )
-        yield self.master.db.insert_test_data(rows)
-        yield self.do_request_collapse([22], [])
-        yield self.do_request_collapse([21], [20])
+        await self.master.db.insert_test_data(rows)
+        await self.do_request_collapse([22], [])
+        await self.do_request_collapse([21], [20])
 
 
 class TestSourceStamp(unittest.TestCase):
@@ -612,10 +590,9 @@ class TestBuildRequest(TestReactorMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setup_test_reactor()
 
-    @defer.inlineCallbacks
-    def test_fromBrdict(self) -> InlineCallbacksType[None]:
-        master = yield fakemaster.make_master(self, wantData=True, wantDb=True)
-        yield master.db.insert_test_data([
+    async def test_fromBrdict(self) -> None:
+        master = await fakemaster.make_master(self, wantData=True, wantDb=True)
+        await master.db.insert_test_data([
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.Builder(id=77, name='bldr'),
             fakedb.SourceStamp(
@@ -643,8 +620,9 @@ class TestBuildRequest(TestReactorMixin, unittest.TestCase):
         ])
         # use getBuildRequest to minimize the risk from changes to the format
         # of the brdict
-        brdict = yield master.db.buildrequests.getBuildRequest(288)
-        br = yield buildrequest.BuildRequest.fromBrdict(master, brdict)
+        brdict = await master.db.buildrequests.getBuildRequest(288)
+        assert brdict is not None
+        br = await buildrequest.BuildRequest.fromBrdict(master, brdict)  # type: ignore[arg-type]
 
         # check enough of the source stamp to verify it found the changes
         self.assertEqual([ss.ssid for ss in br.sources.values()], [234])
@@ -659,10 +637,9 @@ class TestBuildRequest(TestReactorMixin, unittest.TestCase):
         self.assertEqual(br.id, 288)
         self.assertEqual(br.bsid, 539)
 
-    @defer.inlineCallbacks
-    def test_fromBrdict_no_sourcestamps(self) -> InlineCallbacksType[None]:
-        master = yield fakemaster.make_master(self, wantData=True, wantDb=True)
-        yield master.db.insert_test_data([
+    async def test_fromBrdict_no_sourcestamps(self) -> None:
+        master = await fakemaster.make_master(self, wantData=True, wantDb=True)
+        await master.db.insert_test_data([
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.Builder(id=78, name='not important'),
             fakedb.Buildset(id=539, reason='triggered'),
@@ -671,14 +648,14 @@ class TestBuildRequest(TestReactorMixin, unittest.TestCase):
         ])
         # use getBuildRequest to minimize the risk from changes to the format
         # of the brdict
-        brdict = yield master.db.buildrequests.getBuildRequest(288)
+        brdict = await master.db.buildrequests.getBuildRequest(288)
+        assert brdict is not None
         with self.assertRaises(AssertionError):
-            yield buildrequest.BuildRequest.fromBrdict(master, brdict)
+            await buildrequest.BuildRequest.fromBrdict(master, brdict)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_fromBrdict_multiple_sourcestamps(self) -> InlineCallbacksType[None]:
-        master = yield fakemaster.make_master(self, wantData=True, wantDb=True)
-        yield master.db.insert_test_data([
+    async def test_fromBrdict_multiple_sourcestamps(self) -> None:
+        master = await fakemaster.make_master(self, wantData=True, wantDb=True)
+        await master.db.insert_test_data([
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.Builder(id=77, name='bldr'),
             fakedb.SourceStamp(
@@ -725,8 +702,9 @@ class TestBuildRequest(TestReactorMixin, unittest.TestCase):
         ])
         # use getBuildRequest to minimize the risk from changes to the format
         # of the brdict
-        brdict = yield master.db.buildrequests.getBuildRequest(288)
-        br = yield buildrequest.BuildRequest.fromBrdict(master, brdict)
+        brdict = await master.db.buildrequests.getBuildRequest(288)
+        assert brdict is not None
+        br = await buildrequest.BuildRequest.fromBrdict(master, brdict)  # type: ignore[arg-type]
 
         self.assertEqual(br.reason, 'triggered')
 
@@ -738,8 +716,7 @@ class TestBuildRequest(TestReactorMixin, unittest.TestCase):
         self.assertEqual(br.id, 288)
         self.assertEqual(br.bsid, 539)
 
-    @defer.inlineCallbacks
-    def test_mergeSourceStampsWith_common_codebases(self) -> InlineCallbacksType[None]:
+    async def test_mergeSourceStampsWith_common_codebases(self) -> None:
         """This testcase has two buildrequests
         Request Change Codebase Revision Comment
         ----------------------------------------------------------------------
@@ -753,8 +730,8 @@ class TestBuildRequest(TestReactorMixin, unittest.TestCase):
         Source2 has rev 9201 and contains changes 14 and 16 from repository svn://b
         """
         brs = []  # list of buildrequests
-        master = yield fakemaster.make_master(self, wantData=True, wantDb=True)
-        yield master.db.insert_test_data([
+        master = await fakemaster.make_master(self, wantData=True, wantDb=True)
+        await master.db.insert_test_data([
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.Builder(id=77, name='bldr'),
             fakedb.SourceStamp(
@@ -836,11 +813,13 @@ class TestBuildRequest(TestReactorMixin, unittest.TestCase):
         ])
         # use getBuildRequest to minimize the risk from changes to the format
         # of the brdict
-        brdict = yield master.db.buildrequests.getBuildRequest(288)
-        res = yield buildrequest.BuildRequest.fromBrdict(master, brdict)
+        brdict = await master.db.buildrequests.getBuildRequest(288)
+        assert brdict is not None
+        res = await buildrequest.BuildRequest.fromBrdict(master, brdict)  # type: ignore[arg-type]
         brs.append(res)
-        brdict = yield master.db.buildrequests.getBuildRequest(289)
-        res = yield buildrequest.BuildRequest.fromBrdict(master, brdict)
+        brdict = await master.db.buildrequests.getBuildRequest(289)
+        assert brdict is not None
+        res = await buildrequest.BuildRequest.fromBrdict(master, brdict)  # type: ignore[arg-type]
         brs.append(res)
 
         sources = brs[0].mergeSourceStampsWith(brs[1:])
@@ -858,8 +837,7 @@ class TestBuildRequest(TestReactorMixin, unittest.TestCase):
         self.assertFalse(source2 is None)
         self.assertEqual(source2.revision, '9201')  # type: ignore[union-attr]
 
-    @defer.inlineCallbacks
-    def test_canBeCollapsed_different_codebases_raises_error(self) -> InlineCallbacksType[None]:
+    async def test_canBeCollapsed_different_codebases_raises_error(self) -> None:
         """This testcase has two buildrequests
         Request Change Codebase   Revision Comment
         ----------------------------------------------------------------------
@@ -869,8 +847,8 @@ class TestBuildRequest(TestReactorMixin, unittest.TestCase):
         Merge cannot be performed and raises error:
           Merging requests requires both requests to have the same codebases
         """
-        master = yield fakemaster.make_master(self, wantData=True, wantDb=True)
-        yield master.db.insert_test_data([
+        master = await fakemaster.make_master(self, wantData=True, wantDb=True)
+        await master.db.insert_test_data([
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.Builder(id=77, name='bldr'),
             fakedb.SourceStamp(
@@ -914,8 +892,8 @@ class TestBuildRequest(TestReactorMixin, unittest.TestCase):
             fakedb.BuildsetSourceStamp(buildsetid=540, sourcestampid=239),
             fakedb.BuildRequest(id=289, buildsetid=540, builderid=77),
         ])
-        old_br = yield master.data.get(('buildrequests', 288))
-        new_br = yield master.data.get(('buildrequests', 289))
-        can_collapse = yield buildrequest.BuildRequest.canBeCollapsed(master, new_br, old_br)
+        old_br = await master.data.get(('buildrequests', 288))
+        new_br = await master.data.get(('buildrequests', 289))
+        can_collapse = await buildrequest.BuildRequest.canBeCollapsed(master, new_br, old_br)  # type: ignore[arg-type]
 
         self.assertEqual(can_collapse, False)

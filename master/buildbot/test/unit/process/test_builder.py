@@ -36,6 +36,7 @@ from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util.warnings import assertProducesWarning
 from buildbot.util import epoch2datetime
+from buildbot.util.twisted import any_to_async
 from buildbot.worker import AbstractLatentWorker
 
 if TYPE_CHECKING:
@@ -44,14 +45,12 @@ if TYPE_CHECKING:
     from buildbot.interfaces import IProperties
     from buildbot.process.buildrequest import BuildRequest
     from buildbot.process.workerforbuilder import AbstractWorkerForBuilder
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class BuilderMixin:
-    @defer.inlineCallbacks
-    def setUpBuilderMixin(self) -> InlineCallbacksType[None]:
+    async def setUpBuilderMixin(self) -> None:
         self.factory = factory.BuildFactory()
-        self.master = yield fakemaster.make_master(self, wantData=True)
+        self.master = await fakemaster.make_master(self, wantData=True)
 
     # returns a Deferred that returns None
     def makeBuilder(
@@ -74,8 +73,8 @@ class BuilderMixin:
         self.builder_config = config.BuilderConfig(**self.config_args)
 
         self.bldr = builder.Builder(self.builder_config.name)
-        self.bldr.master = self.master
-        self.bldr.botmaster = self.master.botmaster
+        self.bldr.master = self.master  # type: ignore[assignment]
+        self.bldr.botmaster = self.master.botmaster  # type: ignore[assignment]
 
         # patch into the _startBuildsFor method
         self.builds_started = []  # type: ignore[var-annotated]
@@ -126,11 +125,10 @@ class FakeLatentWorker(AbstractLatentWorker):
 
 
 class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         # a collection of rows that would otherwise clutter up every test
-        yield self.setUpBuilderMixin()
+        await self.setUpBuilderMixin()
         self.base_rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.SourceStamp(id=21),
@@ -138,11 +136,10 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
             fakedb.BuildsetSourceStamp(buildsetid=11, sourcestampid=21),
         ]
 
-    @defer.inlineCallbacks
-    def makeBuilder(  # type: ignore[override]
+    async def makeBuilder(  # type: ignore[override]
         self, patch_random: bool = False, startBuildsForSucceeds: bool = True, **config_kwargs: Any
-    ) -> InlineCallbacksType[None]:
-        yield super().makeBuilder(patch_random=patch_random, **config_kwargs)
+    ) -> None:
+        await any_to_async(super().makeBuilder(patch_random=patch_random, **config_kwargs))
 
         # patch into the _startBuildsFor method
         self.builds_started = []
@@ -173,16 +170,15 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
 
     # services
 
-    @defer.inlineCallbacks
-    def test_maybeStartBuild_builder_stopped(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder()
+    async def test_maybeStartBuild_builder_stopped(self) -> None:
+        await self.makeBuilder()
 
         # this will cause an exception if maybeStartBuild tries to start
         self.bldr.workers = None  # type: ignore[assignment]
 
         # so we just hope this does not fail
-        yield self.bldr.stopService()
-        started = yield self.bldr.maybeStartBuild(None, [])  # type: ignore[arg-type]
+        await self.bldr.stopService()
+        started = await self.bldr.maybeStartBuild(None, [])  # type: ignore[arg-type]
         self.assertEqual(started, False)
 
     # maybeStartBuild
@@ -194,33 +190,30 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
         buildrequests = [buildrequest]
         return worker, buildrequests
 
-    @defer.inlineCallbacks
-    def test_maybeStartBuild(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder()
+    async def test_maybeStartBuild(self) -> None:
+        await self.makeBuilder()
 
         worker, buildrequests = self._makeMocks()
 
-        started = yield self.bldr.maybeStartBuild(worker, buildrequests)  # type: ignore[arg-type]
+        started = await self.bldr.maybeStartBuild(worker, buildrequests)  # type: ignore[arg-type]
         self.assertEqual(started, True)
         self.assertBuildsStarted([('worker', [10])])
 
-    @defer.inlineCallbacks
-    def test_maybeStartBuild_failsToStart(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder(startBuildsForSucceeds=False)
+    async def test_maybeStartBuild_failsToStart(self) -> None:
+        await self.makeBuilder(startBuildsForSucceeds=False)
 
         worker, buildrequests = self._makeMocks()
 
-        started = yield self.bldr.maybeStartBuild(worker, buildrequests)  # type: ignore[arg-type]
+        started = await self.bldr.maybeStartBuild(worker, buildrequests)  # type: ignore[arg-type]
         self.assertEqual(started, False)
         self.assertBuildsStarted([('worker', [10])])
 
-    @defer.inlineCallbacks
-    def do_test_getCollapseRequestsFn(
+    async def do_test_getCollapseRequestsFn(
         self,
         builder_param: Callable[[], None] | bool | str | None = None,
         global_param: Callable[[], None] | bool | str | None = None,
         expected: int | str | None = 0,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         def cble() -> None:
             pass
 
@@ -229,13 +222,13 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
 
         # omit the constructor parameter if None was given
         if builder_param is None:
-            yield self.makeBuilder()
+            await self.makeBuilder()
         else:
-            yield self.makeBuilder(collapseRequests=builder_param)
+            await self.makeBuilder(collapseRequests=builder_param)
 
-        self.master.config.collapseRequests = global_param
+        self.master.config.collapseRequests = global_param  # type: ignore[assignment]
 
-        br_collapser = buildrequest.BuildRequestCollapser(self.master, [])
+        br_collapser = buildrequest.BuildRequestCollapser(self.master, [])  # type: ignore[arg-type]
         fn = br_collapser.getCollapseRequestsFn(self.bldr)
 
         if fn == buildrequest.BuildRequestCollapser._defaultCollapseRequestFn:
@@ -267,22 +260,20 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
 
     # canStartBuild
 
-    @defer.inlineCallbacks
-    def test_canStartBuild_no_constraints(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder()
+    async def test_canStartBuild_no_constraints(self) -> None:
+        await self.makeBuilder()
 
         wfb = mock.Mock()
         wfb.worker = FakeWorker('worker')
 
-        startable = yield self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
+        startable = await self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
         self.assertEqual(startable, True)
 
-        startable = yield self.bldr.canStartBuild(wfb, 101)  # type: ignore[arg-type]
+        startable = await self.bldr.canStartBuild(wfb, 101)  # type: ignore[arg-type]
         self.assertEqual(startable, True)
 
-    @defer.inlineCallbacks
-    def test_canStartBuild_config_canStartBuild_returns_value(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder()
+    async def test_canStartBuild_config_canStartBuild_returns_value(self) -> None:
+        await self.makeBuilder()
 
         def canStartBuild(
             bldr: builder.Builder, worker: AbstractWorkerForBuilder, breq: BuildRequest
@@ -296,19 +287,18 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
         wfb = mock.Mock()
         wfb.worker = FakeWorker('worker')
 
-        startable = yield self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
+        startable = await self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
         self.assertEqual(startable, True)
         canStartBuild.assert_called_with(self.bldr, wfb, 100)
         canStartBuild.reset_mock()
 
-        startable = yield self.bldr.canStartBuild(wfb, 101)  # type: ignore[arg-type]
+        startable = await self.bldr.canStartBuild(wfb, 101)  # type: ignore[arg-type]
         self.assertEqual(startable, False)
         canStartBuild.assert_called_with(self.bldr, wfb, 101)
         canStartBuild.reset_mock()
 
-    @defer.inlineCallbacks
-    def test_canStartBuild_config_canStartBuild_returns_deferred(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder()
+    async def test_canStartBuild_config_canStartBuild_returns_deferred(self) -> None:
+        await self.makeBuilder()
 
         wfb = mock.Mock()
         wfb.worker = FakeWorker('worker')
@@ -322,19 +312,18 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
 
         self.bldr.config.canStartBuild = canStartBuild  # type: ignore[union-attr]
 
-        startable = yield self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
+        startable = await self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
         self.assertEqual(startable, True)
         canStartBuild.assert_called_with(self.bldr, wfb, 100)
         canStartBuild.reset_mock()
 
-        startable = yield self.bldr.canStartBuild(wfb, 101)  # type: ignore[arg-type]
+        startable = await self.bldr.canStartBuild(wfb, 101)  # type: ignore[arg-type]
         self.assertEqual(startable, False)
         canStartBuild.assert_called_with(self.bldr, wfb, 101)
         canStartBuild.reset_mock()
 
-    @defer.inlineCallbacks
-    def test_canStartBuild_cant_acquire_locks_but_no_locks(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder()
+    async def test_canStartBuild_cant_acquire_locks_but_no_locks(self) -> None:
+        await self.makeBuilder()
 
         self.bldr.config.locks = [mock.Mock]  # type: ignore[union-attr]
         self.bldr.botmaster.getLockFromLockAccesses = mock.Mock(return_value=[])  # type: ignore[method-assign, union-attr]
@@ -343,12 +332,11 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
         wfb = mock.Mock()
         wfb.worker = FakeWorker('worker')
 
-        startable = yield self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
+        startable = await self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
         self.assertEqual(startable, True)
 
-    @defer.inlineCallbacks
-    def test_canStartBuild_with_locks(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder()
+    async def test_canStartBuild_with_locks(self) -> None:
+        await self.makeBuilder()
 
         self.bldr.config.locks = [mock.Mock]  # type: ignore[union-attr]
         self.bldr.botmaster.getLockFromLockAccesses = mock.Mock(  # type: ignore[method-assign, union-attr]
@@ -359,12 +347,11 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
         wfb = mock.Mock()
         wfb.worker = FakeWorker('worker')
 
-        startable = yield self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
+        startable = await self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
         self.assertEqual(startable, False)
 
-    @defer.inlineCallbacks
-    def test_canStartBuild_with_renderable_locks(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder()
+    async def test_canStartBuild_with_renderable_locks(self) -> None:
+        await self.makeBuilder()
 
         self.bldr.botmaster.getLockFromLockAccesses = mock.Mock(  # type: ignore[method-assign, union-attr]
             return_value=[(mock.Mock(), mock.Mock())]
@@ -386,14 +373,13 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
         with mock.patch(
             'buildbot.process.build.Build.setup_properties_known_before_build_starts', mock.Mock()
         ):
-            startable = yield self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
+            startable = await self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
             self.assertEqual(startable, False)
 
         self.assertTrue(renderedLocks[0])
 
-    @defer.inlineCallbacks
-    def test_canStartBuild_with_incompatible_latent_worker(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder()
+    async def test_canStartBuild_with_incompatible_latent_worker(self) -> None:
+        await self.makeBuilder()
 
         wfb = mock.Mock()
         wfb.worker = FakeLatentWorker(is_compatible_with_build=False)
@@ -401,14 +387,13 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
         with mock.patch(
             'buildbot.process.build.Build.setup_properties_known_before_build_starts', mock.Mock()
         ):
-            startable = yield self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
+            startable = await self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
         self.assertFalse(startable)
 
-    @defer.inlineCallbacks
-    def test_canStartBuild_with_renderable_locks_with_compatible_latent_worker(
+    async def test_canStartBuild_with_renderable_locks_with_compatible_latent_worker(
         self,
-    ) -> InlineCallbacksType[None]:
-        yield self.makeBuilder()
+    ) -> None:
+        await self.makeBuilder()
 
         self.bldr.config.locks = [mock.Mock]  # type: ignore[union-attr]
         self.bldr.botmaster.getLockFromLockAccesses = mock.Mock(  # type: ignore[method-assign, union-attr]
@@ -431,15 +416,14 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
         with mock.patch(
             'buildbot.process.build.Build.setup_properties_known_before_build_starts', mock.Mock()
         ):
-            startable = yield self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
+            startable = await self.bldr.canStartBuild(wfb, 100)  # type: ignore[arg-type]
             self.assertEqual(startable, False)
         self.assertFalse(startable)
         self.assertTrue(rendered_locks[0])
 
-    @defer.inlineCallbacks
-    def test_canStartBuild_enforceChosenWorker(self) -> InlineCallbacksType[None]:
+    async def test_canStartBuild_enforceChosenWorker(self) -> None:
         """enforceChosenWorker rejects and accepts builds"""
-        yield self.makeBuilder()
+        await self.makeBuilder()
 
         self.bldr.config.canStartBuild = builder.enforceChosenWorker  # type: ignore[union-attr]
 
@@ -450,48 +434,46 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
 
         # no worker requested
         breq.properties = {}
-        result = yield self.bldr.canStartBuild(workerforbuilder, breq)
+        result = await self.bldr.canStartBuild(workerforbuilder, breq)
         self.assertIdentical(True, result)
 
         # worker requested as the right one
         breq.properties = {'workername': 'worker5'}
-        result = yield self.bldr.canStartBuild(workerforbuilder, breq)
+        result = await self.bldr.canStartBuild(workerforbuilder, breq)
         self.assertIdentical(True, result)
 
         # worker requested as the wrong one
         breq.properties = {'workername': 'worker4'}
-        result = yield self.bldr.canStartBuild(workerforbuilder, breq)
+        result = await self.bldr.canStartBuild(workerforbuilder, breq)
         self.assertIdentical(False, result)
 
         # worker set to non string value gets skipped
         breq.properties = {'workername': 0}
-        result = yield self.bldr.canStartBuild(workerforbuilder, breq)
+        result = await self.bldr.canStartBuild(workerforbuilder, breq)
         self.assertIdentical(True, result)
 
     # other methods
 
-    @defer.inlineCallbacks
-    def test_getBuilderId(self) -> InlineCallbacksType[None]:
+    async def test_getBuilderId(self) -> None:
         self.factory = factory.BuildFactory()
-        self.master = yield fakemaster.make_master(self, wantData=True)
+        self.master = await fakemaster.make_master(self, wantData=True)
         # only include the necessary required config, plus user-requested
         self.bldr = builder.Builder('bldr')
-        self.bldr.master = self.master
-        self.master.data.updates.findBuilderId = fbi = mock.Mock()
+        self.bldr.master = self.master  # type: ignore[assignment]
+        self.master.data.updates.findBuilderId = fbi = mock.Mock()  # type: ignore[method-assign]
         fbi.return_value = defer.succeed(13)
 
-        builderid = yield self.bldr.getBuilderId()
+        builderid = await self.bldr.getBuilderId()
         self.assertEqual(builderid, 13)
         fbi.assert_called_with('bldr')
         fbi.reset_mock()
 
-        builderid = yield self.bldr.getBuilderId()
+        builderid = await self.bldr.getBuilderId()
         self.assertEqual(builderid, 13)
         fbi.assert_not_called()
 
-    @defer.inlineCallbacks
-    def test_expectations_deprecated(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder()
+    async def test_expectations_deprecated(self) -> None:
+        await self.makeBuilder()
 
         with assertProducesWarning(
             Warning, message_pattern="'Builder.expectations' is deprecated."
@@ -500,36 +482,33 @@ class TestBuilder(TestReactorMixin, BuilderMixin, unittest.TestCase):
 
         self.assertIdentical(deprecated, None)
 
-    @defer.inlineCallbacks
-    def test_defaultProperties(self) -> InlineCallbacksType[None]:
+    async def test_defaultProperties(self) -> None:
         props = Properties()
         props.setProperty('foo', 1, 'Scheduler')
         props.setProperty('bar', 'bleh', 'Change')
 
-        yield self.makeBuilder(defaultProperties={'bar': 'onoes', 'cuckoo': 42})
+        await self.makeBuilder(defaultProperties={'bar': 'onoes', 'cuckoo': 42})
 
-        yield self.bldr.setup_properties(props)
+        await self.bldr.setup_properties(props)
 
         self.assertEqual(props.getProperty('bar'), 'bleh')
         self.assertEqual(props.getProperty('cuckoo'), 42)
 
 
 class TestGetBuilderId(TestReactorMixin, BuilderMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpBuilderMixin()
+        await self.setUpBuilderMixin()
 
-    @defer.inlineCallbacks
-    def test_getBuilderId(self) -> InlineCallbacksType[None]:
+    async def test_getBuilderId(self) -> None:
         # noReconfig because reconfigService calls getBuilderId, and we haven't
         # set up the mock findBuilderId yet.
-        yield self.makeBuilder(name='b1', noReconfig=True)
-        fbi = self.master.data.updates.findBuilderId = mock.Mock(name='fbi')
+        self.makeBuilder(name='b1', noReconfig=True)
+        fbi = self.master.data.updates.findBuilderId = mock.Mock(name='fbi')  # type: ignore[method-assign]
         fbi.side_effect = lambda name: defer.succeed(13)
         # call twice..
-        self.assertEqual((yield self.bldr.getBuilderId()), 13)
-        self.assertEqual((yield self.bldr.getBuilderId()), 13)
+        self.assertEqual(await self.bldr.getBuilderId(), 13)
+        self.assertEqual(await self.bldr.getBuilderId(), 13)
         # and see that fbi was only called once
         fbi.assert_called_once_with('b1')
         # check that the name was unicodified
@@ -538,10 +517,9 @@ class TestGetBuilderId(TestReactorMixin, BuilderMixin, unittest.TestCase):
 
 
 class TestGetOldestRequestTime(TestReactorMixin, BuilderMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpBuilderMixin()
+        await self.setUpBuilderMixin()
 
         # a collection of rows that would otherwise clutter up every test
         master_id = fakedb.FakeDBConnector.MASTER_ID
@@ -561,33 +539,29 @@ class TestGetOldestRequestTime(TestReactorMixin, BuilderMixin, unittest.TestCase
             fakedb.BuildRequestClaim(brid=444, masterid=master_id, claimed_at=2501),
             fakedb.BuildRequest(id=555, submitted_at=2800, builderid=182, buildsetid=11),
         ]
-        yield self.master.db.insert_test_data(self.base_rows)
+        await self.master.db.insert_test_data(self.base_rows)
 
-    @defer.inlineCallbacks
-    def test_gort_unclaimed(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder(name='bldr1')
-        rqtime = yield self.bldr.getOldestRequestTime()
+    async def test_gort_unclaimed(self) -> None:
+        await any_to_async(self.makeBuilder(name='bldr1'))
+        rqtime = await self.bldr.getOldestRequestTime()
         self.assertEqual(rqtime, epoch2datetime(1000))
 
-    @defer.inlineCallbacks
-    def test_gort_bldr_name_not_identifier(self) -> InlineCallbacksType[None]:
+    async def test_gort_bldr_name_not_identifier(self) -> None:
         # this is a regression test for #2940
-        yield self.makeBuilder(name='foo@bar')
-        rqtime = yield self.bldr.getOldestRequestTime()
+        await any_to_async(self.makeBuilder(name='foo@bar'))
+        rqtime = await self.bldr.getOldestRequestTime()
         self.assertEqual(rqtime, epoch2datetime(2800))
 
-    @defer.inlineCallbacks
-    def test_gort_all_claimed(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder(name='bldr2')
-        rqtime = yield self.bldr.getOldestRequestTime()
+    async def test_gort_all_claimed(self) -> None:
+        await any_to_async(self.makeBuilder(name='bldr2'))
+        rqtime = await self.bldr.getOldestRequestTime()
         self.assertEqual(rqtime, None)
 
 
 class TestGetNewestCompleteTime(TestReactorMixin, BuilderMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpBuilderMixin()
+        await self.setUpBuilderMixin()
 
         # a collection of rows that would otherwise clutter up every test
         master_id = fakedb.FakeDBConnector.MASTER_ID
@@ -610,26 +584,23 @@ class TestGetNewestCompleteTime(TestReactorMixin, BuilderMixin, unittest.TestCas
             fakedb.BuildRequest(id=444, submitted_at=2500, builderid=78, buildsetid=11),
             fakedb.BuildRequestClaim(brid=444, masterid=master_id, claimed_at=2501),
         ]
-        yield self.master.db.insert_test_data(self.base_rows)
+        await self.master.db.insert_test_data(self.base_rows)
 
-    @defer.inlineCallbacks
-    def test_gnct_completed(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder(name='bldr1')
-        rqtime = yield self.bldr.getNewestCompleteTime()
+    async def test_gnct_completed(self) -> None:
+        await any_to_async(self.makeBuilder(name='bldr1'))
+        rqtime = await self.bldr.getNewestCompleteTime()
         self.assertEqual(rqtime, epoch2datetime(4000))
 
-    @defer.inlineCallbacks
-    def test_gnct_no_completed(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder(name='bldr2')
-        rqtime = yield self.bldr.getNewestCompleteTime()
+    async def test_gnct_no_completed(self) -> None:
+        await any_to_async(self.makeBuilder(name='bldr2'))
+        rqtime = await self.bldr.getNewestCompleteTime()
         self.assertEqual(rqtime, None)
 
 
 class TestGetHighestPriority(TestReactorMixin, BuilderMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpBuilderMixin()
+        await self.setUpBuilderMixin()
 
         # a collection of rows that would otherwise clutter up every test
         master_id = fakedb.FakeDBConnector.MASTER_ID
@@ -650,37 +621,35 @@ class TestGetHighestPriority(TestReactorMixin, BuilderMixin, unittest.TestCase):
             fakedb.BuildRequest(id=555, submitted_at=2500, builderid=78, buildsetid=11),
             fakedb.BuildRequestClaim(brid=555, masterid=master_id, claimed_at=2501),
         ]
-        yield self.master.db.insert_test_data(self.base_rows)
+        await self.master.db.insert_test_data(self.base_rows)
 
-    @defer.inlineCallbacks
-    def test_ghp_unclaimed(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder(name='bldr1')
-        priority = yield self.bldr.get_highest_priority()
+    async def test_ghp_unclaimed(self) -> None:
+        await any_to_async(self.makeBuilder(name='bldr1'))
+        priority = await self.bldr.get_highest_priority()
         self.assertEqual(priority, 5)
 
-    @defer.inlineCallbacks
-    def test_ghp_all_claimed(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder(name='bldr2')
-        priority = yield self.bldr.get_highest_priority()
+    async def test_ghp_all_claimed(self) -> None:
+        await any_to_async(self.makeBuilder(name='bldr2'))
+        priority = await self.bldr.get_highest_priority()
         self.assertEqual(priority, None)
 
 
 class TestReconfig(TestReactorMixin, BuilderMixin, unittest.TestCase):
     """Tests that a reconfig properly updates all attributes"""
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpBuilderMixin()
+        await self.setUpBuilderMixin()
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Project(id=301, name='old_project'),
             fakedb.Project(id=302, name='new_project'),
         ])
 
-    @defer.inlineCallbacks
-    def test_reconfig(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder(description="Old", project="old_project", tags=["OldTag"])
+    async def test_reconfig(self) -> None:
+        await any_to_async(
+            self.makeBuilder(description="Old", project="old_project", tags=["OldTag"])
+        )
         new_builder_config = config.BuilderConfig(**self.config_args)
         new_builder_config.description = "New"
         new_builder_config.project = "new_project"
@@ -688,12 +657,12 @@ class TestReconfig(TestReactorMixin, BuilderMixin, unittest.TestCase):
 
         mastercfg = MasterConfig()
         mastercfg.builders = [new_builder_config]
-        yield self.bldr.reconfigServiceWithBuildbotConfig(mastercfg)
+        await self.bldr.reconfigServiceWithBuildbotConfig(mastercfg)
 
         # check that the reconfig grabbed a builderid
         self.assertIsNotNone(self.bldr._builderid)
 
-        builder_dict = yield self.master.data.get(('builders', self.bldr._builderid))
+        builder_dict = await self.master.data.get(('builders', self.bldr._builderid))  # type: ignore[arg-type]
         self.assertEqual(builder_dict['description'], 'New')
         self.assertEqual(builder_dict['projectid'], 302)
         self.assertEqual(builder_dict['tags'], ['NewTag'])
@@ -705,16 +674,17 @@ class TestReconfig(TestReactorMixin, BuilderMixin, unittest.TestCase):
         ('only_project', 'Old', 'new_project', ['OldTag'], 302),
         ('only_tags', 'Old', 'old_project', ['NewTag'], 301),
     ])
-    @defer.inlineCallbacks
-    def test_reconfig_changed(
+    async def test_reconfig_changed(
         self,
         name: str,
         new_desc: str,
         new_project: str,
         new_tags: list[str],
         expect_project_id: int,
-    ) -> InlineCallbacksType[None]:
-        yield self.makeBuilder(description="Old", project='old_project', tags=["OldTag"])
+    ) -> None:
+        await any_to_async(
+            self.makeBuilder(description="Old", project='old_project', tags=["OldTag"])
+        )
         new_builder_config = config.BuilderConfig(**self.config_args)
         new_builder_config.description = new_desc
         new_builder_config.tags = new_tags
@@ -724,29 +694,30 @@ class TestReconfig(TestReactorMixin, BuilderMixin, unittest.TestCase):
         mastercfg.builders = [new_builder_config]
 
         builder_updates = []
-        self.master.data.updates.updateBuilderInfo = (
-            lambda builderid, desc, desc_format, desc_html, projectid, tags: (
-                builder_updates.append((builderid, desc, desc_format, desc_html, projectid, tags))
+        self.master.data.updates.updateBuilderInfo = (  # type: ignore[method-assign]
+            lambda builderid, desc, desc_format, desc_html, projectid, tags: (  # type: ignore[assignment]
+                builder_updates.append((builderid, desc, desc_format, desc_html, projectid, tags))  # type: ignore[return-value]
             )
         )
 
-        yield self.bldr.reconfigServiceWithBuildbotConfig(mastercfg)
+        await self.bldr.reconfigServiceWithBuildbotConfig(mastercfg)
         self.assertEqual(builder_updates, [(1, new_desc, None, None, expect_project_id, new_tags)])
 
-    @defer.inlineCallbacks
-    def test_does_not_reconfig_identical(self) -> InlineCallbacksType[None]:
-        yield self.makeBuilder(description="Old", project="old_project", tags=["OldTag"])
+    async def test_does_not_reconfig_identical(self) -> None:
+        await any_to_async(
+            self.makeBuilder(description="Old", project="old_project", tags=["OldTag"])
+        )
         new_builder_config = config.BuilderConfig(**self.config_args)
 
         mastercfg = MasterConfig()
         mastercfg.builders = [new_builder_config]
 
         builder_updates = []
-        self.master.data.updates.updateBuilderInfo = (
-            lambda builderid, desc, desc_format, desc_html, projectid, tags: (
-                builder_updates.append((builderid, desc, desc_format, desc_html, projectid, tags))
+        self.master.data.updates.updateBuilderInfo = (  # type: ignore[method-assign]
+            lambda builderid, desc, desc_format, desc_html, projectid, tags: (  # type: ignore[assignment]
+                builder_updates.append((builderid, desc, desc_format, desc_html, projectid, tags))  # type: ignore[return-value]
             )
         )
 
-        yield self.bldr.reconfigServiceWithBuildbotConfig(mastercfg)
+        await self.bldr.reconfigServiceWithBuildbotConfig(mastercfg)
         self.assertEqual(builder_updates, [])

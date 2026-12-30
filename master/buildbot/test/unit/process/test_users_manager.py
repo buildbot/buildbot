@@ -15,18 +15,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from unittest import mock
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.config.master import MasterConfig
 from buildbot.process.users import manager
 from buildbot.util import service
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeUserManager(service.AsyncMultiService):
@@ -42,19 +37,18 @@ class TestUserManager(unittest.TestCase):
 
         self.config = MasterConfig()
 
-    @defer.inlineCallbacks
-    def test_reconfigServiceWithBuildbotConfig(self) -> InlineCallbacksType[None]:
+    async def test_reconfigServiceWithBuildbotConfig(self) -> None:
         # add a user manager
         um1 = FakeUserManager()
         self.config.user_managers = [um1]
 
-        yield self.umm.reconfigServiceWithBuildbotConfig(self.config)
+        await self.umm.reconfigServiceWithBuildbotConfig(self.config)
 
         self.assertTrue(um1.running)
         self.assertIdentical(um1.master, self.master)
 
         # and back to nothing
         self.config.user_managers = []
-        yield self.umm.reconfigServiceWithBuildbotConfig(self.config)
+        await self.umm.reconfigServiceWithBuildbotConfig(self.config)
 
         self.assertIdentical(um1.master, None)

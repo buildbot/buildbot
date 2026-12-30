@@ -36,17 +36,15 @@ if TYPE_CHECKING:
 
     from buildbot.process.log import PlainLog
     from buildbot.process.log import StreamLog
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class Tests(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantData=True)
+        self.master = await fakemaster.make_master(self, wantData=True)
 
         master_id = fakedb.FakeDBConnector.MASTER_ID
-        self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=master_id),
             fakedb.Worker(id=47),
             fakedb.Buildset(id=20),
@@ -58,20 +56,18 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.Step(id=27, buildid=30, number=1, name='make'),
         ])
 
-    @defer.inlineCallbacks
-    def makeLog(
+    async def makeLog(
         self,
         type: str,
         logEncoding: str = 'utf-8',
         cleanup_text: Callable[[str], str] | None = None,
-    ) -> InlineCallbacksType[log.Log]:
-        logid = yield self.master.data.updates.addLog(stepid=27, name='testlog', type=str(type))
+    ) -> log.Log:
+        logid = await self.master.data.updates.addLog(stepid=27, name='testlog', type=str(type))
         return log.Log.new(self.master, 'testlog', type, logid, logEncoding, cleanup_text)
 
-    @defer.inlineCallbacks
-    def test_creation(self) -> InlineCallbacksType[None]:
+    async def test_creation(self) -> None:
         for type in 'ths':
-            yield self.makeLog(type)
+            await self.makeLog(type)
 
     def test_logDecodeFunctionFromConfig(self) -> None:
         otilde = '\u00f5'
@@ -90,18 +86,17 @@ class Tests(TestReactorMixin, unittest.TestCase):
         f = log.Log._decoderFromString(lambda s: str(s[::-1]))
         self.assertEqual(f('abc'), 'cba')  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_updates_plain(self) -> InlineCallbacksType[None]:
-        _log = yield self.makeLog('t')
+    async def test_updates_plain(self) -> None:
+        _log = await self.makeLog('t')
 
-        _log.addContent('hello\n')
-        _log.addContent('hello ')
-        _log.addContent('cruel ')
-        _log.addContent('world\nthis is a second line')  # unfinished
-        yield _log.finish()
+        _log.addContent('hello\n')  # type: ignore[attr-defined]
+        _log.addContent('hello ')  # type: ignore[attr-defined]
+        _log.addContent('cruel ')  # type: ignore[attr-defined]
+        _log.addContent('world\nthis is a second line')  # type: ignore[attr-defined]  # unfinished
+        await _log.finish()
 
-        log_data = yield self.master.data.get(('logs', _log.logid))
-        log_content = yield self.master.data.get(('logs', _log.logid, 'contents'))
+        log_data = await self.master.data.get(('logs', _log.logid))
+        log_content = await self.master.data.get(('logs', _log.logid, 'contents'))
 
         self.assertEqual(
             log_data,
@@ -119,99 +114,93 @@ class Tests(TestReactorMixin, unittest.TestCase):
             log_content['content'], 'hello\nhello cruel world\nthis is a second line\n'
         )
 
-    @defer.inlineCallbacks
-    def test_updates_different_encoding(self) -> InlineCallbacksType[None]:
-        _log = yield self.makeLog('t', logEncoding='latin-1')
+    async def test_updates_different_encoding(self) -> None:
+        _log = await self.makeLog('t', logEncoding='latin-1')
         # 0xa2 is latin-1 encoding for CENT SIGN
-        _log.addContent('$ and \xa2\n')
-        yield _log.finish()
+        _log.addContent('$ and \xa2\n')  # type: ignore[attr-defined]
+        await _log.finish()
 
-        log_content = yield self.master.data.get(('logs', _log.logid, 'contents'))
+        log_content = await self.master.data.get(('logs', _log.logid, 'contents'))
         self.assertEqual(log_content['content'], '$ and \N{CENT SIGN}\n')
 
-    @defer.inlineCallbacks
-    def test_updates_unicode_input(self) -> InlineCallbacksType[None]:
-        _log = yield self.makeLog('t', logEncoding='something-invalid')
-        _log.addContent('\N{SNOWMAN}\n')
-        yield _log.finish()
+    async def test_updates_unicode_input(self) -> None:
+        _log = await self.makeLog('t', logEncoding='something-invalid')
+        _log.addContent('\N{SNOWMAN}\n')  # type: ignore[attr-defined]
+        await _log.finish()
 
-        log_content = yield self.master.data.get(('logs', _log.logid, 'contents'))
+        log_content = await self.master.data.get(('logs', _log.logid, 'contents'))
         self.assertEqual(log_content['content'], '\N{SNOWMAN}\n')
 
-    @defer.inlineCallbacks
-    def test_subscription_plain(self) -> InlineCallbacksType[None]:
-        _log = yield self.makeLog('t')
+    async def test_subscription_plain(self) -> None:
+        _log = await self.makeLog('t')
         calls = []
         _log.subscribe(lambda stream, content: calls.append((stream, content)))
         self.assertEqual(calls, [])
 
-        yield _log.addContent('hello\n')
+        await _log.addContent('hello\n')  # type: ignore[attr-defined]
         self.assertEqual(calls, [(None, 'hello\n')])
         calls = []
 
-        yield _log.addContent('hello ')
+        await _log.addContent('hello ')  # type: ignore[attr-defined]
         self.assertEqual(calls, [])
-        yield _log.addContent('cruel ')
+        await _log.addContent('cruel ')  # type: ignore[attr-defined]
         self.assertEqual(calls, [])
-        yield _log.addContent('world\nthis is a second line\n')
+        await _log.addContent('world\nthis is a second line\n')  # type: ignore[attr-defined]
         self.assertEqual(calls, [(None, 'hello cruel world\nthis is a second line\n')])
         calls = []
 
-        yield _log.finish()
+        await _log.finish()
         self.assertEqual(calls, [(None, None)])
 
-    @defer.inlineCallbacks
-    def test_subscription_unsubscribe(self) -> InlineCallbacksType[None]:
-        _log = yield self.makeLog('t')
+    async def test_subscription_unsubscribe(self) -> None:
+        _log = await self.makeLog('t')
         sub_fn = mock.Mock()
         sub = _log.subscribe(sub_fn)
         sub.unsubscribe()
-        yield _log.finish()
+        await _log.finish()
         sub_fn.assert_not_called()
 
-    @defer.inlineCallbacks
-    def test_subscription_stream(self) -> InlineCallbacksType[None]:
-        _log = yield self.makeLog('s')
+    async def test_subscription_stream(self) -> None:
+        _log = await self.makeLog('s')
         calls = []
         _log.subscribe(lambda stream, content: calls.append((stream, content)))
         self.assertEqual(calls, [])
 
-        yield _log.addStdout('hello\n')
+        await _log.addStdout('hello\n')  # type: ignore[attr-defined]
         self.assertEqual(calls, [('o', 'hello\n')])
         calls = []
 
-        yield _log.addStdout('hello ')
+        await _log.addStdout('hello ')  # type: ignore[attr-defined]
         self.assertEqual(calls, [])
-        yield _log.addStdout('cruel ')
+        await _log.addStdout('cruel ')  # type: ignore[attr-defined]
         self.assertEqual(calls, [])
-        yield _log.addStderr('!!\n')
+        await _log.addStderr('!!\n')  # type: ignore[attr-defined]
         self.assertEqual(calls, [('e', '!!\n')])
         calls = []
 
-        yield _log.addHeader('**\n')
+        await _log.addHeader('**\n')  # type: ignore[attr-defined]
         self.assertEqual(calls, [('h', '**\n')])
         calls = []
 
-        yield _log.addStdout('world\nthis is a second line')  # unfinished
+        await _log.addStdout('world\nthis is a second line')  # type: ignore[attr-defined]  # unfinished
         self.assertEqual(calls, [('o', 'hello cruel world\n')])
         calls = []
 
-        yield _log.finish()
+        await _log.finish()
         self.assertEqual(calls, [('o', 'this is a second line\n'), (None, None)])
 
-    @defer.inlineCallbacks
-    def test_updates_stream(self) -> InlineCallbacksType[None]:
-        _log = yield self.makeLog('s')
+    async def test_updates_stream(self) -> None:
+        _log = await self.makeLog('s')
 
-        _log.addStdout('out1\n')
-        _log.addStdout('out2 ')
-        _log.addStderr('err2\n')
-        _log.addStdout('out3\n')
-        _log.addStderr('err3')  # unfinished
-        yield _log.finish()
+        _log.addStdout('out1\n')  # type: ignore[attr-defined]
+        _log.addStdout('out2 ')  # type: ignore[attr-defined]
+        _log.addStderr('err2\n')  # type: ignore[attr-defined]
+        _log.addStdout('out3\n')  # type: ignore[attr-defined]
+        _log.addStderr('err3')  # type: ignore[attr-defined]  # unfinished
+        await _log.finish()
 
-        log_data = yield self.master.data.get(('logs', _log.logid))
-        log_content = yield self.master.data.get(('logs', _log.logid, 'contents'))
+        log_data = await self.master.data.get(('logs', _log.logid))
+        log_content = await self.master.data.get(('logs', _log.logid, 'contents'))
 
         self.assertEqual(
             log_data,
@@ -227,19 +216,18 @@ class Tests(TestReactorMixin, unittest.TestCase):
         )
         self.assertEqual(log_content['content'], 'oout1\neerr2\noout2 out3\neerr3\n')
 
-    @defer.inlineCallbacks
-    def test_updates_flush(self) -> InlineCallbacksType[None]:
-        _log = yield self.makeLog('s')
+    async def test_updates_flush(self) -> None:
+        _log = await self.makeLog('s')
 
-        _log.addStdout('out1\n')
-        _log.addStdout('out2 ')
-        _log.addStderr('err2\n')
-        _log.addStdout('out3')
-        _log.addStderr('err3')  # unfinished
-        yield _log.flush()
+        _log.addStdout('out1\n')  # type: ignore[attr-defined]
+        _log.addStdout('out2 ')  # type: ignore[attr-defined]
+        _log.addStderr('err2\n')  # type: ignore[attr-defined]
+        _log.addStdout('out3')  # type: ignore[attr-defined]
+        _log.addStderr('err3')  # type: ignore[attr-defined]  # unfinished
+        await _log.flush()
 
-        log_data = yield self.master.data.get(('logs', _log.logid))
-        log_content = yield self.master.data.get(('logs', _log.logid, 'contents'))
+        log_data = await self.master.data.get(('logs', _log.logid))
+        log_content = await self.master.data.get(('logs', _log.logid, 'contents'))
 
         self.assertEqual(
             log_data,
@@ -309,12 +297,11 @@ class Tests(TestReactorMixin, unittest.TestCase):
         plain_content = await self.master.data.get(('logs', plain_log.logid, 'contents'))
         self.assertEqual(plain_content['content'], '<name>\n')
 
-    @defer.inlineCallbacks
-    def test_unyielded_finish(self) -> InlineCallbacksType[None]:
-        _log = yield self.makeLog('s')
-        _log.finish()
+    async def test_unyielded_finish(self) -> None:
+        _log = await self.makeLog('s')
+        await _log.finish()
         with self.assertRaises(AssertionError):
-            yield _log.finish()
+            await _log.finish()
 
 
 class InterfaceTests(interfaces.InterfaceTests):
@@ -410,40 +397,37 @@ class TestErrorRaised(unittest.TestCase):
         self.patch(testedLog, 'addRawLines', addRawLines)
         return testedLog
 
-    @defer.inlineCallbacks
-    def testErrorOnStreamLog(self) -> InlineCallbacksType[None]:
+    async def testErrorOnStreamLog(self) -> None:
         tested_log = self.instrumentTestedLoggerForError(
             log.StreamLog(mock.Mock(name='master'), 'stdio', 's', 101, str)
         )
 
         correct_error_raised = False
         try:
-            yield tested_log.addStdout('msg\n')  # type: ignore[union-attr]
+            await tested_log.addStdout('msg\n')  # type: ignore[union-attr]
         except Exception as e:
             correct_error_raised = 'DB has gone away' in str(e)
         self.assertTrue(correct_error_raised)
 
-    @defer.inlineCallbacks
-    def testErrorOnPlainLog(self) -> InlineCallbacksType[None]:
+    async def testErrorOnPlainLog(self) -> None:
         tested_log = self.instrumentTestedLoggerForError(
             log.PlainLog(mock.Mock(name='master'), 'stdio', 's', 101, str)
         )
         correct_error_raised = False
         try:
-            yield tested_log.addContent('msg\n')  # type: ignore[union-attr]
+            await tested_log.addContent('msg\n')  # type: ignore[union-attr]
         except Exception as e:
             correct_error_raised = 'DB has gone away' in str(e)
         self.assertTrue(correct_error_raised)
 
-    @defer.inlineCallbacks
-    def testErrorOnPlainLogFlush(self) -> InlineCallbacksType[None]:
+    async def testErrorOnPlainLogFlush(self) -> None:
         tested_log = self.instrumentTestedLoggerForError(
             log.PlainLog(mock.Mock(name='master'), 'stdio', 's', 101, str)
         )
         correct_error_raised = False
         try:
-            yield tested_log.addContent('msg')  # type: ignore[union-attr]
-            yield tested_log.finish()
+            await tested_log.addContent('msg')  # type: ignore[union-attr]
+            await tested_log.finish()
         except Exception as e:
             correct_error_raised = 'DB has gone away' in str(e)
         self.assertTrue(correct_error_raised)
