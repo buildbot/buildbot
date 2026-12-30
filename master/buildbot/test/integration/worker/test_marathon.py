@@ -21,8 +21,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 from unittest.case import SkipTest
 
-from twisted.internet import defer
-
 from buildbot.config import BuilderConfig
 from buildbot.plugins import schedulers
 from buildbot.plugins import steps
@@ -34,7 +32,6 @@ from buildbot.worker.marathon import MarathonLatentWorker
 if TYPE_CHECKING:
     from buildbot.interfaces import IBuildStepFactory
     from buildbot.process.buildstep import BuildStep
-    from buildbot.util.twisted import InlineCallbacksType
 
 # This integration test creates a master and marathon worker environment,
 # It requires environment variable set to your marathon hosting.
@@ -62,10 +59,9 @@ class MarathonMaster(RunMasterBase):
                 " is with url to Marathon api "
             )
 
-    @defer.inlineCallbacks
-    def setup_config(
+    async def setup_config(
         self, num_concurrent: int, extra_steps: list[BuildStep | IBuildStepFactory] | None = None
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         if extra_steps is None:
             extra_steps = []
         c = {}
@@ -125,14 +121,13 @@ class MarathonMaster(RunMasterBase):
         else:
             c['protocols'] = {"pb": {"port": "tcp:0"}}  # type: ignore[assignment]
 
-        yield self.setup_master(c, startWorker=False)
+        await self.setup_master(c, startWorker=False)
 
-    @defer.inlineCallbacks
-    def test_trigger(self) -> InlineCallbacksType[None]:
-        yield self.setup_master(num_concurrent=NUM_CONCURRENT)  # type: ignore[call-arg]
-        yield self.doForceBuild()
+    async def test_trigger(self) -> None:
+        await self.setup_master(num_concurrent=NUM_CONCURRENT)  # type: ignore[call-arg]
+        await self.doForceBuild()
 
-        builds = yield self.master.data.get(("builds",))
+        builds = await self.master.data.get(("builds",))
         # if there are some retry, there will be more builds
         self.assertEqual(len(builds), 1 + NUM_CONCURRENT)
         for b in builds:

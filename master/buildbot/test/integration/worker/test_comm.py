@@ -48,7 +48,6 @@ from buildbot.worker.protocols.manager.pb import PBManager
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from buildbot.util.twisted import InlineCallbacksType
     from buildbot.worker.base import AbstractWorker
     from buildbot.worker.protocols.pb import Connection
 
@@ -148,9 +147,9 @@ class FakeBuilder(builder.Builder):
 
 
 class MyWorker(worker.Worker):
-    def attached(self, conn: Connection) -> InlineCallbacksType[None]:  # type: ignore[override]
+    def attached(self, conn: Connection) -> defer.Deferred[None]:  # type: ignore[override]
         self.detach_d: defer.Deferred[None] = defer.Deferred()
-        return super().attached(conn)  # type: ignore[return-value]
+        return super().attached(conn)
 
     @async_to_deferred
     async def detached(self) -> None:
@@ -180,28 +179,27 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
                     from worker to master
     """
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantData=True, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantMq=True, wantData=True, wantDb=True)
 
         # set the worker port to a loopback address with unspecified
         # port
-        self.pbmanager = self.master.pbmanager = PBManager()
-        yield self.pbmanager.setServiceParent(self.master)
+        self.pbmanager = self.master.pbmanager = PBManager()  # type: ignore[assignment]
+        await self.pbmanager.setServiceParent(self.master)
 
         # remove the fakeServiceParent from fake service hierarchy, and replace
         # by a real one
-        yield self.master.workers.disownServiceParent()
-        self.workers = self.master.workers = workermanager.WorkerManager(self.master)
-        yield self.workers.setServiceParent(self.master)
+        await self.master.workers.disownServiceParent()
+        self.workers = self.master.workers = workermanager.WorkerManager(self.master)  # type: ignore[arg-type, assignment]
+        await self.workers.setServiceParent(self.master)
 
         self.botmaster = botmaster.BotMaster()
-        yield self.botmaster.setServiceParent(self.master)
+        await self.botmaster.setServiceParent(self.master)
 
-        self.master.botmaster = self.botmaster
-        self.master.data.updates.workerConfigured = lambda *a, **k: None
-        yield self.master.startService()
+        self.master.botmaster = self.botmaster  # type: ignore[assignment]
+        self.master.data.updates.workerConfigured = lambda *a, **k: None  # type: ignore[method-assign]
+        await self.master.startService()
 
         self.buildworker = None
         self.port = None
@@ -216,8 +214,7 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
         self.server_connection_string = "tcp:0:interface=127.0.0.1"
         self.client_connection_string_tpl = "tcp:host=127.0.0.1:port={port}"
 
-        @defer.inlineCallbacks
-        def cleanup() -> InlineCallbacksType[None]:
+        async def cleanup() -> None:
             if self.broker:
                 del self.broker
             if self.endpoint:
@@ -233,12 +230,11 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
             if self.buildworker and self.buildworker.detach_d:
                 deferreds.append(self.buildworker.detach_d)
 
-            yield defer.gatherResults(deferreds, consumeErrors=True)
+            await defer.gatherResults(deferreds, consumeErrors=True)
 
         self.addCleanup(cleanup)
 
-    @defer.inlineCallbacks
-    def addWorker(self, **kwargs: Any) -> InlineCallbacksType[None]:
+    async def addWorker(self, **kwargs: Any) -> None:
         """
         Create a master-side worker instance and add it to the BotMaster
 
@@ -256,8 +252,8 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
             )
         ]
 
-        yield self.botmaster.reconfigServiceWithBuildbotConfig(new_config)
-        yield self.workers.reconfigServiceWithBuildbotConfig(new_config)
+        await self.botmaster.reconfigServiceWithBuildbotConfig(new_config)
+        await self.workers.reconfigServiceWithBuildbotConfig(new_config)
 
         # as part of the reconfig, the worker registered with the pbmanager, so
         # get the port it was assigned
@@ -342,19 +338,18 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
         await task.deferLater(reactor, 0, lambda: None)  # type: ignore[arg-type]
         await self.assertFailure(login_d, pb.PBConnectionLost)
 
-    @defer.inlineCallbacks
-    def test_connect_disconnect(self) -> InlineCallbacksType[None]:
+    async def test_connect_disconnect(self) -> None:
         """Test a single worker connecting and disconnecting."""
-        yield self.addWorker()
+        await self.addWorker()
 
         # connect
-        worker = yield self.connectWorker()
+        worker = await self.connectWorker()
 
         # disconnect
         self.workerSideDisconnect(worker)
 
         # wait for the resulting detach
-        yield worker.waitForDetach()
+        await worker.waitForDetach()
 
     def useTls(self) -> None:
         """Use TLS or SSL endpoints.
@@ -379,25 +374,23 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
         )
         self.client_connection_string_tpl = "ssl:host=127.0.0.1:port={port}"
 
-    @defer.inlineCallbacks
-    def test_tls_connect_disconnect(self) -> InlineCallbacksType[None]:
+    async def test_tls_connect_disconnect(self) -> None:
         """Test with TLS or SSL endpoint."""
         self.useTls()
-        yield self.addWorker()
+        await self.addWorker()
 
         # connect
-        worker = yield self.connectWorker()
+        worker = await self.connectWorker()
 
         # disconnect
         self.workerSideDisconnect(worker)
 
         # wait for the resulting detach
-        yield worker.waitForDetach()
+        await worker.waitForDetach()
 
-    @defer.inlineCallbacks
-    def test_worker_info(self) -> InlineCallbacksType[None]:
-        yield self.addWorker()
-        worker = yield self.connectWorker()
+    async def test_worker_info(self) -> None:
+        await self.addWorker()
+        worker = await self.connectWorker()
         props = self.buildworker.info  # type: ignore[attr-defined]
         # check worker info passing
         self.assertEqual(props.getProperty("info"), "here")
@@ -416,7 +409,7 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
         self.assertEqual(props.getProperty("numcpus"), 1)
 
         self.workerSideDisconnect(worker)
-        yield worker.waitForDetach()
+        await worker.waitForDetach()
 
     async def test_connect_while_lost_connection_attaching(self) -> None:
         """A worker that connects while the master still attaches its lost
@@ -445,16 +438,15 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
             # Twisted 24.7 cannot send the login failure of the lost connection
             self.assertEqual(len(self.flushLoggedErrors(KeyError)), 1)
 
-    @defer.inlineCallbacks
-    def _test_duplicate_worker(self) -> InlineCallbacksType[None]:
-        yield self.addWorker()
+    async def _test_duplicate_worker(self) -> None:
+        await self.addWorker()
 
         # connect first worker
-        worker1 = yield self.connectWorker()
+        worker1 = await self.connectWorker()
 
         # connect second worker; this should fail
         try:
-            yield self.connectWorker(waitForBuilderList=False)
+            await self.connectWorker(waitForBuilderList=False)
             connect_failed = False
         except Exception:
             connect_failed = True
@@ -463,34 +455,34 @@ class TestWorkerComm(TestReactorMixin, unittest.TestCase):
         # disconnect both and wait for that to percolate
         self.workerSideDisconnect(worker1)
 
-        yield worker1.waitForDetach()
+        await worker1.waitForDetach()
 
         # flush the exception logged for this on the master
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
 
-    @defer.inlineCallbacks
-    def _test_duplicate_worker_old_dead(self) -> InlineCallbacksType[None]:
-        yield self.addWorker()
+    async def _test_duplicate_worker_old_dead(self) -> None:
+        await self.addWorker()
 
         # connect first worker
-        worker1 = yield self.connectWorker()
+        worker1 = await self.connectWorker()
 
         # monkeypatch that worker to fail with PBConnectionLost when its
         # remote_print method is called
         def remote_print(message: str) -> None:
+            assert worker1.master_persp is not None
             worker1.master_persp.broker.transport.loseConnection()
             raise pb.PBConnectionLost("fake!")
 
-        worker1.remote_print = remote_print
+        worker1.remote_print = remote_print  # type: ignore[method-assign]
 
         # connect second worker; this should succeed, and the old worker
         # should be disconnected.
-        worker2 = yield self.connectWorker()
+        worker2 = await self.connectWorker()
 
         # disconnect both and wait for that to percolate
         self.workerSideDisconnect(worker2)
 
-        yield worker1.waitForDetach()
+        await worker1.waitForDetach()
 
         # flush the exception logged for this on the worker
         self.assertEqual(len(self.flushLoggedErrors(pb.PBConnectionLost)), 1)
