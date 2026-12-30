@@ -243,16 +243,20 @@ class _OldBuildrequestTracker:
 class OldBuildCanceller(BuildbotService):
     compare_attrs: ClassVar[Sequence[str]] = (*BuildbotService.compare_attrs, 'filters')
 
-    def checkConfig(  # type: ignore[override]
+    def __init__(
         self,
         name: str,
         filters: list[tuple[list[str], SourceStampFilter]],
         branch_key: Callable[[dict[str, Any]], str | None] | None = None,
-        **kwargs: Any,
+    ) -> None:
+        super().__init__(name=name, filters=filters, branch_key=branch_key)
+
+    def checkConfig(  # type: ignore[override]
+        self,
+        filters: list[tuple[list[str], SourceStampFilter]],
+        branch_key: Callable[[dict[str, Any]], str | None] | None = None,
     ) -> None:
         OldBuildCanceller.check_filters(filters)
-
-        self.name = name
 
         self._buildrequest_new_consumer: Any = None
         self._buildrequest_complete_consumer: Any = None
@@ -264,10 +268,8 @@ class OldBuildCanceller(BuildbotService):
     @defer.inlineCallbacks
     def reconfigService(  # type: ignore[override]
         self,
-        name: str,
         filters: list[tuple[list[str], SourceStampFilter]],
         branch_key: Callable[[dict[str, Any]], str | None] | None = None,
-        **kwargs: Any,
     ) -> InlineCallbacksType[None]:
         # While reconfiguring we acquire a list of currently pending build
         # requests and seed the build tracker with these. We need to ensure that even if some

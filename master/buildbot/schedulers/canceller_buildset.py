@@ -66,14 +66,25 @@ class _FailingBuilderConfig:
 class FailingBuildsetCanceller(BuildbotService):
     compare_attrs: ClassVar[Sequence[str]] = (*BuildbotService.compare_attrs, 'filters')
 
-    def checkConfig(self, name: str, filters: list[tuple[Any, ...]], **kwargs: Any) -> None:  # type: ignore[override]
-        FailingBuildsetCanceller.check_filters(filters)
+    def __init__(
+        self,
+        name: str,
+        filters: list[tuple[Any, ...]],
+    ) -> None:
+        super().__init__(name=name, filters=filters)
 
-        self.name = name
+    def checkConfig(  # type: ignore[override]
+        self,
+        filters: list[tuple[Any, ...]],
+    ) -> None:
+        FailingBuildsetCanceller.check_filters(filters)
 
         self._build_finished_consumer = None
 
-    def reconfigService(self, name: str, filters: list[tuple[Any, ...]], **kwargs: Any) -> None:  # type: ignore[override]
+    def reconfigService(  # type: ignore[override]
+        self,
+        filters: list[tuple[Any, ...]],
+    ) -> None:
         self.filters = FailingBuildsetCanceller.filter_tuples_to_filter_set_object(filters)
 
     @defer.inlineCallbacks

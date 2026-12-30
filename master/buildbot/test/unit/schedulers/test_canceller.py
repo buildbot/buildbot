@@ -515,6 +515,20 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
 
         self.master.mq.assertProductions(expected_productions)  # type: ignore[arg-type]
 
+    async def test_canceller_constructor_arguments(self) -> None:
+        def branch_key(ss: dict[str, Any]) -> str | None:
+            return None
+
+        for name, canceller in (
+            ('positional', OldBuildCanceller('positional', [], branch_key)),
+            ('keyword', OldBuildCanceller(name='keyword', filters=[], branch_key=branch_key)),
+        ):
+            await canceller.setServiceParent(self.master)
+            self.assertEqual(canceller.name, name)
+            self.assertTrue(canceller.configured)
+            assert canceller._build_tracker is not None
+            self.assertIs(canceller._build_tracker.branch_key, branch_key)
+
     async def test_buildrequest_no_branch(self) -> None:
         await self.setup_canceller_with_filters()
 
@@ -677,7 +691,7 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
 
         ss_dict = self.create_ss_dict('project1', 'codebase1', 'repository1', 'branch1')
 
-        await self.canceller.reconfigService('canceller', [])
+        await self.canceller.reconfigService([])
 
         await self.master.db.insert_test_data([
             fakedb.Buildset(id=199, results=None, reason='reason99'),
@@ -746,7 +760,6 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
 
         # Start reconfig. We verify that we actually blocked in on_buildrequest_new
         d = self.canceller.reconfigService(
-            'canceller',
             [
                 {'builders': ['builder1'], 'branch_eq': ['branch1']},  # type: ignore[list-item]
                 {'builders': ['builder2'], 'branch_eq': ['branch2']},  # type: ignore[list-item]
