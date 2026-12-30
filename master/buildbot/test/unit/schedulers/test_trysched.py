@@ -27,7 +27,10 @@ from twisted.internet import defer
 from twisted.protocols import basic
 from twisted.trial import unittest
 
+from buildbot.process.results import SUCCESS
 from buildbot.schedulers import trysched
+from buildbot.test import fakedb
+from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import dirs
 from buildbot.test.util import scheduler
@@ -1204,3 +1207,51 @@ class Try_Userpass(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase
         sched = yield self.make_started_scheduler_with_pbmanager()
         yield sched.reconfigServiceWithSibling(self.make_reconfig_sibling())
         self.assertEqual(self.registered, [('tcp:9999', 'fred')])
+
+
+class RemoteBuild(TestReactorMixin, unittest.TestCase):
+    async def setUp(self) -> None:  # type: ignore[override]
+        self.setup_test_reactor()
+        self.master = await fakemaster.make_master(self, wantDb=True, wantData=True, wantMq=True)
+        self.master.mq.verifyMessages = False
+        await self.master.db.insert_test_data([
+            fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
+            fakedb.Worker(id=13, name='wrk'),
+            fakedb.Builder(id=77, name='a'),
+            fakedb.Buildset(id=8822),
+            fakedb.BuildRequest(id=82, buildsetid=8822, builderid=77),
+            fakedb.Build(
+                id=10,
+                number=1,
+                builderid=77,
+                buildrequestid=82,
+                workerid=13,
+                masterid=fakedb.FakeDBConnector.MASTER_ID,
+            ),
+        ])
+        self.remote_build = trysched.RemoteBuild(self.master, {'buildid': 10}, 'a')
+
+    async def test_waitUntilFinished(self) -> None:
+        d = self.remote_build.remote_waitUntilFinished()
+        self.assertFalse(d.called)
+
+        self.master.mq.callConsumer(('builds', '10', 'finished'), {'buildid': 10})
+
+        self.assertIs(await d, self.remote_build)
+        self.assertEqual(self.master.mq.qrefs, [])
+
+    async def test_waitUntilFinished_already_finished(self) -> None:
+        await self.master.db.builds.finishBuild(10, SUCCESS)
+
+        self.assertIs(await self.remote_build.remote_waitUntilFinished(), self.remote_build)
+        self.assertEqual(self.master.mq.qrefs, [])
+
+    async def test_waitUntilFinished_get_build_raises(self) -> None:
+        error = RuntimeError('oh noes')
+        self.patch(self.master.data, 'get', mock.Mock(return_value=defer.fail(error)))
+
+        with self.assertRaises(RuntimeError) as cm:
+            await self.remote_build.remote_waitUntilFinished()
+
+        self.assertIs(cm.exception, error)
+        self.assertEqual(self.master.mq.qrefs, [])

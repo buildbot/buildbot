@@ -36,6 +36,7 @@ from buildbot.util import netstrings
 from buildbot.util import unicode2bytes
 from buildbot.util.maildir import MaildirService
 from buildbot.util.service import IndependentAsyncMultiService
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -388,22 +389,15 @@ class RemoteBuild(pb.Referenceable):
             self.consumer.stopConsuming()
             self.consumer = None
 
-    @defer.inlineCallbacks
-    def remote_waitUntilFinished(self) -> InlineCallbacksType[RemoteBuild]:
-        d: defer.Deferred[None] = defer.Deferred()
-
-        def buildEvent(key: tuple[str, ...], msg: dict[str, Any]) -> None:
-            if key[-1] == 'finished':
-                d.callback(None)
-
+    @async_to_deferred
+    async def remote_waitUntilFinished(self) -> RemoteBuild:
         buildid = self.builddict['buildid']
-        consumer = yield self.master.mq.startConsuming(buildEvent, ('builds', str(buildid), None))
-        builddict = yield self.master.data.get(('builds', buildid))
-        # build might have finished before we called startConsuming
-        if not builddict.get('complete', False):
-            yield d  # wait for event
 
-        consumer.stopConsuming()
+        async def is_complete() -> bool:
+            builddict = await self.master.data.get(('builds', buildid))
+            return builddict.get('complete', False)
+
+        await self.master.mq.waitUntilEvent(('builds', str(buildid), 'finished'), is_complete)
         return self  # callers expect result=self
 
     @defer.inlineCallbacks

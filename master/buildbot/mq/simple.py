@@ -45,7 +45,8 @@ class SimpleMQ(service.ReconfigurableServiceMixin, base.MQBase):
     def produce(self, routingKey: tuple[str, ...], data: dict[str, Any]) -> None:
         if self.debug:
             log.msg(f"MSG: {routingKey}\n{pprint.pformat(data)}")
-        for qref in self.qrefs:
+        # callbacks can stop consumers, which removes them from qrefs
+        for qref in list(self.qrefs):
             if tuplematch.matchTuple(routingKey, qref.filter):
                 self.invokeQref(qref, routingKey, data)
 

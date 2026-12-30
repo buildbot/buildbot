@@ -25,6 +25,7 @@ from twisted.python import log
 from buildbot.util import deferwaiter
 from buildbot.util import service
 from buildbot.util.twisted import any_to_async
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
@@ -44,24 +45,27 @@ class MQBase(service.AsyncService):
         yield self._deferwaiter.wait()
         yield super().stopService()
 
-    @defer.inlineCallbacks
-    def waitUntilEvent(
+    @async_to_deferred
+    async def waitUntilEvent(
         self,
         filter: tuple[str | None, ...],
         check_callback: Callable[[], Awaitable[bool] | bool],
-    ) -> InlineCallbacksType[tuple[tuple[str, ...], Any] | None]:
+    ) -> tuple[tuple[str, ...], Any] | None:
         d: defer.Deferred[tuple[tuple[str, ...], Any]] = defer.Deferred()
-        buildCompleteConsumer = yield self.startConsuming(
-            lambda key, value: d.callback((key, value)), filter
-        )
-        check = yield any_to_async(check_callback())
-        # we only wait if the check callback return true
-        if not check:
-            res = yield d
-        else:
-            res = None
-        yield buildCompleteConsumer.stopConsuming()
-        return res
+
+        def on_event(key: tuple[str, ...], value: Any) -> None:
+            # another event can match before the consumer is stopped
+            if not d.called:
+                d.callback((key, value))
+
+        consumer = await self.startConsuming(on_event, filter)
+        try:
+            # only wait if the event has not already happened
+            if await any_to_async(check_callback()):
+                return None
+            return await d
+        finally:
+            await any_to_async(consumer.stopConsuming())
 
     def produce(self, routingKey: tuple[str, ...], data: dict[str, Any]) -> None:
         raise NotImplementedError

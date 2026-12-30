@@ -17,8 +17,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Callable
 from unittest import mock
 
+from parameterized import parameterized
 from twisted.internet import defer
 from twisted.trial import unittest
 
@@ -104,6 +106,30 @@ class RealTests(tuplematching.TupleMatchingMixin, Tests):
         qref.stopConsuming()
         # ..nothing bad happens
 
+    async def test_stopConsuming_in_callback(self) -> None:
+        def stop_first(key: tuple[str, ...], data: Any) -> None:
+            first.stopConsuming()
+
+        first = await self.mq.startConsuming(stop_first, ('abc',))
+        cb = mock.Mock()
+        await self.mq.startConsuming(cb, ('abc',))
+
+        self.mq.produce(('abc',), {"x": 1})
+
+        cb.assert_called_once_with(('abc',), {"x": 1})
+
+    async def test_stopConsuming_other_in_callback(self) -> None:
+        def stop_second(key: tuple[str, ...], data: Any) -> None:
+            second.stopConsuming()
+
+        await self.mq.startConsuming(stop_second, ('abc',))
+        cb = mock.Mock()
+        second = await self.mq.startConsuming(cb, ('abc',))
+
+        self.mq.produce(('abc',), {"x": 1})
+
+        cb.assert_not_called()
+
     @defer.inlineCallbacks
     def test_non_persistent(self) -> InlineCallbacksType[None]:
         cb = mock.Mock()
@@ -156,6 +182,48 @@ class RealTests(tuplematching.TupleMatchingMixin, Tests):
         self.mq.produce(('abc',), {"x": 1})
         self.assertEqual(await d, (('abc',), {"x": 1}))
 
+    async def test_waitUntilEvent_cancelled_while_waiting(self) -> None:
+        d = self.mq.waitUntilEvent(('abc',), lambda: False)
+        self.assertEqual(len(self.mq.qrefs), 1)  # type: ignore[attr-defined]
+
+        d.cancel()
+
+        with self.assertRaises(defer.CancelledError):
+            await d
+        self.assertEqual(self.mq.qrefs, [])  # type: ignore[attr-defined]
+
+    @parameterized.expand([
+        ('sync', lambda error: mock.Mock(side_effect=error)),
+        ('async', lambda error: mock.AsyncMock(side_effect=error)),
+    ])
+    async def test_waitUntilEvent_check_raises(
+        self, _: str, make_check: Callable[[Exception], mock.Mock]
+    ) -> None:
+        error = RuntimeError('check failed')
+
+        with self.assertRaises(RuntimeError) as cm:
+            await self.mq.waitUntilEvent(('abc',), make_check(error))
+
+        self.assertIs(cm.exception, error)
+        self.assertEqual(self.mq.qrefs, [])  # type: ignore[attr-defined]
+
+    @parameterized.expand([
+        ('check_false', False, (('abc',), {"x": 1})),
+        ('check_true', True, None),
+    ])
+    async def test_waitUntilEvent_second_event_during_check(
+        self, _: str, check_result: bool, expected: tuple[tuple[str, ...], Any] | None
+    ) -> None:
+        check: defer.Deferred[bool] = defer.Deferred()
+        d = self.mq.waitUntilEvent(('abc',), lambda: check)
+
+        self.mq.produce(('abc',), {"x": 1})
+        self.mq.produce(('abc',), {"x": 2})
+        check.callback(check_result)
+
+        self.assertEqual(await d, expected)
+        self.assertEqual(self.mq.qrefs, [])  # type: ignore[attr-defined]
+
 
 class TestFakeMQ(TestReactorMixin, Tests, unittest.TestCase):
     @defer.inlineCallbacks
@@ -164,6 +232,30 @@ class TestFakeMQ(TestReactorMixin, Tests, unittest.TestCase):
         self.master = yield fakemaster.make_master(self, wantMq=True)
         self.mq = self.master.mq
         self.mq.verifyMessages = False  # type: ignore[attr-defined]
+
+    async def test_callConsumer_stopConsuming_in_callback(self) -> None:
+        def stop_first(key: tuple[str, ...], data: Any) -> None:
+            first.stopConsuming()
+
+        first = await self.mq.startConsuming(stop_first, ('abc',))
+        cb = mock.Mock()
+        await self.mq.startConsuming(cb, ('abc',))
+
+        self.mq.callConsumer(('abc',), {"x": 1})  # type: ignore[attr-defined]
+
+        cb.assert_called_once_with(('abc',), {"x": 1})
+
+    async def test_callConsumer_stopConsuming_other_in_callback(self) -> None:
+        def stop_second(key: tuple[str, ...], data: Any) -> None:
+            second.stopConsuming()
+
+        await self.mq.startConsuming(stop_second, ('abc',))
+        cb = mock.Mock()
+        second = await self.mq.startConsuming(cb, ('abc',))
+
+        self.mq.callConsumer(('abc',), {"x": 1})  # type: ignore[attr-defined]
+
+        cb.assert_not_called()
 
 
 class TestSimpleMQ(TestReactorMixin, RealTests, unittest.TestCase):
