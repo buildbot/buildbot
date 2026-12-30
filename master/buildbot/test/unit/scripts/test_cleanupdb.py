@@ -17,11 +17,9 @@ from __future__ import annotations
 
 import os
 import textwrap
-from typing import TYPE_CHECKING
 from typing import Any
 
 import sqlalchemy as sa
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.scripts import cleanupdb
@@ -31,9 +29,6 @@ from buildbot.test.unit.db import test_logs
 from buildbot.test.util import dirs
 from buildbot.test.util import misc
 from buildbot.util.twisted import async_to_deferred
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 try:
     import lz4
@@ -128,14 +123,13 @@ class TestCleanupDb(
 class TestCleanupDbRealDb(
     misc.StdoutAssertionsMixin, dirs.DirsMixin, TestReactorMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setUpDirs('basedir')
         write_buildbot_tac(os.path.join('basedir', 'buildbot.tac'))
         self.setUpStdoutAssertions()
 
-        self.master = yield fakemaster.make_master(
+        self.master = await fakemaster.make_master(
             self, wantDb=True, wantRealReactor=True, sqlite_memory=False
         )
 
@@ -152,6 +146,7 @@ class TestCleanupDbRealDb(
         logid = await self.master.db.logs.addLog(102, "x", "x", "s")
         await self.master.db.logs.appendLog(logid, LOGDATA)
 
+        assert self.master.db.configured_db_config is not None
         db_url = self.master.db.configured_db_config.db_url
 
         # test all methods
@@ -170,13 +165,13 @@ class TestCleanupDbRealDb(
                 lengths["br"] = 14
                 continue
             # create a master.cfg with different compression method
-            self.createMasterCfg(db_url, f"c['logCompressionMethod'] = '{mode}'")
+            self.createMasterCfg(db_url, f"c['logCompressionMethod'] = '{mode}'")  # type: ignore[arg-type]
             res = await cleanupdb._cleanupDatabase(mkconfig(basedir='basedir'))
             self.assertEqual(res, 0)
 
             # make sure the compression don't change the data we can retrieve
             # via api
-            res = await self.master.db.logs.getLogLines(logid, 0, 2000)
+            res = await self.master.db.logs.getLogLines(logid, 0, 2000)  # type: ignore[assignment]
             self.assertEqual(res, LOGDATA)
 
             # retrieve the actual data size in db using raw sqlalchemy

@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
 from twisted.internet import defer
@@ -25,9 +24,6 @@ from twisted.trial import unittest
 from buildbot.clients import usersclient
 from buildbot.process.users import users
 from buildbot.scripts import user
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestUsersClient(unittest.TestCase):
@@ -71,9 +67,8 @@ class TestUsersClient(unittest.TestCase):
         # un-do the effects of @in_reactor
         self.patch(user, 'user', user.user._orig)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_usersclient_send_ids(self) -> InlineCallbacksType[None]:
-        yield user.user({
+    async def test_usersclient_send_ids(self) -> None:
+        await user.user({
             "master": 'a:9990',
             "username": "x",
             "passwd": "y",
@@ -90,15 +85,14 @@ class TestUsersClient(unittest.TestCase):
             ('a', 9990, "x", "y", 'get', ['me', 'you'], None),
         )
 
-    @defer.inlineCallbacks
-    def test_usersclient_send_update_info(self) -> InlineCallbacksType[None]:
+    async def test_usersclient_send_update_info(self) -> None:
         def _fake_encrypt(passwd: str) -> str:
             assert passwd == 'day'
             return 'ENCRY'
 
         self.patch(users, 'encrypt', _fake_encrypt)
 
-        yield user.user({
+        await user.user({
             "master": 'a:9990',
             "username": "x",
             "passwd": "y",
@@ -135,9 +129,8 @@ class TestUsersClient(unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_usersclient_send_add_info(self) -> InlineCallbacksType[None]:
-        yield user.user({
+    async def test_usersclient_send_add_info(self) -> None:
+        await user.user({
             "master": 'a:9990',
             "username": "x",
             "passwd": "y",
