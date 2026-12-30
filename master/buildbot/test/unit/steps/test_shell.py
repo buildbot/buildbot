@@ -520,6 +520,32 @@ class PerlModuleTest(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expect_outcome(result=FAILURE, state_string='20 tests 17 passed 3 failed (failure)')
         return self.run_step()
 
+    def test_command_failed_without_test_results(self) -> defer.Deferred[None]:
+        self.setup_step(shell.PerlModuleTest())
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=["prove", "--lib", "lib", "-r", "t"])
+            .stderr('prove: command not found\n')
+            .exit(127)
+        )
+        self.expect_outcome(result=FAILURE, state_string='test (failure)')
+        return self.run_step()
+
+    def test_command_failed_after_successful_tests(self) -> defer.Deferred[None]:
+        self.setup_step(shell.PerlModuleTest(command="cmd", warningPattern='^OHNOES'))
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command="cmd")
+            .stdout(
+                textwrap.dedent("""\
+                    OHNOES 1
+                    All tests successful.
+                    Files=10, Tests=20,  0 wallclock secs ...
+                    Result: PASS""")
+            )
+            .exit(2)
+        )
+        self.expect_outcome(result=FAILURE, state_string='20 tests 20 passed 1 warnings (failure)')
+        return self.run_step()
+
 
 class Configure(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
     def setUp(self) -> defer.Deferred[None]:  # type: ignore[override]
