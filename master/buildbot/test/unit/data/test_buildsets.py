@@ -18,7 +18,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.data import buildsets
@@ -35,7 +34,6 @@ from buildbot.util import epoch2datetime
 if TYPE_CHECKING:
     import datetime
 
-    from buildbot.util.twisted import InlineCallbacksType
 
 A_TIMESTAMP = 1341700729
 A_TIMESTAMP_EPOCH = epoch2datetime(A_TIMESTAMP)
@@ -47,10 +45,9 @@ class BuildsetEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = buildsets.BuildsetEndpoint
     resourceTypeClass = buildsets.Buildset
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Buildset(id=13, reason='because I said so'),
             fakedb.SourceStamp(id=92),
             fakedb.SourceStamp(id=93),
@@ -59,23 +56,20 @@ class BuildsetEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             fakedb.Buildset(id=14, reason='no sourcestamps'),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_existing(self) -> InlineCallbacksType[None]:
-        buildset = yield self.callGet(('buildsets', 13))
+    async def test_get_existing(self) -> None:
+        buildset = await self.callGet(('buildsets', 13))
 
         self.validateData(buildset)
         self.assertEqual(buildset['reason'], 'because I said so')
 
-    @defer.inlineCallbacks
-    def test_get_existing_no_sourcestamps(self) -> InlineCallbacksType[None]:
-        buildset = yield self.callGet(('buildsets', 14))
+    async def test_get_existing_no_sourcestamps(self) -> None:
+        buildset = await self.callGet(('buildsets', 14))
 
         self.validateData(buildset)
         self.assertEqual(buildset['sourcestamps'], [])
 
-    @defer.inlineCallbacks
-    def test_get_missing(self) -> InlineCallbacksType[None]:
-        buildset = yield self.callGet(('buildsets', 99))
+    async def test_get_missing(self) -> None:
+        buildset = await self.callGet(('buildsets', 99))
 
         self.assertEqual(buildset, None)
 
@@ -84,10 +78,9 @@ class BuildsetsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = buildsets.BuildsetsEndpoint
     resourceTypeClass = buildsets.Buildset
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.SourceStamp(id=92),
             fakedb.Buildset(id=13, complete=True),
             fakedb.Buildset(id=14, complete=False),
@@ -95,19 +88,17 @@ class BuildsetsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             fakedb.BuildsetSourceStamp(buildsetid=14, sourcestampid=92),
         ])
 
-    @defer.inlineCallbacks
-    def test_get(self) -> InlineCallbacksType[None]:
-        buildsets = yield self.callGet(('buildsets',))
+    async def test_get(self) -> None:
+        buildsets = await self.callGet(('buildsets',))
 
         self.validateData(buildsets[0])
         self.assertEqual(buildsets[0]['bsid'], 13)
         self.validateData(buildsets[1])
         self.assertEqual(buildsets[1]['bsid'], 14)
 
-    @defer.inlineCallbacks
-    def test_get_complete(self) -> InlineCallbacksType[None]:
+    async def test_get_complete(self) -> None:
         f = resultspec.Filter('complete', 'eq', [True])
-        buildsets = yield self.callGet(
+        buildsets = await self.callGet(
             ('buildsets',), resultSpec=resultspec.ResultSpec(filters=[f])
         )
 
@@ -115,10 +106,9 @@ class BuildsetsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
         self.validateData(buildsets[0])
         self.assertEqual(buildsets[0]['bsid'], 13)
 
-    @defer.inlineCallbacks
-    def test_get_incomplete(self) -> InlineCallbacksType[None]:
+    async def test_get_incomplete(self) -> None:
         f = resultspec.Filter('complete', 'eq', [False])
-        buildsets = yield self.callGet(
+        buildsets = await self.callGet(
             ('buildsets',), resultSpec=resultspec.ResultSpec(filters=[f])
         )
 
@@ -128,12 +118,11 @@ class BuildsetsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
 
 
 class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
-        self.rtype = buildsets.Buildset(self.master)
-        yield self.master.db.insert_test_data([
+        self.master = await fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
+        self.rtype = buildsets.Buildset(self.master)  # type: ignore[arg-type]
+        await self.master.db.insert_test_data([
             fakedb.SourceStamp(
                 id=234,
                 branch='br',
@@ -181,14 +170,13 @@ class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCa
         ) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def do_test_addBuildset(
+    async def do_test_addBuildset(
         self,
         kwargs: dict[str, Any],
         expectedReturn: tuple[int, dict[int, int]],
         expectedMessages: list[tuple[tuple[str, ...], dict[str, Any]]],
         expectedBuildset: dict[str, Any],
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         """Run a test of addBuildset.
 
         @param kwargs: kwargs to addBuildset
@@ -202,12 +190,12 @@ class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCa
         """
         self.reactor.advance(A_TIMESTAMP)
 
-        (bsid, brids) = yield self.rtype.addBuildset(**kwargs)
+        (bsid, brids) = await self.rtype.addBuildset(**kwargs)
         self.assertEqual((bsid, brids), expectedReturn)
 
         self.master.mq.assertProductions(expectedMessages, orderMatters=False)
 
-        buildsets = yield self.master.db.buildsets.getBuildsets()
+        buildsets = await self.master.db.buildsets.getBuildsets()
         buildsets = [bs for bs in buildsets if bs.bsid != 199]
         self.assertEqual(
             [
@@ -321,7 +309,7 @@ class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCa
             },
         )
 
-    def test_addBuildset_two_builderNames(self) -> defer.Deferred[None]:
+    async def test_addBuildset_two_builderNames(self) -> None:
         kwargs = {
             "scheduler": 'fakesched',
             "reason": 'because',
@@ -345,9 +333,9 @@ class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCa
             "external_idstring": 'extid',
             "rebuilt_buildid": None,
         }
-        return self.do_test_addBuildset(kwargs, expectedReturn, expectedMessages, expectedBuildset)
+        await self.do_test_addBuildset(kwargs, expectedReturn, expectedMessages, expectedBuildset)
 
-    def test_addBuildset_no_builderNames(self) -> defer.Deferred[None]:
+    async def test_addBuildset_no_builderNames(self) -> None:
         kwargs = {
             "scheduler": 'fakesched',
             "reason": 'because',
@@ -366,7 +354,7 @@ class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCa
             "external_idstring": 'extid',
             "rebuilt_buildid": None,
         }
-        return self.do_test_addBuildset(kwargs, expectedReturn, expectedMessages, expectedBuildset)
+        await self.do_test_addBuildset(kwargs, expectedReturn, expectedMessages, expectedBuildset)
 
     def test_signature_maybeBuildsetComplete(self) -> None:
         @self.assertArgSpecMatches(
@@ -376,8 +364,7 @@ class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCa
         def maybeBuildsetComplete(self: object, bsid: int) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def do_test_maybeBuildsetComplete(
+    async def do_test_maybeBuildsetComplete(
         self,
         buildRequestCompletions: dict[int, bool] | None = None,
         buildRequestResults: dict[int, int] | None = None,
@@ -385,7 +372,7 @@ class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCa
         expectComplete: bool = False,
         expectMessage: bool = False,
         expectSuccess: bool = True,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         """Test maybeBuildsetComplete.
 
         @param buildRequestCompletions: dict mapping brid to True if complete,
@@ -423,7 +410,7 @@ class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCa
                 results=buildRequestResults.get(brid, SUCCESS),
             )
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Buildset(
                 id=72,
                 submitted_at=EARLIER,
@@ -439,10 +426,10 @@ class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCa
             fakedb.BuildsetSourceStamp(buildsetid=73, sourcestampid=234),
         ])
 
-        yield self.rtype.maybeBuildsetComplete(72)
+        await self.rtype.maybeBuildsetComplete(72)
 
         buildset_ids = [
-            bs.bsid for bs in (yield self.master.db.buildsets.getBuildsets(complete=expectComplete))
+            bs.bsid for bs in await self.master.db.buildsets.getBuildsets(complete=expectComplete)
         ]
         self.assertIn(72, buildset_ids)
 
@@ -460,19 +447,19 @@ class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCa
         else:
             self.assertEqual(self.master.mq.productions, [])
 
-    def test_maybeBuildsetComplete_not_yet(self) -> defer.Deferred[None]:
+    async def test_maybeBuildsetComplete_not_yet(self) -> None:
         # only brid 42 is complete, so the buildset is not complete
-        return self.do_test_maybeBuildsetComplete(buildRequestCompletions={42: True})
+        await self.do_test_maybeBuildsetComplete(buildRequestCompletions={42: True})
 
-    def test_maybeBuildsetComplete_complete(self) -> defer.Deferred[None]:
-        return self.do_test_maybeBuildsetComplete(
+    async def test_maybeBuildsetComplete_complete(self) -> None:
+        await self.do_test_maybeBuildsetComplete(
             buildRequestCompletions={42: True, 43: True, 44: True},
             expectComplete=True,
             expectMessage=True,
         )
 
-    def test_maybeBuildsetComplete_complete_failure(self) -> defer.Deferred[None]:
-        return self.do_test_maybeBuildsetComplete(
+    async def test_maybeBuildsetComplete_complete_failure(self) -> None:
+        await self.do_test_maybeBuildsetComplete(
             buildRequestCompletions={42: True, 43: True, 44: True},
             buildRequestResults={43: FAILURE},
             expectComplete=True,
@@ -480,8 +467,8 @@ class Buildset(TestReactorMixin, util_interfaces.InterfaceTests, unittest.TestCa
             expectSuccess=False,
         )
 
-    def test_maybeBuildsetComplete_already_complete(self) -> defer.Deferred[None]:
-        return self.do_test_maybeBuildsetComplete(
+    async def test_maybeBuildsetComplete_already_complete(self) -> None:
+        await self.do_test_maybeBuildsetComplete(
             buildRequestCompletions={42: True, 43: True, 44: True},
             buildsetComplete=True,
             expectComplete=True,

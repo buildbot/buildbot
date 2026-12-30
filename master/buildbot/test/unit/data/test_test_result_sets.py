@@ -16,9 +16,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.data import test_result_sets
@@ -30,18 +27,14 @@ from buildbot.test.util import endpoint
 from buildbot.test.util import interfaces
 from buildbot.util.twisted import async_to_deferred
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestResultSetEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = test_result_sets.TestResultSetEndpoint
     resourceTypeClass = test_result_sets.TestResultSet
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Buildset(id=20),
             fakedb.Builder(id=88, name='b1'),
@@ -63,9 +56,8 @@ class TestResultSetEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             ),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_existing_result_set(self) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('test_result_sets', 13))
+    async def test_get_existing_result_set(self) -> None:
+        result = await self.callGet(('test_result_sets', 13))
         self.validateData(result)
         self.assertEqual(
             result,
@@ -83,9 +75,8 @@ class TestResultSetEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_get_missing_result_set(self) -> InlineCallbacksType[None]:
-        results = yield self.callGet(('test_result_sets', 14))
+    async def test_get_missing_result_set(self) -> None:
+        results = await self.callGet(('test_result_sets', 14))
         self.assertIsNone(results)
 
 
@@ -93,10 +84,9 @@ class TestResultSetsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = test_result_sets.TestResultSetsEndpoint
     resourceTypeClass = test_result_sets.TestResultSet
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Buildset(id=20),
             fakedb.Builder(id=88, name='b1'),
@@ -128,37 +118,32 @@ class TestResultSetsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             ),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_result_sets_all(self) -> InlineCallbacksType[None]:
-        results = yield self.callGet(('test_result_sets',))
+    async def test_get_result_sets_all(self) -> None:
+        results = await self.callGet(('test_result_sets',))
         for result in results:
             self.validateData(result)
         self.assertEqual([r['test_result_setid'] for r in results], [13, 14])
 
-    @defer.inlineCallbacks
-    def test_get_result_sets_builders_builderid(self) -> InlineCallbacksType[None]:
-        results = yield self.callGet(('builders', 88, 'test_result_sets'))
+    async def test_get_result_sets_builders_builderid(self) -> None:
+        results = await self.callGet(('builders', 88, 'test_result_sets'))
         for result in results:
             self.validateData(result)
         self.assertEqual([r['test_result_setid'] for r in results], [13, 14])
 
-    @defer.inlineCallbacks
-    def test_get_result_sets_builders_buildername(self) -> InlineCallbacksType[None]:
-        results = yield self.callGet(('builders', 'b1', 'test_result_sets'))
+    async def test_get_result_sets_builders_buildername(self) -> None:
+        results = await self.callGet(('builders', 'b1', 'test_result_sets'))
         for result in results:
             self.validateData(result)
         self.assertEqual([r['test_result_setid'] for r in results], [13, 14])
 
-    @defer.inlineCallbacks
-    def test_get_result_sets_builds_buildid(self) -> InlineCallbacksType[None]:
-        results = yield self.callGet(('builds', 30, 'test_result_sets'))
+    async def test_get_result_sets_builds_buildid(self) -> None:
+        results = await self.callGet(('builds', 30, 'test_result_sets'))
         for result in results:
             self.validateData(result)
         self.assertEqual([r['test_result_setid'] for r in results], [13, 14])
 
-    @defer.inlineCallbacks
-    def test_get_result_sets_steps_stepid(self) -> InlineCallbacksType[None]:
-        results = yield self.callGet(('steps', 131, 'test_result_sets'))
+    async def test_get_result_sets_steps_stepid(self) -> None:
+        results = await self.callGet(('steps', 131, 'test_result_sets'))
         for result in results:
             self.validateData(result)
         self.assertEqual([r['test_result_setid'] for r in results], [13, 14])
@@ -260,11 +245,10 @@ class TestResultSetsFromCommitRangeEndpoint(endpoint.EndpointMixin, unittest.Tes
 
 
 class TestResultSet(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
-        yield self.master.db.insert_test_data([
+        self.master = await fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
+        await self.master.db.insert_test_data([
             fakedb.Master(id=1),
             fakedb.Worker(id=1, name='example-worker'),
             fakedb.Builder(id=1),
@@ -289,7 +273,7 @@ class TestResultSet(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCa
                 buildid=2,
             ),
         ])
-        self.rtype = test_result_sets.TestResultSet(self.master)
+        self.rtype = test_result_sets.TestResultSet(self.master)  # type: ignore[arg-type]
 
     def test_signature_add_test_result_set(self) -> None:
         @self.assertArgSpecMatches(
@@ -318,10 +302,14 @@ class TestResultSet(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCa
         ) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_add_test_result_set(self) -> InlineCallbacksType[None]:
-        test_result_setid = yield self.rtype.addTestResultSet(
-            builderid=1, buildid=2, stepid=3, description='desc', category='cat4', value_unit='ms'
+    async def test_add_test_result_set(self) -> None:
+        test_result_setid = await self.rtype.addTestResultSet(
+            builderid=1,
+            buildid=2,
+            stepid=3,
+            description='desc',
+            category='cat4',
+            value_unit='ms',
         )
 
         msg_body = {
@@ -341,7 +329,7 @@ class TestResultSet(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCa
             (('test_result_sets', str(test_result_setid), 'new'), msg_body),
         ])
 
-        result = yield self.master.db.test_result_sets.getTestResultSet(test_result_setid)
+        result = await self.master.db.test_result_sets.getTestResultSet(test_result_setid)
         self.assertEqual(
             result,
             TestResultSetModel(
@@ -358,13 +346,17 @@ class TestResultSet(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCa
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_complete_test_result_set_no_results(self) -> InlineCallbacksType[None]:
-        test_result_setid = yield self.master.db.test_result_sets.addTestResultSet(
-            builderid=1, buildid=2, stepid=3, description='desc', category='cat4', value_unit='ms'
+    async def test_complete_test_result_set_no_results(self) -> None:
+        test_result_setid = await self.master.db.test_result_sets.addTestResultSet(
+            builderid=1,
+            buildid=2,
+            stepid=3,
+            description='desc',
+            category='cat4',
+            value_unit='ms',
         )
 
-        yield self.rtype.completeTestResultSet(test_result_setid)
+        await self.rtype.completeTestResultSet(test_result_setid)
 
         msg_body = {
             'test_result_setid': test_result_setid,
@@ -383,7 +375,7 @@ class TestResultSet(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCa
             (('test_result_sets', str(test_result_setid), 'completed'), msg_body),
         ])
 
-        result = yield self.master.db.test_result_sets.getTestResultSet(test_result_setid)
+        result = await self.master.db.test_result_sets.getTestResultSet(test_result_setid)
         self.assertEqual(
             result,
             TestResultSetModel(
@@ -400,13 +392,17 @@ class TestResultSet(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCa
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_complete_test_result_set_with_results(self) -> InlineCallbacksType[None]:
-        test_result_setid = yield self.master.db.test_result_sets.addTestResultSet(
-            builderid=1, buildid=2, stepid=3, description='desc', category='cat4', value_unit='ms'
+    async def test_complete_test_result_set_with_results(self) -> None:
+        test_result_setid = await self.master.db.test_result_sets.addTestResultSet(
+            builderid=1,
+            buildid=2,
+            stepid=3,
+            description='desc',
+            category='cat4',
+            value_unit='ms',
         )
 
-        yield self.rtype.completeTestResultSet(test_result_setid, tests_passed=12, tests_failed=34)
+        await self.rtype.completeTestResultSet(test_result_setid, tests_passed=12, tests_failed=34)
 
         msg_body = {
             'test_result_setid': test_result_setid,
@@ -425,7 +421,7 @@ class TestResultSet(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCa
             (('test_result_sets', str(test_result_setid), 'completed'), msg_body),
         ])
 
-        result = yield self.master.db.test_result_sets.getTestResultSet(test_result_setid)
+        result = await self.master.db.test_result_sets.getTestResultSet(test_result_setid)
         self.assertEqual(
             result,
             TestResultSetModel(

@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
@@ -30,9 +29,6 @@ from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import endpoint
 from buildbot.test.util import interfaces
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 testData = [
     fakedb.Builder(id=40, name='b1'),
@@ -129,98 +125,85 @@ class WorkerEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = workers.WorkerEndpoint
     resourceTypeClass = workers.Worker
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data(testData)
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data(testData)
 
-    @defer.inlineCallbacks
-    def test_get_existing(self) -> InlineCallbacksType[None]:
-        worker = yield self.callGet(('workers', 2))
+    async def test_get_existing(self) -> None:
+        worker = await self.callGet(('workers', 2))
 
         self.validateData(worker)
         worker['configured_on'] = sorted(worker['configured_on'], key=configuredOnKey)
         self.assertEqual(worker, w2())
 
-    @defer.inlineCallbacks
-    def test_get_existing_name(self) -> InlineCallbacksType[None]:
-        worker = yield self.callGet(('workers', 'linux'))
+    async def test_get_existing_name(self) -> None:
+        worker = await self.callGet(('workers', 'linux'))
 
         self.validateData(worker)
         worker['configured_on'] = sorted(worker['configured_on'], key=configuredOnKey)
         self.assertEqual(worker, w1())
 
-    @defer.inlineCallbacks
-    def test_get_existing_masterid(self) -> InlineCallbacksType[None]:
-        worker = yield self.callGet(('masters', 14, 'workers', 2))
+    async def test_get_existing_masterid(self) -> None:
+        worker = await self.callGet(('masters', 14, 'workers', 2))
 
         self.validateData(worker)
         worker['configured_on'] = sorted(worker['configured_on'], key=configuredOnKey)
         self.assertEqual(worker, w2(masterid=14))
 
-    @defer.inlineCallbacks
-    def test_get_existing_builderid(self) -> InlineCallbacksType[None]:
-        worker = yield self.callGet(('builders', 40, 'workers', 2))
+    async def test_get_existing_builderid(self) -> None:
+        worker = await self.callGet(('builders', 40, 'workers', 2))
 
         self.validateData(worker)
         worker['configured_on'] = sorted(worker['configured_on'], key=configuredOnKey)
         self.assertEqual(worker, w2(builderid=40))
 
-    @defer.inlineCallbacks
-    def test_get_existing_masterid_builderid(self) -> InlineCallbacksType[None]:
-        worker = yield self.callGet(('masters', 13, 'builders', 40, 'workers', 2))
+    async def test_get_existing_masterid_builderid(self) -> None:
+        worker = await self.callGet(('masters', 13, 'builders', 40, 'workers', 2))
 
         self.validateData(worker)
         worker['configured_on'] = sorted(worker['configured_on'], key=configuredOnKey)
         self.assertEqual(worker, w2(masterid=13, builderid=40))
 
-    @defer.inlineCallbacks
-    def test_get_missing(self) -> InlineCallbacksType[None]:
-        worker = yield self.callGet(('workers', 99))
+    async def test_get_missing(self) -> None:
+        worker = await self.callGet(('workers', 99))
 
         self.assertEqual(worker, None)
 
-    @defer.inlineCallbacks
-    def test_set_worker_paused(self) -> InlineCallbacksType[None]:
-        yield self.master.data.updates.set_worker_paused(2, True, "reason")
-        worker = yield self.callGet(('workers', 2))
+    async def test_set_worker_paused(self) -> None:
+        await self.master.data.updates.set_worker_paused(2, True, "reason")
+        worker = await self.callGet(('workers', 2))
         self.validateData(worker)
         self.assertEqual(worker['paused'], True)
         self.assertEqual(worker["pause_reason"], "reason")
 
-    @defer.inlineCallbacks
-    def test_set_worker_graceful(self) -> InlineCallbacksType[None]:
-        yield self.master.data.updates.set_worker_graceful(2, True)
-        worker = yield self.callGet(('workers', 2))
+    async def test_set_worker_graceful(self) -> None:
+        await self.master.data.updates.set_worker_graceful(2, True)
+        worker = await self.callGet(('workers', 2))
         self.validateData(worker)
         self.assertEqual(worker['graceful'], True)
 
-    @defer.inlineCallbacks
-    def test_actions(self) -> InlineCallbacksType[None]:
+    async def test_actions(self) -> None:
         for action in ("stop", "pause", "unpause", "kill"):
-            yield self.callControl(action, {}, ('masters', 13, 'builders', 40, 'workers', 2))
+            await self.callControl(action, {}, ('masters', 13, 'builders', 40, 'workers', 2))
             self.master.mq.assertProductions([
                 (('control', 'worker', '2', action), {'reason': 'no reason'})
             ])
 
-    @defer.inlineCallbacks
-    def test_bad_actions(self) -> InlineCallbacksType[None]:
+    async def test_bad_actions(self) -> None:
         with self.assertRaises(exceptions.InvalidControlException):
-            yield self.callControl("bad_action", {}, ('masters', 13, 'builders', 40, 'workers', 2))
+            await self.callControl("bad_action", {}, ('masters', 13, 'builders', 40, 'workers', 2))
 
 
 class WorkersEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = workers.WorkersEndpoint
     resourceTypeClass = workers.Worker
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data(testData)
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data(testData)
 
-    @defer.inlineCallbacks
-    def test_get(self) -> InlineCallbacksType[None]:
-        workers = yield self.callGet(('workers',))
+    async def test_get(self) -> None:
+        workers = await self.callGet(('workers',))
 
         for b in workers:
             self.validateData(b)
@@ -229,9 +212,8 @@ class WorkersEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             sorted(workers, key=configuredOnKey), sorted([w1(), w2()], key=configuredOnKey)
         )
 
-    @defer.inlineCallbacks
-    def test_get_masterid(self) -> InlineCallbacksType[None]:
-        workers = yield self.callGet((
+    async def test_get_masterid(self) -> None:
+        workers = await self.callGet((
             'masters',
             '13',
             'workers',
@@ -245,9 +227,8 @@ class WorkersEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             sorted([w1(masterid=13), w2(masterid=13)], key=configuredOnKey),
         )
 
-    @defer.inlineCallbacks
-    def test_get_builderid(self) -> InlineCallbacksType[None]:
-        workers = yield self.callGet((
+    async def test_get_builderid(self) -> None:
+        workers = await self.callGet((
             'builders',
             '41',
             'workers',
@@ -260,9 +241,8 @@ class WorkersEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             sorted(workers, key=configuredOnKey), sorted([w2(builderid=41)], key=configuredOnKey)
         )
 
-    @defer.inlineCallbacks
-    def test_get_masterid_builderid(self) -> InlineCallbacksType[None]:
-        workers = yield self.callGet((
+    async def test_get_masterid_builderid(self) -> None:
+        workers = await self.callGet((
             'masters',
             '13',
             'builders',
@@ -278,14 +258,13 @@ class WorkersEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             sorted([w2(masterid=13, builderid=41)], key=configuredOnKey),
         )
 
-    @defer.inlineCallbacks
-    def test_set_worker_paused_find_by_paused(self) -> InlineCallbacksType[None]:
-        yield self.master.data.updates.set_worker_paused(2, True, None)
+    async def test_set_worker_paused_find_by_paused(self) -> None:
+        await self.master.data.updates.set_worker_paused(2, True, None)
         resultSpec = resultspec.OptimisedResultSpec(
             filters=[resultspec.Filter('paused', 'eq', [True])]
         )
 
-        workers = yield self.callGet(('workers',), resultSpec=resultSpec)
+        workers = await self.callGet(('workers',), resultSpec=resultSpec)
         self.assertEqual(len(workers), 1)
         worker = workers[0]
         self.validateData(worker)
@@ -293,12 +272,11 @@ class WorkersEndpoint(endpoint.EndpointMixin, unittest.TestCase):
 
 
 class Worker(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
-        self.rtype = workers.Worker(self.master)
-        yield self.master.db.insert_test_data([
+        self.master = await fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
+        self.rtype = workers.Worker(self.master)  # type: ignore[arg-type]
+        await self.master.db.insert_test_data([
             fakedb.Master(id=13),
             fakedb.Master(id=14),
         ])
@@ -336,7 +314,7 @@ class Worker(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
     def test_findWorkerId(self) -> None:
         # this just passes through to the db method, so test that
         rv = defer.succeed(None)
-        self.master.db.workers.findWorkerId = mock.Mock(return_value=rv)
+        self.master.db.workers.findWorkerId = mock.Mock(return_value=rv)  # type: ignore[method-assign]
         self.assertIdentical(self.rtype.findWorkerId('foo'), rv)
 
     async def test_findWorkerId_not_id(self) -> None:

@@ -34,17 +34,14 @@ from buildbot.test.util import interfaces
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class BuildsetPropertiesEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = properties.BuildsetPropertiesEndpoint
     resourceTypeClass = properties.Properties
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Buildset(id=13, reason='because I said so'),
             fakedb.SourceStamp(id=92),
             fakedb.SourceStamp(id=93),
@@ -54,9 +51,8 @@ class BuildsetPropertiesEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             fakedb.BuildsetProperty(buildsetid=14),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_properties(self) -> InlineCallbacksType[None]:
-        props = yield self.callGet(('buildsets', 14, 'properties'))
+    async def test_get_properties(self) -> None:
+        props = await self.callGet(('buildsets', 14, 'properties'))
 
         self.assertEqual(props, {'prop': (22, 'fakedb')})
 
@@ -65,10 +61,9 @@ class BuildPropertiesEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = properties.BuildPropertiesEndpoint
     resourceTypeClass = properties.Properties
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Builder(id=1),
             fakedb.Buildset(id=28),
             fakedb.BuildRequest(id=5, buildsetid=28, builderid=1),
@@ -79,27 +74,23 @@ class BuildPropertiesEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             fakedb.BuildProperty(buildid=786, name="island_name", value="despair", source="Book"),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_properties(self) -> InlineCallbacksType[None]:
-        props = yield self.callGet(('builds', 786, 'properties'))
+    async def test_get_properties(self) -> None:
+        props = await self.callGet(('builds', 786, 'properties'))
 
         self.assertEqual(props, {'year': (1651, 'Wikipedia'), 'island_name': ("despair", 'Book')})
 
-    @defer.inlineCallbacks
-    def test_get_properties_from_builder(self) -> InlineCallbacksType[None]:
-        props = yield self.callGet(('builders', 1, 'builds', 5, 'properties'))
+    async def test_get_properties_from_builder(self) -> None:
+        props = await self.callGet(('builders', 1, 'builds', 5, 'properties'))
         self.assertEqual(props, {'year': (1651, 'Wikipedia'), 'island_name': ("despair", 'Book')})
 
 
 class Properties(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=False, wantDb=True, wantData=True)
-        self.rtype = properties.Properties(self.master)
+        self.master = await fakemaster.make_master(self, wantMq=False, wantDb=True, wantData=True)
+        self.rtype = properties.Properties(self.master)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def do_test_callthrough(
+    async def do_test_callthrough(
         self,
         dbMethodName: str,
         method: Callable[..., defer.Deferred[Any]],
@@ -107,11 +98,11 @@ class Properties(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase)
         exp_kwargs: dict[str, Any] | None = None,
         *args: Any,
         **kwargs: Any,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         rv = (1, 2)
         m = mock.Mock(return_value=defer.succeed(rv))
         setattr(self.master.db.builds, dbMethodName, m)
-        res = yield method(*args, **kwargs)
+        res = await method(*args, **kwargs)
         self.assertIdentical(res, rv)
         m.assert_called_with(
             *(exp_args or args),
@@ -128,8 +119,8 @@ class Properties(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase)
         ) -> None:
             pass
 
-    def test_setBuildProperty(self) -> defer.Deferred[None]:
-        return self.do_test_callthrough(
+    async def test_setBuildProperty(self) -> None:
+        await self.do_test_callthrough(
             'setBuildProperty',
             self.rtype.setBuildProperty,
             buildid=1234,
@@ -140,9 +131,8 @@ class Properties(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase)
             exp_kwargs={},
         )
 
-    @defer.inlineCallbacks
-    def test_setBuildProperties(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def test_setBuildProperties(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.Builder(id=1),
             fakedb.Buildset(id=28),
             fakedb.BuildRequest(id=5, builderid=1, buildsetid=28),
@@ -151,11 +141,11 @@ class Properties(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase)
             fakedb.Build(id=1234, builderid=1, buildrequestid=5, masterid=3, workerid=42),
         ])
 
-        self.master.db.builds.setBuildProperty = mock.Mock(
+        self.master.db.builds.setBuildProperty = mock.Mock(  # type: ignore[method-assign]
             wraps=self.master.db.builds.setBuildProperty
         )
         props = processProperties.fromDict({"a": (1, 't'), "b": (['abc', 9], 't')})
-        yield self.rtype.setBuildProperties(1234, props)
+        await self.rtype.setBuildProperties(1234, props)
         setBuildPropertiesCalls = sorted(self.master.db.builds.setBuildProperty.mock_calls)
         self.assertEqual(
             setBuildPropertiesCalls,
@@ -167,23 +157,22 @@ class Properties(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase)
         # sync without changes: no db write
         self.master.db.builds.setBuildProperty.reset_mock()
         self.master.mq.clearProductions()
-        yield self.rtype.setBuildProperties(1234, props)
+        await self.rtype.setBuildProperties(1234, props)
         self.master.db.builds.setBuildProperty.assert_not_called()
         self.master.mq.assertProductions([])
 
         # sync with one changes: one db write
         props.setProperty('b', 2, 'step')
         self.master.db.builds.setBuildProperty.reset_mock()
-        yield self.rtype.setBuildProperties(1234, props)
+        await self.rtype.setBuildProperties(1234, props)
 
         self.master.db.builds.setBuildProperty.assert_called_with(1234, 'b', 2, 'step')
         self.master.mq.assertProductions([
             (('builds', '1234', 'properties', 'update'), {'b': (2, 'step')})
         ])
 
-    @defer.inlineCallbacks
-    def test_setBuildProperties_redacts_secrets(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def test_setBuildProperties_redacts_secrets(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.Builder(id=1),
             fakedb.Buildset(id=28),
             fakedb.BuildRequest(id=5, builderid=1, buildsetid=28),
@@ -200,7 +189,7 @@ class Properties(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase)
         })
         props.useSecret("s3cr3t", "my_secret")
 
-        yield self.rtype.setBuildProperties(1234, props)
+        await self.rtype.setBuildProperties(1234, props)
 
         expected = {
             "plain": ("ok", "t"),
@@ -208,7 +197,7 @@ class Properties(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase)
             "secret_list": (["a", "prefix-<my_secret>-suffix"], "SetProperties"),
             "secret_dict": ({"token": "<my_secret>", "num": 42}, "SetProperties"),
         }
-        stored = yield self.master.db.builds.getBuildProperties(1234)
+        stored = await self.master.db.builds.getBuildProperties(1234)
         self.assertEqual(stored, expected)
         self.master.mq.assertProductions([
             (('builds', '1234', 'properties', 'update'), expected),
@@ -218,5 +207,5 @@ class Properties(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase)
 
         # Syncing again without changes should not emit another update.
         self.master.mq.clearProductions()
-        yield self.rtype.setBuildProperties(1234, props)
+        await self.rtype.setBuildProperties(1234, props)
         self.master.mq.assertProductions([])

@@ -15,10 +15,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from unittest import mock
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.data import base
@@ -27,9 +25,6 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import endpoint
 from buildbot.test.util.warnings import assertProducesWarnings
 from buildbot.warnings import DeprecatedApiWarning
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class ResourceType(TestReactorMixin, unittest.TestCase):
@@ -64,12 +59,11 @@ class ResourceType(TestReactorMixin, unittest.TestCase):
         self.assertIsInstance(eps[0], MyEndpoint)
         self.assertIdentical(eps[0].master, master)
 
-    @defer.inlineCallbacks
-    def test_produceEvent(self) -> InlineCallbacksType[None]:
+    async def test_produceEvent(self) -> None:
         cls = self.makeResourceTypeSubclass(
             name='singular', eventPathPatterns=["/foo/:fooid/bar/:barid"]
         )
-        master = yield fakemaster.make_master(self, wantMq=True)
+        master = await fakemaster.make_master(self, wantMq=True)
         master.mq.verifyMessages = False  # since this is a pretend message
         inst = cls(master)
         inst.produceEvent(
@@ -80,34 +74,32 @@ class ResourceType(TestReactorMixin, unittest.TestCase):
             (('foo', '10', 'bar', '20', 'tested'), {"fooid": 10, "barid": '20'})
         ])
 
-    @defer.inlineCallbacks
-    def test_compilePatterns(self) -> InlineCallbacksType[None]:
+    async def test_compilePatterns(self) -> None:
         class MyResourceType(base.ResourceType):
             eventPathPatterns = [
                 "/builder/:builderid/build/:number",
                 "/build/:buildid",
             ]
 
-        master = yield fakemaster.make_master(self, wantMq=True)
+        master = await fakemaster.make_master(self, wantMq=True)
         master.mq.verifyMessages = False  # since this is a pretend message
-        inst = MyResourceType(master)
+        inst = MyResourceType(master)  # type: ignore[arg-type]
         self.assertEqual(inst.eventPaths, ['builder/{builderid}/build/{number}', 'build/{buildid}'])
 
-    @defer.inlineCallbacks
-    def test_compilePatterns_multiline_string_deprecation(self) -> InlineCallbacksType[None]:
+    async def test_compilePatterns_multiline_string_deprecation(self) -> None:
         class MyResourceType(base.ResourceType):
             eventPathPatterns = """
                 /builder/:builderid/build/:number
                 /build/:buildid
             """
 
-        master = yield fakemaster.make_master(self, wantMq=True)
+        master = await fakemaster.make_master(self, wantMq=True)
         master.mq.verifyMessages = False  # since this is a pretend message
         with assertProducesWarnings(
             DeprecatedApiWarning,
             message_pattern='.*ResourceType.eventPathPatterns as a multiline string is deprecated.*',
         ):
-            inst = MyResourceType(master)
+            inst = MyResourceType(master)  # type: ignore[arg-type]
         self.assertEqual(inst.eventPaths, ['builder/{builderid}/build/{number}', 'build/{buildid}'])
 
 
@@ -123,9 +115,8 @@ class Endpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = MyEndpoint
     resourceTypeClass = MyResourceType
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
 
     def test_sets_master(self) -> None:
         self.assertIdentical(self.master, self.ep.master)
