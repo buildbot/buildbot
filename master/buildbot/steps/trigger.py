@@ -38,6 +38,7 @@ from buildbot.reporters.utils import getURLForBuild
 from buildbot.reporters.utils import getURLForBuildrequest
 from buildbot.util.twisted import any_to_async
 from buildbot.util.twisted import async_to_deferred
+from buildbot.util.twisted import gather
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -46,7 +47,6 @@ if TYPE_CHECKING:
     from typing_extensions import NotRequired
 
     from buildbot.interfaces import IMaybeRenderableType
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class _SchedulerAndProperties(TypedDict):
@@ -120,7 +120,7 @@ class Trigger(BuildStep):
         self.parent_relationship = parent_relationship
         self.brids: list[int] = []
         self.triggeredNames: list[str] = []
-        self.waitForFinishDeferred: defer.Deferred[list[tuple[bool, Any]]] | None = None
+        self._connection_lost: defer.Deferred[None] = defer.Deferred()
         self._result_list: list[int | None] = []
         super().__init__(**kwargs)
 
@@ -128,8 +128,8 @@ class Trigger(BuildStep):
         d = super().interrupt(reason)
         self._cancel_buildrequests(self.brids)
         # if we are interrupted because of a connection lost, we interrupt synchronously
-        if self.build.conn is None and self.waitForFinishDeferred is not None:  # type: ignore[union-attr]
-            self.waitForFinishDeferred.cancel()
+        if self.build.conn is None and not self._connection_lost.called:  # type: ignore[union-attr]
+            self._connection_lost.callback(None)
         return d
 
     def _cancel_buildrequests(self, brids: Iterable[int]) -> None:
@@ -205,27 +205,6 @@ class Trigger(BuildStep):
             all_got_revisions = {'': all_got_revisions}
         return all_got_revisions
 
-    @defer.inlineCallbacks
-    def worstStatus(
-        self, overall_results: int, rclist: list[Any], unimportant_brids: list[int]
-    ) -> InlineCallbacksType[int]:
-        for was_cb, results in rclist:
-            if isinstance(results, tuple):
-                results, brids_dict = results
-
-                # brids_dict.values() represents the list of brids kicked by a certain scheduler.
-                # We want to ignore the result of ANY brid that was kicked off
-                # by an UNimportant scheduler.
-                if set(unimportant_brids).issuperset(set(brids_dict.values())):
-                    continue
-
-            if not was_cb:
-                yield self.addLogWithFailure(results)
-                results = EXCEPTION
-
-            overall_results = worst_status(overall_results, results)
-        return overall_results
-
     async def _add_results(self, brid: int) -> None:
         assert self.master is not None
         db = self.master.db
@@ -236,23 +215,29 @@ class Trigger(BuildStep):
             return buildrequest.complete
 
         await self.master.mq.waitUntilEvent(('buildrequests', str(brid), 'complete'), is_complete)
-        builderNames: dict[int, str] = {}
         for build in await db.builds.getBuilds(buildrequestid=brid):
             self._result_list.append(build.results)
-            # Add the URL of the finished build.
             # When virtual builders are used, the builderid used for triggering
             # is not the same as the one that the build actually got
-            builderid = build.builderid
-            if builderid not in builderNames:
-                builderDict = await self.master.data.get(("builders", builderid))
-                builderNames[builderid] = builderDict["name"]
-            num = build.number
-            url = getURLForBuild(self.master, builderid, num)
+            builder = await self.master.data.get(("builders", build.builderid))
             await self.addURL(
-                f'{statusToString(build.results)}: {builderNames[builderid]} #{num}',
-                url,
+                f'{statusToString(build.results)}: {builder["name"]} #{build.number}',
+                getURLForBuild(self.master, build.builderid, build.number),
             )
         self.updateSummary()
+
+    async def _wait_scheduler(
+        self,
+        results_deferred: defer.Deferred[tuple[int, dict[int, int]]] | defer.Deferred[int],
+        brids: Iterable[int],
+    ) -> int:
+        add_results = defer.ensureDeferred(gather(self._add_results(brid) for brid in brids))
+        results = await results_deferred
+        if isinstance(results, tuple):
+            results, _ = results
+        # make sure the build URLs are added before the step finishes
+        await add_results
+        return results
 
     @async_to_deferred
     async def run(self) -> int:
@@ -279,11 +264,10 @@ class Trigger(BuildStep):
         priority = max(r.priority for r in self.build.requests)
 
         results = SUCCESS
-        waits: list[defer.Deferred[Any]] = []
-        # deferreds of _add_results, one list per entry of waits
-        add_results_waits: list[list[defer.Deferred[None]]] = []
+        waits: list[defer.Deferred[int]] = []
+        # whether the scheduler is unimportant, one per entry of waits
+        waits_unimportant: list[bool] = []
         triggered_names: list[str] = []
-        unimportant_brids: list[int] = []
         for sch, props_to_set, unimportant in triggers:
             if self.stopped:
                 break
@@ -302,24 +286,22 @@ class Trigger(BuildStep):
             except Exception as e:
                 # results_deferred never fires in this case
                 await self.addLogWithException(e)
-                results = EXCEPTION
+                if not (unimportant and self.waitForFinish):
+                    results = EXCEPTION
                 continue
             triggered_names.append(sch.name)
-            if unimportant:
-                unimportant_brids.extend(brids.values())
             self.brids.extend(brids.values())
             if self.stopped:
                 # interrupt() did not know about these buildrequests yet
                 self._cancel_buildrequests(brids.values())
-            sch_add_results: list[defer.Deferred[None]] = []
             for brid in brids.values():
                 # put the url to the brids, so that we can have the status from
                 # the beginning
                 await self.addURL(f"{sch.name} #{brid}", getURLForBuildrequest(self.master, brid))
-                # not awaited since we let this happen as the builds complete
-                sch_add_results.append(defer.ensureDeferred(self._add_results(brid)))
-            waits.append(results_deferred)
-            add_results_waits.append(sch_add_results)
+            waits.append(
+                defer.ensureDeferred(self._wait_scheduler(results_deferred, brids.values()))
+            )
+            waits_unimportant.append(unimportant)
         self.triggeredNames = triggered_names
 
         if self.stopped or not self.waitForFinish:
@@ -327,23 +309,17 @@ class Trigger(BuildStep):
                 d.addErrback(log.err, '(ignored) while invoking Triggerable schedulers:')
             return CANCELLED if self.stopped else results
 
-        self.waitForFinishDeferred = defer.DeferredList(waits, consumeErrors=True)
-        outcomes = await self.waitForFinishDeferred
+        finished: defer.Deferred[Any] = defer.DeferredList(waits, consumeErrors=True)
+        await defer.DeferredList([finished, self._connection_lost], fireOnOneCallback=True)
         if self.stopped:
             return CANCELLED
-        # make sure the build URLs are added before the step finishes
-        await defer.gatherResults(
-            [
-                add_results_d
-                for (was_cb, _), sch_add_results in zip(outcomes, add_results_waits)
-                if was_cb  # errors are logged in worstStatus
-                for add_results_d in sch_add_results
-            ],
-            consumeErrors=True,
-        )
-        if self.stopped:
-            return CANCELLED
-        return await self.worstStatus(results, outcomes, unimportant_brids)
+        outcomes = await finished
+        for (success, result), unimportant in zip(outcomes, waits_unimportant):
+            if not success:
+                await self.addLogWithFailure(result)
+            if not unimportant:
+                results = worst_status(results, result if success else EXCEPTION)
+        return results
 
     def getResultSummary(self) -> dict[str, str]:
         if self.stopped:
