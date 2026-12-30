@@ -116,6 +116,22 @@ class TestObfuscateUrlUserinfo(unittest.TestCase):
             'https://XXXXXX@example.com/repo.git',
         ),
         (
+            'http_three_slashes',
+            'https:///user:secret@example.com/repo.git',
+            'https:///XXXXXX@example.com/repo.git',
+        ),
+        (
+            'ftp_three_slashes',
+            'ftp:///user:secret@example.com/repo.git',
+            'ftp:///XXXXXX@example.com/repo.git',
+        ),
+        (
+            'upper_case_three_slashes',
+            'HTTPS:///user:secret@example.com/repo.git',
+            'HTTPS:///XXXXXX@example.com/repo.git',
+        ),
+        ('http_four_slashes', 'https:////user:secret@example.com/repo.git', None),
+        (
             'ipv6_host',
             'https://user:secret@[::1]:8080/repo.git',
             'https://XXXXXX@[::1]:8080/repo.git',
@@ -144,6 +160,7 @@ class TestObfuscateUrlUserinfo(unittest.TestCase):
             'https://XXXXXX@b/c',
         ),
         ('ftps_at_after_fragment', 'ftps://example.com#a@b/c', 'ftps://XXXXXX@b/c'),
+        ('file_at_in_path', 'file:///team@org/repo.git', None),
         ('scp_style', 'git@example.com:buildbot/buildbot.git', None),
         ('local_path', '/srv/repos/buildbot.git', None),
         ('not_a_string', 5, None),
