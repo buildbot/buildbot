@@ -28,7 +28,7 @@ buildbot-worker = { path = "./worker", editable = true }
 
 [dependency-groups]
 test = [
-    "buildbot[test,tls,configurable,brotli,zstd]",
+    "buildbot[test,tls,configurable,brotli,zstd,htpasswd]",
     "buildbot-worker[test]",
     "buildbot-www",
     "coverage",
@@ -212,6 +212,8 @@ plugins = "mypy_zope:plugin"
       "xerox.*",
       "ruamel.*",
       "urllib3.*",
+      "passlib.*",
+      "bcrypt.*",
     ]
     ignore_missing_imports = true
 

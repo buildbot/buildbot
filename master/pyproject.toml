@@ -115,6 +115,10 @@ zstd = [
 configurable = [
     'evalidate>=2.2.0',
 ]
+htpasswd = [
+    # HTPasswdAuth hash verification (bcrypt, apr1, …)
+    'passlib[bcrypt] >= 1.7.0',
+]
 
 [project.urls]
 Homepage = "http://buildbot.net/"

@@ -69,6 +69,7 @@ bb
 bbcollections
 bbproto
 bbworker
+bcrypt
 bdist
 behaviour
 Bitbucket
@@ -627,6 +628,7 @@ param
 parameterizes
 parseable
 parsers
+passlib
 passthrough
 passwd
 passwordless
