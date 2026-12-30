@@ -16,10 +16,8 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.config.master import MasterConfig
@@ -42,9 +40,6 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import scheduler
 from buildbot.test.util.config import ConfigErrorsMixin
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestForceScheduler(
     scheduler.SchedulerMixin, ConfigErrorsMixin, TestReactorMixin, unittest.TestCase
@@ -53,18 +48,16 @@ class TestForceScheduler(
     SCHEDULERID = 9
     maxDiff = None
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
 
-    @defer.inlineCallbacks
-    def makeScheduler(
+    async def makeScheduler(
         self, name: str = 'testsched', builderNames: list[str] | None = None, **kw: Any
-    ) -> InlineCallbacksType[ForceScheduler]:
+    ) -> ForceScheduler:
         if builderNames is None:
             builderNames = ['a', 'b']
-        sched = yield self.attachScheduler(
+        sched = await self.attachScheduler(
             ForceScheduler(name=name, builderNames=builderNames, **kw),
             self.OBJECTID,
             self.SCHEDULERID,
@@ -175,12 +168,11 @@ class TestForceScheduler(
             ForceScheduler(name="testched", builderNames=[], codebases=['foo']),
         )
 
-    @defer.inlineCallbacks
-    def test_basicForce(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler()
-        yield self.master.startService()
+    async def test_basicForce(self) -> None:
+        sched = await self.makeScheduler()
+        await self.master.startService()
 
-        res = yield sched.force(
+        res = await sched.force(
             'user',
             builderNames=['a'],
             branch='a',
@@ -220,13 +212,12 @@ class TestForceScheduler(
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_basicForce_reasonString(self) -> InlineCallbacksType[None]:
+    async def test_basicForce_reasonString(self) -> None:
         """Same as above, but with a reasonString"""
-        sched = yield self.makeScheduler(reasonString='%(owner)s wants it %(reason)s')
-        yield self.master.startService()
+        sched = await self.makeScheduler(reasonString='%(owner)s wants it %(reason)s')
+        await self.master.startService()
 
-        res = yield sched.force(
+        res = await sched.force(
             'user',
             builderNames=['a'],
             branch='a',
@@ -268,12 +259,11 @@ class TestForceScheduler(
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_force_allBuilders(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler()
-        yield self.master.startService()
+    async def test_force_allBuilders(self) -> None:
+        sched = await self.makeScheduler()
+        await self.master.startService()
 
-        res = yield sched.force(
+        res = await sched.force(
             'user',
             branch='a',
             reason='because',
@@ -310,12 +300,11 @@ class TestForceScheduler(
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_force_someBuilders(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(builderNames=['a', 'b', 'c'])
-        yield self.master.startService()
+    async def test_force_someBuilders(self) -> None:
+        sched = await self.makeScheduler(builderNames=['a', 'b', 'c'])
+        await self.master.startService()
 
-        res = yield sched.force(
+        res = await sched.force(
             'user',
             builderNames=['a', 'b'],
             branch='a',
@@ -390,11 +379,10 @@ class TestForceScheduler(
         with self.assertRaisesConfigError(errMsg):
             ForceScheduler(name='foo', builderNames=['bar'], codebases={'cb': {'branch': 'trunk'}})
 
-    @defer.inlineCallbacks
-    def test_good_codebases(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(codebases=['foo', CodebaseParameter('bar')])
-        yield self.master.startService()
-        yield sched.force(
+    async def test_good_codebases(self) -> None:
+        sched = await self.makeScheduler(codebases=['foo', CodebaseParameter('bar')])
+        await self.master.startService()
+        await sched.force(
             'user',
             builderNames=['a'],
             reason='because',
@@ -444,13 +432,12 @@ class TestForceScheduler(
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_codebase_with_patch(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_codebase_with_patch(self) -> None:
+        sched = await self.makeScheduler(
             codebases=['foo', CodebaseParameter('bar', patch=PatchParameter())]
         )
-        yield self.master.startService()
-        yield sched.force(
+        await self.master.startService()
+        await sched.force(
             'user',
             builderNames=['a'],
             reason='because',
@@ -525,8 +512,7 @@ class TestForceScheduler(
     # expect = the expected result (can be an exception type)
     # klass = the parameter class type
     # req = use this request instead of the auto-generated one based on value
-    @defer.inlineCallbacks
-    def do_ParameterTest(
+    async def do_ParameterTest(
         self,
         expect: str | int | bool | list[str] | dict[str, Any] | type[Exception],
         klass: type[BaseParameter] | BaseParameter,
@@ -537,7 +523,7 @@ class TestForceScheduler(
         req: dict[str, Any] | None = None,
         expectJson: str | None = None,
         **kwargs: Any,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         name = kwargs.setdefault('name', 'p1')
 
         # construct one if needed
@@ -564,13 +550,13 @@ class TestForceScheduler(
                     print("Note: for quick fix, pip install xerox")
             self.assertEqual(gotSpec, expectSpec)
 
-        sched = yield self.makeScheduler(properties=[prop])
-        yield self.master.startService()
+        sched = await self.makeScheduler(properties=[prop])
+        await self.master.startService()
 
         if not req:
             req = {name: value, 'reason': 'because'}
         try:
-            bsid, brids = yield sched.force(owner, builderNames=['a'], **req)
+            bsid, brids = await sched.force(owner, builderNames=['a'], **req)
         except Exception as e:
             if expectKind is not Exception:
                 # an exception is not expected
@@ -621,8 +607,8 @@ class TestForceScheduler(
         )
         return None
 
-    def test_StringParameter(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_StringParameter(self) -> None:
+        await self.do_ParameterTest(
             value="testedvalue",
             expect="testedvalue",
             klass=StringParameter,
@@ -632,8 +618,8 @@ class TestForceScheduler(
             '"size": 10, "autopopulate": null, "tooltip": ""}',
         )
 
-    def test_StringParameter_Required(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_StringParameter_Required(self) -> None:
+        await self.do_ParameterTest(
             value=" ",
             expect=CollectedValidationError,
             expectKind=Exception,
@@ -641,8 +627,8 @@ class TestForceScheduler(
             required=True,
         )
 
-    def test_StringParameter_maxsize(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_StringParameter_maxsize(self) -> None:
+        await self.do_ParameterTest(
             value="xx" * 20,
             expect=CollectedValidationError,
             expectKind=Exception,
@@ -650,8 +636,8 @@ class TestForceScheduler(
             maxsize=10,
         )
 
-    def test_FileParameter_maxsize(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_FileParameter_maxsize(self) -> None:
+        await self.do_ParameterTest(
             value="xx" * 20,
             expect=CollectedValidationError,
             expectKind=Exception,
@@ -659,8 +645,8 @@ class TestForceScheduler(
             maxsize=10,
         )
 
-    def test_FileParameter(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_FileParameter(self) -> None:
+        await self.do_ParameterTest(
             value="xx",
             expect="xx",
             klass=FileParameter,
@@ -670,7 +656,7 @@ class TestForceScheduler(
             '"maxsize": 10485760, "autopopulate": null, "tooltip": ""}',
         )
 
-    def test_PatchParameter(self) -> defer.Deferred[None]:
+    async def test_PatchParameter(self) -> None:
         expect_json = (
             '{"name": "p1", "fullName": "p1", "label": "p1", "autopopulate": null, '
             '"tablabel": "p1", "type": "nested", "default": "", "required": false, '
@@ -695,15 +681,15 @@ class TestForceScheduler(
             '"maxsize": null, "size": 10, "tooltip": ""}]}'
         )
 
-        return self.do_ParameterTest(
+        await self.do_ParameterTest(
             req={"p1_author": 'me', "reason": 'because'},
             expect={'author': 'me', 'body': '', 'comment': '', 'level': 1, 'subdir': '.'},
             klass=PatchParameter,
             expectJson=expect_json,
         )
 
-    def test_IntParameter(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_IntParameter(self) -> None:
+        await self.do_ParameterTest(
             value="123",
             expect=123,
             klass=IntParameter,
@@ -713,8 +699,8 @@ class TestForceScheduler(
             '"size": 10, "autopopulate": null, "tooltip": ""}',
         )
 
-    def test_FixedParameter(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_FixedParameter(self) -> None:
+        await self.do_ParameterTest(
             value="123",
             expect="321",
             klass=FixedParameter,
@@ -725,9 +711,9 @@ class TestForceScheduler(
             '"maxsize": null, "autopopulate": null, "tooltip": ""}',
         )
 
-    def test_BooleanParameter_True(self) -> defer.Deferred[None]:
+    async def test_BooleanParameter_True(self) -> None:
         req = {"p1": True, "reason": 'because'}
-        return self.do_ParameterTest(
+        await self.do_ParameterTest(
             value="123",
             expect=True,
             klass=BooleanParameter,
@@ -738,11 +724,11 @@ class TestForceScheduler(
             '"maxsize": null, "autopopulate": null, "tooltip": ""}',
         )
 
-    def test_BooleanParameter_False(self) -> defer.Deferred[None]:
+    async def test_BooleanParameter_False(self) -> None:
         req = {"p2": True, "reason": 'because'}
-        return self.do_ParameterTest(value="123", expect=False, klass=BooleanParameter, req=req)
+        await self.do_ParameterTest(value="123", expect=False, klass=BooleanParameter, req=req)
 
-    def test_UserNameParameter(self) -> defer.Deferred[None]:
+    async def test_UserNameParameter(self) -> None:
         email = "test <test@buildbot.net>"
         expect_json = (
             '{"name": "username", "fullName": "username", '
@@ -751,7 +737,7 @@ class TestForceScheduler(
             '"hide": false, "maxsize": null, "size": 30, '
             '"need_email": true, "autopopulate": null, "tooltip": ""}'
         )
-        return self.do_ParameterTest(
+        await self.do_ParameterTest(
             value=email,
             expect=email,
             klass=UserNameParameter(),
@@ -760,7 +746,7 @@ class TestForceScheduler(
             expectJson=expect_json,
         )
 
-    def test_UserNameParameterIsValidMail(self) -> defer.Deferred[None]:
+    async def test_UserNameParameterIsValidMail(self) -> None:
         email = "test@buildbot.net"
         expect_json = (
             '{"name": "username", "fullName": "username", '
@@ -769,7 +755,7 @@ class TestForceScheduler(
             '"hide": false, "maxsize": null, "size": 30, '
             '"need_email": true, "autopopulate": null, "tooltip": ""}'
         )
-        return self.do_ParameterTest(
+        await self.do_ParameterTest(
             value=email,
             expect=email,
             klass=UserNameParameter(),
@@ -778,7 +764,7 @@ class TestForceScheduler(
             expectJson=expect_json,
         )
 
-    def test_UserNameParameterIsValidMailBis(self) -> defer.Deferred[None]:
+    async def test_UserNameParameterIsValidMailBis(self) -> None:
         email = "<test@buildbot.net>"
         expect_json = (
             '{"name": "username", "fullName": "username", '
@@ -787,7 +773,7 @@ class TestForceScheduler(
             '"hide": false, "maxsize": null, "size": 30, '
             '"need_email": true, "autopopulate": null, "tooltip": ""}'
         )
-        return self.do_ParameterTest(
+        await self.do_ParameterTest(
             value=email,
             expect=email,
             klass=UserNameParameter(),
@@ -796,8 +782,8 @@ class TestForceScheduler(
             expectJson=expect_json,
         )
 
-    def test_ChoiceParameter(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_ChoiceParameter(self) -> None:
+        await self.do_ParameterTest(
             value='t1',
             expect='t1',
             klass=ChoiceStringParameter,
@@ -808,8 +794,8 @@ class TestForceScheduler(
             '"choices": ["t1", "t2"], "strict": true, "autopopulate": null, "tooltip": ""}',
         )
 
-    def test_ChoiceParameterError(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_ChoiceParameterError(self) -> None:
+        await self.do_ParameterTest(
             value='t3',
             expect=CollectedValidationError,
             expectKind=Exception,
@@ -818,13 +804,13 @@ class TestForceScheduler(
             debug=False,
         )
 
-    def test_ChoiceParameterError_notStrict(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_ChoiceParameterError_notStrict(self) -> None:
+        await self.do_ParameterTest(
             value='t1', expect='t1', strict=False, klass=ChoiceStringParameter, choices=['t1', 't2']
         )
 
-    def test_ChoiceParameterMultiple(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_ChoiceParameterMultiple(self) -> None:
+        await self.do_ParameterTest(
             value=['t1', 't2'],
             expect=['t1', 't2'],
             klass=ChoiceStringParameter,
@@ -836,8 +822,8 @@ class TestForceScheduler(
             '"choices": ["t1", "t2"], "strict": true, "autopopulate": null, "tooltip": ""}',
         )
 
-    def test_ChoiceParameterMultipleError(self) -> defer.Deferred[None]:
-        return self.do_ParameterTest(
+    async def test_ChoiceParameterMultipleError(self) -> None:
+        await self.do_ParameterTest(
             value=['t1', 't3'],
             expect=CollectedValidationError,
             expectKind=Exception,
@@ -847,7 +833,7 @@ class TestForceScheduler(
             debug=False,
         )
 
-    def test_NestedParameter(self) -> defer.Deferred[None]:
+    async def test_NestedParameter(self) -> None:
         fields = [IntParameter(name="foo")]
         expect_json = (
             '{"name": "p1", "fullName": "p1", "label": "p1", "autopopulate": null, '
@@ -858,7 +844,7 @@ class TestForceScheduler(
             '"type": "int", "default": 0, "required": false, "multiple": false, '
             '"regex": null, "hide": false, "maxsize": null, "size": 10, "tooltip": ""}]}'
         )
-        return self.do_ParameterTest(
+        await self.do_ParameterTest(
             req={"p1_foo": '123', "reason": 'because'},
             expect={"foo": 123},
             klass=NestedParameter,
@@ -866,14 +852,14 @@ class TestForceScheduler(
             expectJson=expect_json,
         )
 
-    def test_NestedNestedParameter(self) -> defer.Deferred[None]:
+    async def test_NestedNestedParameter(self) -> None:
         fields = [
             NestedParameter(
                 name="inner", fields=[StringParameter(name='str'), AnyPropertyParameter(name='any')]
             ),
             IntParameter(name="foo"),
         ]
-        return self.do_ParameterTest(
+        await self.do_ParameterTest(
             req={
                 "p1_foo": '123',
                 "p1_inner_str": "bar",
@@ -886,7 +872,7 @@ class TestForceScheduler(
             fields=fields,
         )
 
-    def test_NestedParameter_nullname(self) -> defer.Deferred[None]:
+    async def test_NestedParameter_nullname(self) -> None:
         # same as above except "p1" and "any" are skipped
         fields = [
             NestedParameter(
@@ -901,7 +887,7 @@ class TestForceScheduler(
                 ],
             ),
         ]
-        return self.do_ParameterTest(
+        await self.do_ParameterTest(
             req={
                 "foo": '123',
                 "inner_str": "bar",
