@@ -17,20 +17,15 @@
 from __future__ import annotations
 
 import types
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util.www import WwwTestMixin
 from buildbot.www import avatar
 from buildbot.www import ldapuserinfo
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 try:
     import ldap3
@@ -121,12 +116,11 @@ class LdapUserInfo(CommonTestCase):
             accountExtraFields=["myfield"],
         )
 
-    @defer.inlineCallbacks
-    def test_updateUserInfoNoResults(self) -> InlineCallbacksType[None]:
+    async def test_updateUserInfoNoResults(self) -> None:
         self.makeSearchSideEffect([[], [], []])
 
         try:
-            yield self.userInfoProvider.getUserInfo("me")
+            await self.userInfoProvider.getUserInfo("me")
         except KeyError as e:
             self.assertRegex(
                 repr(e), r"KeyError\('ldap search \"accpattern\" returned 0 results',?\)"
@@ -134,14 +128,13 @@ class LdapUserInfo(CommonTestCase):
         else:
             self.fail("should have raised a key error")
 
-    @defer.inlineCallbacks
-    def test_updateUserInfoNoGroups(self) -> InlineCallbacksType[None]:
+    async def test_updateUserInfoNoGroups(self) -> None:
         self.makeSearchSideEffect([
             [("cn", {"accountFullName": "me too", "accountEmail": "mee@too"})],
             [],
             [],
         ])
-        res = yield self.userInfoProvider.getUserInfo("me")
+        res = await self.userInfoProvider.getUserInfo("me")
         self.assertSearchCalledWith([
             (('accbase', 'accpattern', ['accountEmail', 'accountFullName', 'myfield']), {}),
             (('groupbase', 'groupMemberPattern', ['groupName']), {}),
@@ -150,14 +143,13 @@ class LdapUserInfo(CommonTestCase):
             res, {'email': 'mee@too', 'full_name': 'me too', 'groups': [], 'username': 'me'}
         )
 
-    @defer.inlineCallbacks
-    def test_updateUserInfoGroups(self) -> InlineCallbacksType[None]:
+    async def test_updateUserInfoGroups(self) -> None:
         self.makeSearchSideEffect([
             [("cn", {"accountFullName": "me too", "accountEmail": "mee@too"})],
             [("cn", {"groupName": ["group"]}), ("cn", {"groupName": ["group2"]})],
             [],
         ])
-        res = yield self.userInfoProvider.getUserInfo("me")
+        res = await self.userInfoProvider.getUserInfo("me")
         self.assertEqual(
             res,
             {
@@ -168,8 +160,7 @@ class LdapUserInfo(CommonTestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_updateUserInfoGroupsUnicodeDn(self) -> InlineCallbacksType[None]:
+    async def test_updateUserInfoGroupsUnicodeDn(self) -> None:
         # In case of non Ascii DN, ldap3 lib returns an UTF-8 str
         dn = "cn=Sébastien,dc=example,dc=org"
         # If groupMemberPattern is an str, and dn is not decoded,
@@ -182,7 +173,7 @@ class LdapUserInfo(CommonTestCase):
             [("cn", {"groupName": ["group"]}), ("cn", {"groupName": ["group2"]})],
             [],
         ])
-        res = yield self.userInfoProvider.getUserInfo("me")
+        res = await self.userInfoProvider.getUserInfo("me")
         self.assertEqual(
             res,
             {
@@ -195,17 +186,16 @@ class LdapUserInfo(CommonTestCase):
 
 
 class LdapAvatar(CommonTestCase, TestReactorMixin, WwwTestMixin):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         CommonTestCase.setUp(self)
         self.setup_test_reactor()
 
-        master = yield self.make_master(url='http://a/b/', avatar_methods=[self.userInfoProvider])
+        master = await self.make_master(url='http://a/b/', avatar_methods=[self.userInfoProvider])
 
-        self.rsrc = avatar.AvatarResource(master)
+        self.rsrc = avatar.AvatarResource(master)  # type: ignore[arg-type]
         self.rsrc.reconfigResource(master.config)
 
-        yield self.master.startService()
+        await self.master.startService()
 
     def makeUserInfoProvider(self) -> None:
         self.userInfoProvider = ldapuserinfo.LdapUserInfo(
@@ -224,56 +214,49 @@ class LdapAvatar(CommonTestCase, TestReactorMixin, WwwTestMixin):
             accountExtraFields=["myfield"],
         )
 
-    @defer.inlineCallbacks
-    def _getUserAvatar(self, mimeTypeAndData: tuple[bytes, bytes]) -> InlineCallbacksType[Any]:
+    async def _getUserAvatar(self, mimeTypeAndData: tuple[bytes, bytes]) -> Any:
         _, data = mimeTypeAndData
         self.makeRawSearchSideEffect([[("cn", {"picture": [data]})]])
-        res = yield self.render_resource(self.rsrc, b'/?email=me')
+        res = await self.render_resource(self.rsrc, b'/?email=me')
         self.assertSearchCalledWith([
             (('accbase', 'avatar=me', ['picture']), {}),
         ])
         return res
 
-    @defer.inlineCallbacks
-    def test_getUserAvatarPNG(self) -> InlineCallbacksType[None]:
+    async def test_getUserAvatarPNG(self) -> None:
         mimeTypeAndData = (b'image/png', b'\x89PNG lljklj')
-        yield self._getUserAvatar(mimeTypeAndData)
+        await self._getUserAvatar(mimeTypeAndData)
         self.assertRequest(contentType=mimeTypeAndData[0], content=mimeTypeAndData[1])
 
-    @defer.inlineCallbacks
-    def test_getUserAvatarJPEG(self) -> InlineCallbacksType[None]:
+    async def test_getUserAvatarJPEG(self) -> None:
         mimeTypeAndData = (b'image/jpeg', b'\xff\xd8\xff lljklj')
-        yield self._getUserAvatar(mimeTypeAndData)
+        await self._getUserAvatar(mimeTypeAndData)
         self.assertRequest(contentType=mimeTypeAndData[0], content=mimeTypeAndData[1])
 
-    @defer.inlineCallbacks
-    def test_getUserAvatarGIF(self) -> InlineCallbacksType[None]:
+    async def test_getUserAvatarGIF(self) -> None:
         mimeTypeAndData = (b'image/gif', b'GIF8 lljklj')
-        yield self._getUserAvatar(mimeTypeAndData)
+        await self._getUserAvatar(mimeTypeAndData)
         self.assertRequest(contentType=mimeTypeAndData[0], content=mimeTypeAndData[1])
 
-    @defer.inlineCallbacks
-    def test_getUserAvatarUnknownType(self) -> InlineCallbacksType[None]:
+    async def test_getUserAvatarUnknownType(self) -> None:
         mimeTypeAndData = (b'', b'unknown image format')
-        res = yield self._getUserAvatar(mimeTypeAndData)
+        res = await self._getUserAvatar(mimeTypeAndData)
         # Unknown format means data won't be sent
         self.assertEqual(res, {"redirected": b'img/nobody.png'})
 
-    @defer.inlineCallbacks
-    def test_getUsernameAvatar(self) -> InlineCallbacksType[None]:
+    async def test_getUsernameAvatar(self) -> None:
         mimeType = b'image/gif'
         data = b'GIF8 lljklj'
         self.makeRawSearchSideEffect([[("cn", {"picture": [data]})]])
-        yield self.render_resource(self.rsrc, b'/?username=me')
+        await self.render_resource(self.rsrc, b'/?username=me')
         self.assertSearchCalledWith([
             (('accbase', 'accpattern=me', ['picture']), {}),
         ])
         self.assertRequest(contentType=mimeType, content=data)
 
-    @defer.inlineCallbacks
-    def test_getUnknownUsernameAvatar(self) -> InlineCallbacksType[None]:
+    async def test_getUnknownUsernameAvatar(self) -> None:
         self.makeSearchSideEffect([[], [], []])
-        res = yield self.render_resource(self.rsrc, b'/?username=other')
+        res = await self.render_resource(self.rsrc, b'/?username=other')
         self.assertSearchCalledWith([
             (('accbase', 'accpattern=other', ['picture']), {}),
         ])
@@ -297,8 +280,7 @@ class LdapUserInfoNotEscCharsDn(CommonTestCase):
             avatarData="picture",
         )
 
-    @defer.inlineCallbacks
-    def test_getUserInfoGroupsNotEscCharsDn(self) -> InlineCallbacksType[None]:
+    async def test_getUserInfoGroupsNotEscCharsDn(self) -> None:
         dn = "cn=Lastname, Firstname \28UIDxxx\29,dc=example,dc=org"
         assert self.userInfoProvider.groupMemberPattern is not None
         pattern = self.userInfoProvider.groupMemberPattern % {"dn": dn}
@@ -307,7 +289,7 @@ class LdapUserInfoNotEscCharsDn(CommonTestCase):
             [("cn", {"groupName": ["group"]}), ("cn", {"groupName": ["group2"]})],
             [],
         ])
-        res = yield self.userInfoProvider.getUserInfo("me")
+        res = await self.userInfoProvider.getUserInfo("me")
         self.assertSearchCalledWith([
             (('accbase', 'accpattern', ['accountEmail', 'accountFullName']), {}),
             (('groupbase', pattern, ['groupName']), {}),
@@ -338,14 +320,13 @@ class LdapUserInfoNoGroups(CommonTestCase):
             accountExtraFields=["myfield"],
         )
 
-    @defer.inlineCallbacks
-    def test_updateUserInfo(self) -> InlineCallbacksType[None]:
+    async def test_updateUserInfo(self) -> None:
         self.makeSearchSideEffect([
             [("cn", {"accountFullName": "me too", "accountEmail": "mee@too"})],
             [],
             [],
         ])
-        res = yield self.userInfoProvider.getUserInfo("me")
+        res = await self.userInfoProvider.getUserInfo("me")
         self.assertSearchCalledWith([
             (('accbase', 'accpattern', ['accountEmail', 'accountFullName', 'myfield']), {}),
         ])

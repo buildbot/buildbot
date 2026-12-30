@@ -1,14 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import json
 from typing import Any
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
-import json
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.fake.web import FakeRequest
@@ -19,12 +13,11 @@ from buildbot.www.change_hook import ChangeHookResource
 from buildbot.www.hooks.base import BaseHookHandler
 
 
-@defer.inlineCallbacks
-def _prepare_base_change_hook(
+async def _prepare_base_change_hook(
     testcase: TestReactorMixin, **options: Any
-) -> InlineCallbacksType[ChangeHookResource]:
-    master = yield fakeMasterForHooks(testcase)
-    return ChangeHookResource(dialects={'base': options}, master=master)
+) -> ChangeHookResource:
+    master = await fakeMasterForHooks(testcase)
+    return ChangeHookResource(dialects={'base': options}, master=master)  # type: ignore[arg-type]
 
 
 def _prepare_request(
@@ -49,15 +42,13 @@ def _prepare_request(
 
 
 class TestChangeHookConfiguredWithBase(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.changeHook = yield _prepare_base_change_hook(self)
+        self.changeHook = await _prepare_base_change_hook(self)
 
-    @defer.inlineCallbacks
-    def _check_base_with_change(self, payload: dict[bytes, Any]) -> InlineCallbacksType[None]:
+    async def _check_base_with_change(self, payload: dict[bytes, Any]) -> None:
         self.request = _prepare_request(payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
         change = self.changeHook.master.data.updates.changesAdded[0]
 
@@ -88,11 +79,11 @@ class TestChangeHookConfiguredWithBase(TestReactorMixin, unittest.TestCase):
         for field in ('repository', 'project'):
             self.assertEqual(change[field], _first_or_nothing(payload.get(field.encode())) or '')
 
-    def test_base_with_no_change(self) -> None:
-        return self._check_base_with_change({})  # type: ignore[return-value]
+    async def test_base_with_no_change(self) -> None:
+        await self._check_base_with_change({})
 
-    def test_base_with_changes(self) -> None:
-        return self._check_base_with_change({  # type: ignore[return-value]
+    async def test_base_with_changes(self) -> None:
+        await self._check_base_with_change({
             b'revision': [b'1234badcaca5678'],
             b'branch': [b'master'],
             b'comments': [b'Fix foo bar'],
@@ -108,8 +99,7 @@ class TestChangeHookConfiguredWithBase(TestReactorMixin, unittest.TestCase):
 
 
 class TestChangeHookConfiguredWithCustomBase(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
         class CustomBase(BaseHookHandler):
@@ -123,15 +113,14 @@ class TestChangeHookConfiguredWithCustomBase(TestReactorMixin, unittest.TestCase
                 }
                 return ([chdict], None)
 
-        self.changeHook = yield _prepare_base_change_hook(self, custom_class=CustomBase)
+        self.changeHook = await _prepare_base_change_hook(self, custom_class=CustomBase)
 
-    @defer.inlineCallbacks
-    def _check_base_with_change(self, payload: dict[bytes, Any]) -> InlineCallbacksType[None]:
+    async def _check_base_with_change(self, payload: dict[bytes, Any]) -> None:
         self.request = _prepare_request(payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change['repository'], payload.get(b'_repository') or '')
 
-    def test_base_with_no_change(self) -> None:
-        return self._check_base_with_change({b'repository': b'foo'})  # type: ignore[return-value]
+    async def test_base_with_no_change(self) -> None:
+        await self._check_base_with_change({b'repository': b'foo'})

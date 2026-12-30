@@ -18,10 +18,8 @@
 from __future__ import annotations
 
 from io import BytesIO
-from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.fake.web import FakeRequest
@@ -30,9 +28,6 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.util import unicode2bytes
 from buildbot.www import change_hook
 from buildbot.www.hooks.bitbucketserver import _HEADER_EVENT
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 _CT_JSON = b'application/json'
 
@@ -717,17 +712,16 @@ def _prepare_request(
 
 
 class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        master = yield fakeMasterForHooks(self)
+        master = await fakeMasterForHooks(self)
         self.change_hook = change_hook.ChangeHookResource(
             dialects={
                 'bitbucketserver': {
                     'bitbucket_property_whitelist': ["bitbucket.*"],
                 }
             },
-            master=master,
+            master=master,  # type: ignore[arg-type]
         )
 
     def assertDictSubset(
@@ -754,11 +748,10 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
             '793d4754230023d85532f9a38dba3290f959beb4',
         )
 
-    @defer.inlineCallbacks
-    def testHookWithChangeOnRefsChangedEvent(self) -> InlineCallbacksType[None]:
+    async def testHookWithChangeOnRefsChangedEvent(self) -> None:
         request = _prepare_request(pushJsonPayload, headers={_HEADER_EVENT: 'repo:refs_changed'})
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
 
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         change = self.change_hook.master.data.updates.changesAdded[0]
@@ -766,11 +759,10 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         self.assertEqual(change['branch'], 'refs/heads/branch_1496411680')
         self.assertEqual(change['category'], 'push')
 
-    @defer.inlineCallbacks
-    def testHookWithChangeOnPushEvent(self) -> InlineCallbacksType[None]:
+    async def testHookWithChangeOnPushEvent(self) -> None:
         request = _prepare_request(pushJsonPayload, headers={_HEADER_EVENT: 'repo:push'})
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
 
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         change = self.change_hook.master.data.updates.changesAdded[0]
@@ -778,10 +770,9 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         self.assertEqual(change['branch'], 'refs/heads/branch_1496411680')
         self.assertEqual(change['category'], 'push')
 
-    @defer.inlineCallbacks
-    def testHookWithNonDictOption(self) -> InlineCallbacksType[None]:
+    async def testHookWithNonDictOption(self) -> None:
         self.change_hook.dialects = {'bitbucketserver': True}
-        yield self.testHookWithChangeOnPushEvent()
+        await self.testHookWithChangeOnPushEvent()
 
     def _checkPullRequest(self, change: dict[str, Any]) -> None:
         self.assertEqual(change['repository'], 'http://localhost:7990/projects/CI/repos/py-repo/')
@@ -794,13 +785,12 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         self.assertEqual(change['revision'], 'a87e21f7433d8c16ac7be7413483fbb76c72a8ba')
         self.assertDictSubset(bitbucketPRproperties, change["properties"])
 
-    @defer.inlineCallbacks
-    def testHookWithChangeOnPullRequestCreated(self) -> InlineCallbacksType[None]:
+    async def testHookWithChangeOnPullRequestCreated(self) -> None:
         request = _prepare_request(
             pullRequestCreatedJsonPayload, headers={_HEADER_EVENT: 'pullrequest:created'}
         )
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
 
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         change = self.change_hook.master.data.updates.changesAdded[0]
@@ -808,13 +798,12 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         self.assertEqual(change['branch'], 'refs/pull-requests/21/merge')
         self.assertEqual(change['category'], 'pull-created')
 
-    @defer.inlineCallbacks
-    def testHookWithChangeOnPullRequestUpdated(self) -> InlineCallbacksType[None]:
+    async def testHookWithChangeOnPullRequestUpdated(self) -> None:
         request = _prepare_request(
             pullRequestUpdatedJsonPayload, headers={_HEADER_EVENT: 'pullrequest:updated'}
         )
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
 
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         change = self.change_hook.master.data.updates.changesAdded[0]
@@ -822,13 +811,12 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         self.assertEqual(change['branch'], 'refs/pull-requests/21/merge')
         self.assertEqual(change['category'], 'pull-updated')
 
-    @defer.inlineCallbacks
-    def testHookWithChangeOnPullRequestRejected(self) -> InlineCallbacksType[None]:
+    async def testHookWithChangeOnPullRequestRejected(self) -> None:
         request = _prepare_request(
             pullRequestRejectedJsonPayload, headers={_HEADER_EVENT: 'pullrequest:rejected'}
         )
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
 
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         change = self.change_hook.master.data.updates.changesAdded[0]
@@ -836,13 +824,12 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         self.assertEqual(change['branch'], 'refs/heads/branch_1496411680')
         self.assertEqual(change['category'], 'pull-rejected')
 
-    @defer.inlineCallbacks
-    def testHookWithChangeOnPullRequestFulfilled(self) -> InlineCallbacksType[None]:
+    async def testHookWithChangeOnPullRequestFulfilled(self) -> None:
         request = _prepare_request(
             pullRequestFulfilledJsonPayload, headers={_HEADER_EVENT: 'pullrequest:fulfilled'}
         )
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
 
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         change = self.change_hook.master.data.updates.changesAdded[0]
@@ -850,87 +837,77 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         self.assertEqual(change['branch'], 'refs/heads/master')
         self.assertEqual(change['category'], 'pull-fulfilled')
 
-    @defer.inlineCallbacks
-    def _checkCodebase(self, event_type: str, expected_codebase: str) -> InlineCallbacksType[None]:
+    async def _checkCodebase(self, event_type: str, expected_codebase: str) -> None:
         payloads = {
             'repo:refs_changed': pushJsonPayload,
             'pullrequest:updated': pullRequestUpdatedJsonPayload,
         }
         request = _prepare_request(payloads[event_type], headers={_HEADER_EVENT: event_type})
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         change = self.change_hook.master.data.updates.changesAdded[0]
         self.assertEqual(change['codebase'], expected_codebase)
 
-    @defer.inlineCallbacks
-    def testHookWithCodebaseValueOnPushEvent(self) -> InlineCallbacksType[None]:
+    async def testHookWithCodebaseValueOnPushEvent(self) -> None:
         self.change_hook.dialects = {'bitbucketserver': {'codebase': 'super-codebase'}}
-        yield self._checkCodebase('repo:refs_changed', 'super-codebase')
+        await self._checkCodebase('repo:refs_changed', 'super-codebase')
 
-    @defer.inlineCallbacks
-    def testHookWithCodebaseFunctionOnPushEvent(self) -> InlineCallbacksType[None]:
+    async def testHookWithCodebaseFunctionOnPushEvent(self) -> None:
         self.change_hook.dialects = {
             'bitbucketserver': {'codebase': lambda payload: payload['repository']['project']['key']}
         }
-        yield self._checkCodebase('repo:refs_changed', 'CI')
+        await self._checkCodebase('repo:refs_changed', 'CI')
 
-    @defer.inlineCallbacks
-    def testHookWithCodebaseValueOnPullEvent(self) -> InlineCallbacksType[None]:
+    async def testHookWithCodebaseValueOnPullEvent(self) -> None:
         self.change_hook.dialects = {'bitbucketserver': {'codebase': 'super-codebase'}}
-        yield self._checkCodebase('pullrequest:updated', 'super-codebase')
+        await self._checkCodebase('pullrequest:updated', 'super-codebase')
 
-    @defer.inlineCallbacks
-    def testHookWithCodebaseFunctionOnPullEvent(self) -> InlineCallbacksType[None]:
+    async def testHookWithCodebaseFunctionOnPullEvent(self) -> None:
         self.change_hook.dialects = {
             'bitbucketserver': {'codebase': lambda payload: payload['repository']['project']['key']}
         }
-        yield self._checkCodebase('pullrequest:updated', 'CI')
+        await self._checkCodebase('pullrequest:updated', 'CI')
 
-    @defer.inlineCallbacks
-    def testHookWithUnhandledEvent(self) -> InlineCallbacksType[None]:
+    async def testHookWithUnhandledEvent(self) -> None:
         request = _prepare_request(pushJsonPayload, headers={_HEADER_EVENT: 'invented:event'})
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 0)
         self.assertEqual(request.written, b"Unknown event: invented_event")
 
-    @defer.inlineCallbacks
-    def testHookWithChangeOnCreateTag(self) -> InlineCallbacksType[None]:
+    async def testHookWithChangeOnCreateTag(self) -> None:
         request = _prepare_request(newTagJsonPayload, headers={_HEADER_EVENT: 'repo:refs_changed'})
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         change = self.change_hook.master.data.updates.changesAdded[0]
         self._checkPush(change)
         self.assertEqual(change['branch'], 'refs/tags/1.0.0')
         self.assertEqual(change['category'], 'push')
 
-    @defer.inlineCallbacks
-    def testHookWithChangeOnDeleteTag(self) -> InlineCallbacksType[None]:
+    async def testHookWithChangeOnDeleteTag(self) -> None:
         request = _prepare_request(
             deleteTagJsonPayload, headers={_HEADER_EVENT: 'repo:refs_changed'}
         )
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         change = self.change_hook.master.data.updates.changesAdded[0]
         self._checkPush(change)
         self.assertEqual(change['branch'], 'refs/tags/1.0.0')
         self.assertEqual(change['category'], 'ref-deleted')
 
-    @defer.inlineCallbacks
-    def testHookWithChangeOnDeleteBranch(self) -> InlineCallbacksType[None]:
+    async def testHookWithChangeOnDeleteBranch(self) -> None:
         request = _prepare_request(
             deleteBranchJsonPayload, headers={_HEADER_EVENT: 'repo:refs_changed'}
         )
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         change = self.change_hook.master.data.updates.changesAdded[0]
         self._checkPush(change)
         self.assertEqual(change['branch'], 'refs/heads/branch_1496758965')
         self.assertEqual(change['category'], 'ref-deleted')
 
-    @defer.inlineCallbacks
-    def testHookWithInvalidContentType(self) -> InlineCallbacksType[None]:
+    async def testHookWithInvalidContentType(self) -> None:
         request = _prepare_request(pushJsonPayload, headers={_HEADER_EVENT: b'repo:refs_changed'})
         request.received_headers[b'Content-Type'] = b'invalid/content'  # type: ignore[index,assignment]
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 0)
         self.assertEqual(request.written, b"Unknown content type: 'invalid/content'")

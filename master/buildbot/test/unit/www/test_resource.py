@@ -15,17 +15,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import www
 from buildbot.www import resource
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class ResourceSubclass(resource.Resource):
@@ -36,16 +30,14 @@ class Resource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setup_test_reactor()
 
-    @defer.inlineCallbacks
-    def test_base_url(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(url=b'h:/a/b/')  # type: ignore[arg-type]
-        rsrc = resource.Resource(master)
+    async def test_base_url(self) -> None:
+        master = await self.make_master(url=b'h:/a/b/')  # type: ignore[arg-type]
+        rsrc = resource.Resource(master)  # type: ignore[arg-type]
         self.assertEqual(rsrc.base_url, b'h:/a/b/')
 
-    @defer.inlineCallbacks
-    def test_reconfigResource_registration(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(url=b'h:/a/b/')  # type: ignore[arg-type]
-        rsrc = ResourceSubclass(master)
+    async def test_reconfigResource_registration(self) -> None:
+        master = await self.make_master(url=b'h:/a/b/')  # type: ignore[arg-type]
+        rsrc = ResourceSubclass(master)  # type: ignore[arg-type]
         master.www.resourceNeedsReconfigs.assert_called_with(rsrc)
 
 

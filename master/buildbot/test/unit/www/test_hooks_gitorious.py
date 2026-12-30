@@ -16,18 +16,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.fake.web import FakeRequest
 from buildbot.test.fake.web import fakeMasterForHooks
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.www import change_hook
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 # Sample Gitorious commit payload
 # source: http://gitorious.org/gitorious/pages/WebHooks
@@ -69,22 +63,20 @@ gitJsonPayload = b"""
 
 
 class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         dialects = {'gitorious': True}
-        master = yield fakeMasterForHooks(self)
-        self.changeHook = change_hook.ChangeHookResource(dialects=dialects, master=master)
+        master = await fakeMasterForHooks(self)
+        self.changeHook = change_hook.ChangeHookResource(dialects=dialects, master=master)  # type: ignore[arg-type]
 
     # Test 'base' hook with attributes. We should get a json string
     # representing a Change object as a dictionary. All values show be set.
-    @defer.inlineCallbacks
-    def testGitWithChange(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange(self) -> None:
         changeDict = {b"payload": [gitJsonPayload]}
         self.request = FakeRequest(changeDict)
         self.request.uri = b"/change_hook/gitorious"
         self.request.method = b"POST"
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
 
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
         change = self.changeHook.master.data.updates.changesAdded[0]
@@ -100,12 +92,11 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         revlink = "http://gitorious.org/q/mainline/commit/df5744f7bc8663b39717f87742dc94f52ccbf4dd"
         self.assertEqual(change["revlink"], revlink)
 
-    @defer.inlineCallbacks
-    def testGitWithNoJson(self) -> InlineCallbacksType[None]:
+    async def testGitWithNoJson(self) -> None:
         self.request = FakeRequest()
         self.request.uri = b"/change_hook/gitorious"
         self.request.method = b"GET"
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
 
         expected = b"Error processing changes."
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)

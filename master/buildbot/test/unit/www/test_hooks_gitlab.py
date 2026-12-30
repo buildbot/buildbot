@@ -16,11 +16,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.plugins import util
@@ -32,9 +30,6 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.www import change_hook
 from buildbot.www.hooks.gitlab import _HEADER_EVENT
 from buildbot.www.hooks.gitlab import _HEADER_GITLAB_TOKEN
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 # Sample GITLAB commit payload from https://docs.gitlab.com/ce/user/project/integrations/webhooks.html
 # Added "modified" and "removed", and change email
@@ -1025,11 +1020,10 @@ def FakeRequestMR(content: bytes) -> FakeRequest:
 
 
 class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        master = yield fakeMasterForHooks(self)
-        self.changeHook = change_hook.ChangeHookResource(dialects={'gitlab': True}, master=master)
+        master = await fakeMasterForHooks(self)
+        self.changeHook = change_hook.ChangeHookResource(dialects={'gitlab': True}, master=master)  # type: ignore[arg-type]
 
     def check_changes_tag_event(
         self, r: Any, project: str = '', codebase: str | None = None
@@ -1134,35 +1128,32 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
 
     # Test 'base' hook with attributes. We should get a json string representing
     # a Change object as a dictionary. All values show be set.
-    @defer.inlineCallbacks
-    def testGitWithChange(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange(self) -> None:
         self.request = FakeRequest(content=gitJsonPayload)
         self.request.uri = b"/change_hook/gitlab"
         self.request.method = b"POST"
         self.request.received_headers[_HEADER_EVENT] = b"Push Hook"  # type: ignore[index,assignment]
-        res = yield self.request.test_render(self.changeHook)
+        res = await self.request.test_render(self.changeHook)  # type: ignore[func-returns-value]
         self.check_changes_push_event(res)
 
-    @defer.inlineCallbacks
-    def testGitWithChange_WithProjectToo(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange_WithProjectToo(self) -> None:
         self.request = FakeRequest(content=gitJsonPayload)
         self.request.uri = b"/change_hook/gitlab"
         self.request.args = {b'project': [b'Diaspora']}
         self.request.received_headers[_HEADER_EVENT] = b"Push Hook"  # type: ignore[index,assignment]
         self.request.method = b"POST"
-        res = yield self.request.test_render(self.changeHook)
+        res = await self.request.test_render(self.changeHook)  # type: ignore[func-returns-value]
         self.check_changes_push_event(res, project="Diaspora")
 
-    @defer.inlineCallbacks
-    def _check_project_in_url(
+    async def _check_project_in_url(
         self, content: bytes, event: bytes, project: bytes, expected_projects: list[str]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.request = FakeRequest(content=content)
         self.request.uri = b"/change_hook/gitlab"
         self.request.args = {b'project': [project]}
         self.request.received_headers[_HEADER_EVENT] = event  # type: ignore[index,assignment]
         self.request.method = b"POST"
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(
             [change['project'] for change in self.changeHook.master.data.updates.changesAdded],
             expected_projects,
@@ -1198,90 +1189,80 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
             gitJsonPayloadMR_close, b"Merge Request Hook", b'my-project', []
         )
 
-    @defer.inlineCallbacks
-    def testGitWithChange_WithCodebaseToo(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange_WithCodebaseToo(self) -> None:
         self.request = FakeRequest(content=gitJsonPayload)
         self.request.uri = b"/change_hook/gitlab"
         self.request.args = {b'codebase': [b'MyCodebase']}
         self.request.received_headers[_HEADER_EVENT] = b"Push Hook"  # type: ignore[index,assignment]
         self.request.method = b"POST"
-        res = yield self.request.test_render(self.changeHook)
+        res = await self.request.test_render(self.changeHook)  # type: ignore[func-returns-value]
         self.check_changes_push_event(res, codebase="MyCodebase")
 
-    @defer.inlineCallbacks
-    def testGitWithChange_WithPushTag(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange_WithPushTag(self) -> None:
         self.request = FakeRequest(content=gitJsonPayloadTag)
         self.request.uri = b"/change_hook/gitlab"
         self.request.args = {b'codebase': [b'MyCodebase']}
         self.request.received_headers[_HEADER_EVENT] = b"Push Hook"  # type: ignore[index,assignment]
         self.request.method = b"POST"
-        res = yield self.request.test_render(self.changeHook)
+        res = await self.request.test_render(self.changeHook)  # type: ignore[func-returns-value]
         self.check_changes_tag_event(res, codebase="MyCodebase")
 
-    @defer.inlineCallbacks
-    def testGitWithNoJson(self) -> InlineCallbacksType[None]:
+    async def testGitWithNoJson(self) -> None:
         self.request = FakeRequest()
         self.request.uri = b"/change_hook/gitlab"
         self.request.method = b"POST"
         self.request.received_headers[_HEADER_EVENT] = b"Push Hook"  # type: ignore[index,assignment]
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
 
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
         self.assertIn(b"Error loading JSON:", self.request.written)
         self.request.setResponseCode.assert_called_with(400, mock.ANY)
 
-    @defer.inlineCallbacks
-    def test_event_property(self) -> InlineCallbacksType[None]:
+    async def test_event_property(self) -> None:
         self.request = FakeRequest(content=gitJsonPayload)
         self.request.received_headers[_HEADER_EVENT] = b"Push Hook"  # type: ignore[index,assignment]
         self.request.uri = b"/change_hook/gitlab"
         self.request.method = b"POST"
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 2)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change["properties"]["event"], "Push Hook")
         self.assertEqual(change["category"], "Push Hook")
 
-    @defer.inlineCallbacks
-    def testGitWithChange_WithMR_open(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange_WithMR_open(self) -> None:
         self.request = FakeRequestMR(content=gitJsonPayloadMR_open)
-        res = yield self.request.test_render(self.changeHook)
+        res = await self.request.test_render(self.changeHook)  # type: ignore[func-returns-value]
         self.check_changes_mr_event(res, codebase="MyCodebase")
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change["category"], "merge_request")
 
-    @defer.inlineCallbacks
-    def testGitWithChange_WithMR_editdesc(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange_WithMR_editdesc(self) -> None:
         self.request = FakeRequestMR(content=gitJsonPayloadMR_editdesc)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
 
-    @defer.inlineCallbacks
-    def testGitWithChange_WithMR_addcommit(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange_WithMR_addcommit(self) -> None:
         self.request = FakeRequestMR(content=gitJsonPayloadMR_addcommit)
-        res = yield self.request.test_render(self.changeHook)
+        res = await self.request.test_render(self.changeHook)  # type: ignore[func-returns-value]
         self.check_changes_mr_event(res, codebase="MyCodebase", timestamp=1526395871)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change["category"], "merge_request")
 
-    @defer.inlineCallbacks
-    def testGitWithChange_WithMR_close(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange_WithMR_close(self) -> None:
         self.request = FakeRequestMR(content=gitJsonPayloadMR_close)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
 
-    @defer.inlineCallbacks
-    def testGitWithChange_WithMR_reopen(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange_WithMR_reopen(self) -> None:
         self.request = FakeRequestMR(content=gitJsonPayloadMR_reopen)
-        res = yield self.request.test_render(self.changeHook)
+        res = await self.request.test_render(self.changeHook)  # type: ignore[func-returns-value]
         self.check_changes_mr_event(res, codebase="MyCodebase", timestamp=1526395871)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change["category"], "merge_request")
 
-    @defer.inlineCallbacks
-    def testGitWithChange_WithMR_open_forked(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange_WithMR_open_forked(self) -> None:
         self.request = FakeRequestMR(content=gitJsonPayloadMR_open_forked)
-        res = yield self.request.test_render(self.changeHook)
+        res = await self.request.test_render(self.changeHook)  # type: ignore[func-returns-value]
         self.check_changes_mr_event(
             res,
             codebase="MyCodebase",
@@ -1291,10 +1272,9 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change["category"], "merge_request")
 
-    @defer.inlineCallbacks
-    def testGitWithChange_WithMR_commented(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange_WithMR_commented(self) -> None:
         self.request = FakeRequestMR(content=gitJsonPayloadMR_commented)
-        res = yield self.request.test_render(self.changeHook)
+        res = await self.request.test_render(self.changeHook)  # type: ignore[func-returns-value]
         self.check_changes_mr_event_by_comment(
             res,
             codebase="MyCodebase",
@@ -1308,10 +1288,9 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
 class TestChangeHookConfiguredWithSecret(TestReactorMixin, unittest.TestCase):
     _SECRET = 'thesecret'
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakeMasterForHooks(self)
+        self.master = await fakeMasterForHooks(self)
 
         fakeStorageService = FakeSecretStorage()
         fakeStorageService.reconfigService(secretdict={"secret_key": self._SECRET})
@@ -1321,27 +1300,26 @@ class TestChangeHookConfiguredWithSecret(TestReactorMixin, unittest.TestCase):
         self.master.addService(self.secretService)
 
         self.changeHook = change_hook.ChangeHookResource(
-            dialects={'gitlab': {'secret': util.Secret("secret_key")}}, master=self.master
+            dialects={'gitlab': {'secret': util.Secret("secret_key")}},
+            master=self.master,  # type: ignore[arg-type]
         )
 
-    @defer.inlineCallbacks
-    def test_missing_secret(self) -> InlineCallbacksType[None]:
+    async def test_missing_secret(self) -> None:
         self.request = FakeRequest(content=gitJsonPayloadTag)
         self.request.uri = b"/change_hook/gitlab"
         self.request.args = {b'codebase': [b'MyCodebase']}
         self.request.method = b"POST"
         self.request.received_headers[_HEADER_EVENT] = b"Push Hook"  # type: ignore[index,assignment]
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         expected = b'Invalid secret'
         self.assertEqual(self.request.written, expected)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
 
-    @defer.inlineCallbacks
-    def test_valid_secret(self) -> InlineCallbacksType[None]:
+    async def test_valid_secret(self) -> None:
         self.request = FakeRequest(content=gitJsonPayload)
         self.request.received_headers[_HEADER_GITLAB_TOKEN] = self._SECRET  # type: ignore[index]
         self.request.received_headers[_HEADER_EVENT] = b"Push Hook"  # type: ignore[index,assignment]
         self.request.uri = b"/change_hook/gitlab"
         self.request.method = b"POST"
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 2)
