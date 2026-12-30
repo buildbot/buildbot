@@ -49,7 +49,6 @@ if TYPE_CHECKING:
     from twisted.application.service import Service
 
     from buildbot.process.properties import Properties
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 @implementer(IConfigLoader)
@@ -200,45 +199,44 @@ class RunFakeMasterTestCase(TestReactorMixin, DebugIntegrationLogsMixin, unittes
 
         self.addCleanup(cleanup)
 
-    @defer.inlineCallbacks
-    def setup_master(self, config_dict: dict[str, Any]) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def setup_master(self, config_dict: dict[str, Any]) -> None:
         self.tested_master = TestedMaster()
-        self.master = yield self.tested_master.create_master(self, self.reactor, config_dict)
+        self.master = await self.tested_master.create_master(self, self.reactor, config_dict)
 
-    @defer.inlineCallbacks
-    def reconfig_master(
-        self, config_dict: dict[str, Any] | None = None
-    ) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def reconfig_master(self, config_dict: dict[str, Any] | None = None) -> None:
         if config_dict is not None:
             self.master.config_loader.config_dict = config_dict
-        yield self.master.doReconfig()
+        await self.master.doReconfig()
 
-    @defer.inlineCallbacks
-    def clean_master_shutdown(self, quick: bool = False) -> InlineCallbacksType[None]:
-        yield self.master.botmaster.cleanShutdown(quickMode=quick, stopReactor=False)
+    @async_to_deferred
+    async def clean_master_shutdown(self, quick: bool = False) -> None:
+        await self.master.botmaster.cleanShutdown(quickMode=quick, stopReactor=False)
 
     def createLocalWorker(self, name: str, **kwargs: Any) -> LocalWorker:
         workdir = FilePath(self.mktemp())
         workdir.createDirectory()
         return LocalWorker(name, workdir.path, **kwargs)
 
-    @defer.inlineCallbacks
-    def assertBuildResults(self, build_id: int, result: int | None) -> InlineCallbacksType[None]:
-        dbdict = yield self.master.db.builds.getBuild(build_id)
+    @async_to_deferred
+    async def assertBuildResults(self, build_id: int, result: int | None) -> None:
+        dbdict = await self.master.db.builds.getBuild(build_id)
+        assert dbdict is not None
         self.assertEqual(result, dbdict.results)
 
-    @defer.inlineCallbacks
-    def assertStepStateString(self, step_id: int, state_string: str) -> InlineCallbacksType[None]:
-        datadict = yield self.master.data.get(('steps', step_id))
+    @async_to_deferred
+    async def assertStepStateString(self, step_id: int, state_string: str) -> None:
+        datadict = await self.master.data.get(('steps', step_id))
         self.assertEqual(datadict['state_string'], state_string)
 
-    @defer.inlineCallbacks
-    def assertLogs(self, build_id: int, exp_logs: dict[str, Any]) -> InlineCallbacksType[None]:  # type: ignore[override]
+    @async_to_deferred
+    async def assertLogs(self, build_id: int, exp_logs: dict[str, Any]) -> None:  # type: ignore[override]
         got_logs: dict[str, Any] = {}
-        data_logs = yield self.master.data.get(('builds', build_id, 'steps', 1, 'logs'))
+        data_logs = await self.master.data.get(('builds', build_id, 'steps', 1, 'logs'))
         for l in data_logs:
             self.assertTrue(l['complete'])
-            log_contents = yield self.master.data.get((
+            log_contents = await self.master.data.get((
                 'builds',
                 build_id,
                 'steps',
@@ -252,16 +250,22 @@ class RunFakeMasterTestCase(TestReactorMixin, DebugIntegrationLogsMixin, unittes
 
         self.assertEqual(got_logs, exp_logs)
 
-    @defer.inlineCallbacks
-    def create_build_request(
+    @async_to_deferred
+    async def create_build_request(
         self, builder_ids: list[int], properties: Properties | None = None
-    ) -> InlineCallbacksType[Any]:
+    ) -> Any:
         props_dict = properties.asDict() if properties is not None else None
-        ret = yield self.master.data.updates.addBuildset(
+        ret = await self.master.data.updates.addBuildset(
             waited_for=False,
             builderids=builder_ids,
             sourcestamps=[
-                {'codebase': '', 'repository': '', 'branch': None, 'revision': None, 'project': ''},
+                {
+                    'codebase': '',
+                    'repository': '',
+                    'branch': None,
+                    'revision': None,
+                    'project': '',
+                },
             ],
             properties=props_dict,
         )
@@ -269,13 +273,13 @@ class RunFakeMasterTestCase(TestReactorMixin, DebugIntegrationLogsMixin, unittes
         self.master.reactor.advance(1)
         return ret
 
-    @defer.inlineCallbacks
-    def do_test_build_by_name(self, builder_name: str) -> InlineCallbacksType[None]:
-        builder_id = yield self.master.data.updates.findBuilderId(builder_name)
-        yield self.do_test_build(builder_id)
+    @async_to_deferred
+    async def do_test_build_by_name(self, builder_name: str) -> None:
+        builder_id = await self.master.data.updates.findBuilderId(builder_name)
+        await self.do_test_build(builder_id)
 
-    @defer.inlineCallbacks
-    def do_test_build(self, builder_id: int) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def do_test_build(self, builder_id: int) -> None:
         # setup waiting for build to finish
         d_finished: defer.Deferred[None] = defer.Deferred()
 
@@ -283,14 +287,14 @@ class RunFakeMasterTestCase(TestReactorMixin, DebugIntegrationLogsMixin, unittes
             if not d_finished.called:
                 d_finished.callback(None)
 
-        consumer = yield self.master.mq.startConsuming(on_finished, ('builds', None, 'finished'))
+        consumer = await self.master.mq.startConsuming(on_finished, ('builds', None, 'finished'))
 
         # start the builder
-        yield self.create_build_request([builder_id])
+        await self.create_build_request([builder_id])
 
         # and wait for build completion
-        yield d_finished
-        yield consumer.stopConsuming()
+        await d_finished
+        await any_to_async(consumer.stopConsuming())
 
 
 class TestedRealMaster(TestedMaster):
@@ -426,16 +430,16 @@ class RunMasterBase(unittest.TestCase):
     # oversubscribed hosts.
     timeout = 60
 
-    @defer.inlineCallbacks
-    def setup_master(
+    @async_to_deferred
+    async def setup_master(
         self,
         config_dict: dict[str, Any],
         startWorker: bool = True,
         basedir: str | None = None,
         **worker_kwargs: Any,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.tested_master = TestedRealMaster()
-        yield self.tested_master.setup_master(
+        await self.tested_master.setup_master(
             self,
             reactor,
             config_dict,
@@ -448,8 +452,8 @@ class RunMasterBase(unittest.TestCase):
         self.master = self.tested_master.master
         self.master_config_dict = self.tested_master.master_config_dict
 
-    @defer.inlineCallbacks
-    def doForceBuild(
+    @async_to_deferred
+    async def doForceBuild(
         self,
         wantSteps: bool = False,
         wantProperties: bool = False,
@@ -457,7 +461,7 @@ class RunMasterBase(unittest.TestCase):
         useChange: bool | dict[str, Any] = False,
         forceParams: dict[str, Any] | None = None,
         triggerCallback: Any = None,
-    ) -> InlineCallbacksType[Any]:
+    ) -> Any:
         if forceParams is None:
             forceParams = {}
         # force a build, and wait until it is finished
@@ -476,28 +480,29 @@ class RunMasterBase(unittest.TestCase):
             if self.firstbsid == data['bsid']:
                 d.callback(data)
 
-        newConsumer = yield self.master.mq.startConsuming(newCallback, ('buildsets', None, 'new'))
+        newConsumer = await self.master.mq.startConsuming(newCallback, ('buildsets', None, 'new'))
 
-        finishedConsumer = yield self.master.mq.startConsuming(
+        finishedConsumer = await self.master.mq.startConsuming(
             finishedCallback, ('buildsets', None, 'complete')
         )
 
         if triggerCallback is not None:
-            yield triggerCallback()
+            await any_to_async(triggerCallback())
         elif useChange is False:
             # use data api to force a build
-            yield self.master.data.control("force", forceParams, ("forceschedulers", "force"))
+            await self.master.data.control("force", forceParams, ("forceschedulers", "force"))
         else:
             # use data api to force a build, via a new change
-            yield self.master.data.updates.addChange(**useChange)
+            await self.master.data.updates.addChange(**useChange)
 
         # wait until we receive the build finished event
-        buildset = yield d
-        buildrequests = yield self.master.data.get(
-            ('buildrequests',), filters=[resultspec.Filter('buildsetid', 'eq', [buildset['bsid']])]
+        buildset = await d
+        buildrequests = await self.master.data.get(
+            ('buildrequests',),
+            filters=[resultspec.Filter('buildsetid', 'eq', [buildset['bsid']])],
         )
         buildrequest = buildrequests[-1]
-        builds = yield self.master.data.get(
+        builds = await self.master.data.get(
             ('builds',),
             filters=[resultspec.Filter('buildrequestid', 'eq', [buildrequest['buildrequestid']])],
         )
@@ -505,7 +510,7 @@ class RunMasterBase(unittest.TestCase):
         # We return the last build
         build = builds[-1]
         finishedConsumer.stopConsuming()
-        yield enrich_build(build, self.master, wantSteps, wantProperties, wantLogs)
+        await enrich_build(build, self.master, wantSteps, wantProperties, wantLogs)
         return build
 
     def _match_patterns_consume(self, text: str, patterns: list[str], is_regex: bool) -> list[str]:
@@ -518,14 +523,14 @@ class RunMasterBase(unittest.TestCase):
                     patterns.remove(pattern)
         return patterns
 
-    @defer.inlineCallbacks
-    def checkBuildStepLogExist(
+    @async_to_deferred
+    async def checkBuildStepLogExist(
         self,
         build: dict[str, Any],
         expectedLog: str | list[str],
         onlyStdout: bool = False,
         regex: bool = False,
-    ) -> InlineCallbacksType[bool]:
+    ) -> bool:
         if isinstance(expectedLog, str):
             expectedLog = [expectedLog]
         if not isinstance(expectedLog, list):
@@ -533,7 +538,7 @@ class RunMasterBase(unittest.TestCase):
                 'The expectedLog argument must be either string or a list of strings'
             )
 
-        yield enrich_build(
+        await enrich_build(
             build, self.master, want_steps=True, want_properties=True, want_logs=True
         )
         for step in build['steps']:

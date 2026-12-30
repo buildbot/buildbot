@@ -14,7 +14,6 @@
 # Copyright Buildbot Team Members
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
 from twisted.internet import defer
@@ -24,9 +23,8 @@ from buildbot.schedulers import base
 from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
 from buildbot.test.util import interfaces
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import any_to_async
+from buildbot.util.twisted import async_to_deferred
 
 
 class SchedulerMixin(interfaces.InterfaceTests):
@@ -48,19 +46,19 @@ class SchedulerMixin(interfaces.InterfaceTests):
 
     OTHER_MASTER_ID = 93
 
-    @defer.inlineCallbacks
-    def setUpScheduler(self) -> InlineCallbacksType[None]:
-        self.master = yield fakemaster.make_master(self, wantDb=True, wantMq=True, wantData=True)
+    @async_to_deferred
+    async def setUpScheduler(self) -> None:
+        self.master = await fakemaster.make_master(self, wantDb=True, wantMq=True, wantData=True)
 
-    @defer.inlineCallbacks
-    def attachScheduler(
+    @async_to_deferred
+    async def attachScheduler(
         self,
         scheduler: Any,
         objectid: int,
         schedulerid: int,
         overrideBuildsetMethods: bool = False,
         createBuilderDB: bool = False,
-    ) -> InlineCallbacksType[Any]:
+    ) -> Any:
         """Set up a scheduler with a fake master and db; sets self.sched, and
         sets the master's basedir to the absolute path of 'basedir' in the test
         directory.
@@ -90,9 +88,9 @@ class SchedulerMixin(interfaces.InterfaceTests):
                 for i, bname in enumerate(scheduler.builderNames)
             ])
 
-        yield self.master.db.insert_test_data(rows)
+        await self.master.db.insert_test_data(rows)
 
-        yield scheduler.setServiceParent(self.master)
+        await any_to_async(scheduler.setServiceParent(self.master))
 
         if overrideBuildsetMethods:
             self.assertArgSpecMatches(
@@ -128,13 +126,13 @@ class SchedulerMixin(interfaces.InterfaceTests):
                 self.addedSourceStamps.append(kwargs)
                 return defer.succeed(300 + len(self.addedSourceStamps) - 1)
 
-            self.master.db.sourcestamps.addSourceStamp = fake_addSourceStamp
+            self.master.db.sourcestamps.addSourceStamp = fake_addSourceStamp  # type: ignore[attr-defined]
 
             def fake_addSourceStampSet() -> defer.Deferred[int]:
                 self.addedSourceStampSets.append([])
                 return defer.succeed(400 + len(self.addedSourceStampSets) - 1)
 
-            self.master.db.sourcestamps.addSourceStampSet = fake_addSourceStampSet
+            self.master.db.sourcestamps.addSourceStampSet = fake_addSourceStampSet  # type: ignore[attr-defined]
 
         # patch methods to detect a failure to upcall the activate and
         # deactivate methods .. unless we're testing BaseScheduler
@@ -144,10 +142,10 @@ class SchedulerMixin(interfaces.InterfaceTests):
         ) -> None:
             oldMethod = getattr(scheduler, meth)
 
-            @defer.inlineCallbacks
-            def newMethod():  # type: ignore[no-untyped-def,unused-ignore]
+            @async_to_deferred
+            async def newMethod():  # type: ignore[no-untyped-def,unused-ignore]
                 self._parentMethodCalled = False
-                rv = yield oldMethod()
+                rv = await any_to_async(oldMethod())
 
                 self.assertTrue(self._parentMethodCalled, f"'{meth}' did not call its parent")
                 return rv
@@ -187,10 +185,10 @@ class SchedulerMixin(interfaces.InterfaceTests):
         self.sched = scheduler
         return scheduler
 
-    @defer.inlineCallbacks
-    def setSchedulerToMaster(self, otherMaster: int | None) -> InlineCallbacksType[None]:
-        sched_id = yield self.master.data.updates.findSchedulerId(self.sched.name)
-        yield self.master.data.updates.trySetSchedulerMaster(sched_id, otherMaster)
+    @async_to_deferred
+    async def setSchedulerToMaster(self, otherMaster: int | None) -> None:
+        sched_id = await self.master.data.updates.findSchedulerId(self.sched.name)
+        await self.master.data.updates.trySetSchedulerMaster(sched_id, otherMaster)
 
     class FakeChange:
         who = ''
@@ -219,10 +217,10 @@ class SchedulerMixin(interfaces.InterfaceTests):
         ch.properties.update(old_properties, "Change")  # type: ignore[call-overload]
         return ch
 
-    @defer.inlineCallbacks
-    def addFakeChange(self, change: Any) -> InlineCallbacksType[Any]:
+    @async_to_deferred
+    async def addFakeChange(self, change: Any) -> Any:
         old_change_number = change.number
-        change.number = yield self.master.db.changes.addChange(
+        change.number = await self.master.db.changes.addChange(
             author=change.who,
             files=change.files,
             comments=change.comments,
@@ -241,14 +239,14 @@ class SchedulerMixin(interfaces.InterfaceTests):
             self.assertEqual(change.number, old_change_number)
         return change
 
-    @defer.inlineCallbacks
-    def _addBuildsetReturnValue(
+    @async_to_deferred
+    async def _addBuildsetReturnValue(
         self, builderNames: list[str] | None
-    ) -> InlineCallbacksType[tuple[int, dict[int, int]]]:
+    ) -> tuple[int, dict[int, int]]:
         if builderNames is None:
             builderNames = self.sched.builderNames
         builderids: list[int] = []
-        builders = yield self.master.db.builders.getBuilders()
+        builders = await self.master.db.builders.getBuilders()
         for builderName in builderNames:
             for bldrDict in builders:
                 if builderName == bldrDict.name:
@@ -260,11 +258,11 @@ class SchedulerMixin(interfaces.InterfaceTests):
         brids = dict(zip(builderids, self._bridGenerator))
         return (bsid, brids)
 
-    @defer.inlineCallbacks
-    def assert_classifications(
+    @async_to_deferred
+    async def assert_classifications(
         self, schedulerid: int, expected_classifications: dict[int, bool]
-    ) -> InlineCallbacksType[None]:
-        classifications = yield self.master.db.schedulers.getChangeClassifications(schedulerid)
+    ) -> None:
+        classifications = await self.master.db.schedulers.getChangeClassifications(schedulerid)
         self.assertEqual(classifications, expected_classifications)
 
     def fake_addBuildsetForSourceStampsWithDefaults(

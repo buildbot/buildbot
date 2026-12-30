@@ -35,14 +35,13 @@ from buildbot.test.fake import fakemaster
 from buildbot.util import bytes2unicode
 from buildbot.util import unicode2bytes
 from buildbot.util.importlib_compat import entry_points_get
+from buildbot.util.twisted import async_to_deferred
 from buildbot.www import auth
 from buildbot.www import authz
 from buildbot.www.authz.authz import Authz
 
 if TYPE_CHECKING:
     from twisted.trial import unittest
-
-    from buildbot.util.twisted import InlineCallbacksType
 
     _WwwTestMixinBase = unittest.TestCase
 else:
@@ -162,31 +161,33 @@ class WwwTestMixin(RequiresWwwMixin, _WwwTestMixinBase):
     UUID = str(uuid1())
     request: FakeRequest
 
-    @defer.inlineCallbacks
-    def make_master(
+    @async_to_deferred
+    async def make_master(
         self, wantGraphql: bool = False, url: str | None = None, **kwargs: Any
-    ) -> InlineCallbacksType[fakemaster.FakeMaster]:
-        master = yield fakemaster.make_master(self, wantData=True, wantGraphql=wantGraphql)
+    ) -> fakemaster.FakeMaster:
+        master = await fakemaster.make_master(self, wantData=True, wantGraphql=wantGraphql)
         self.master = master
         master.www = mock.Mock()  # to handle the resourceNeedsReconfigs call
         master.www.apps.get.return_value.get_frontend_config.return_value = {}
         master.www.getUserInfos = lambda _: getattr(
-            self.master.session, "user_info", {"anonymous": True}
+            self.master.session,  # type: ignore[attr-defined]
+            "user_info",
+            {"anonymous": True},
         )
         cfg: dict[str, Any] = {"port": None, "auth": auth.NoAuth(), "authz": authz.Authz()}
         cfg.update(kwargs)
         master.config.www = cfg
         if url is not None:
             master.config.buildbotURL = url
-        self.master.session = FakeSession()
-        self.master.authz = cfg["authz"]
-        assert isinstance(self.master.authz, Authz)
-        self.master.authz.setMaster(self.master)
+        self.master.session = FakeSession()  # type: ignore[attr-defined]
+        self.master.authz = cfg["authz"]  # type: ignore[attr-defined]
+        assert isinstance(self.master.authz, Authz)  # type: ignore[attr-defined]
+        self.master.authz.setMaster(self.master)  # type: ignore[attr-defined]
         return master
 
     def make_request(self, path: bytes | None = None, method: bytes = b'GET') -> FakeRequest:
         self.request = FakeRequest(path)
-        self.request.session = self.master.session
+        self.request.session = self.master.session  # type: ignore[attr-defined]
         self.request.method = method
         return self.request
 
@@ -226,8 +227,8 @@ class WwwTestMixin(RequiresWwwMixin, _WwwTestMixinBase):
             request.finish()
         return request.deferred
 
-    @defer.inlineCallbacks
-    def render_control_resource(
+    @async_to_deferred
+    async def render_control_resource(
         self,
         rsrc: Any,
         path: bytes = b'/',
@@ -236,7 +237,7 @@ class WwwTestMixin(RequiresWwwMixin, _WwwTestMixinBase):
         action: str = "notfound",
         id: int | str | None = None,
         content_type: bytes | str = b'application/json',
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         # pass *either* a request or postpath
         if params is None:
             params = {}
@@ -250,7 +251,7 @@ class WwwTestMixin(RequiresWwwMixin, _WwwTestMixinBase):
         request.input_headers = {b'content-type': content_type}  # type: ignore[dict-item]
         rv = rsrc.render(request)
         if rv == server.NOT_DONE_YET:
-            rv = yield request.deferred
+            rv = await request.deferred
 
         res = json.loads(bytes2unicode(rv))
         self.assertIn("jsonrpc", res)

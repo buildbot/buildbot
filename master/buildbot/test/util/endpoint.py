@@ -14,7 +14,6 @@
 # Copyright Buildbot Team Members
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
 from twisted import trial
@@ -27,9 +26,8 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import interfaces
 from buildbot.test.util import validation
 from buildbot.util import pathmatch
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import any_to_async
+from buildbot.util.twisted import async_to_deferred
 
 
 class EndpointMixin(TestReactorMixin, interfaces.InterfaceTests):
@@ -42,20 +40,20 @@ class EndpointMixin(TestReactorMixin, interfaces.InterfaceTests):
     # self.data.rtypes[rtype.type] and self.rtype
     resourceTypeClass: type[base.ResourceType] | None = None
 
-    @defer.inlineCallbacks
-    def setUpEndpoint(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def setUpEndpoint(self) -> None:
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
+        self.master = await fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
         self.data = self.master.data
         self.matcher: pathmatch.Matcher[Any] = pathmatch.Matcher()
 
         assert self.resourceTypeClass is not None
-        rtype = self.rtype = self.resourceTypeClass(self.master)
+        rtype = self.rtype = self.resourceTypeClass(self.master)  # type: ignore[arg-type]
         assert rtype.name is not None
         setattr(self.data.rtypes, rtype.name, rtype)
 
         assert self.endpointClass is not None
-        self.ep = self.endpointClass(rtype, self.master)
+        self.ep = self.endpointClass(rtype, self.master)  # type: ignore[arg-type]
 
         # this usually fails when a single-element pathPattern does not have a
         # trailing comma
@@ -80,16 +78,16 @@ class EndpointMixin(TestReactorMixin, interfaces.InterfaceTests):
 
     # call methods, with extra checks
 
-    @defer.inlineCallbacks
-    def callGet(
+    @async_to_deferred
+    async def callGet(
         self, path: tuple[str | int, ...], resultSpec: resultspec.ResultSpec | None = None
-    ) -> InlineCallbacksType[Any]:
+    ) -> Any:
         self.assertIsInstance(path, tuple)
         if resultSpec is None:
             resultSpec = resultspec.ResultSpec()
         endpoint, kwargs = self.matcher[path]  # type: ignore[index]
         self.assertIdentical(endpoint, self.ep)
-        rv = yield endpoint.get(resultSpec, kwargs)
+        rv = await any_to_async(endpoint.get(resultSpec, kwargs))
 
         if self.ep.kind == base.EndpointKind.COLLECTION:
             self.assertIsInstance(rv, (list, base.ListResult))

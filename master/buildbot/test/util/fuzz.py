@@ -17,26 +17,22 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.internet import reactor
 from twisted.trial import unittest
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import any_to_async
 
 
 class FuzzTestCase(unittest.TestCase):
     # run each test case for 10s
     FUZZ_TIME = 10
 
-    @defer.inlineCallbacks
-    def test_fuzz(self) -> InlineCallbacksType[None]:
+    async def test_fuzz(self) -> None:
         # note that this will loop if do_fuzz doesn't take long enough
         endTime = reactor.seconds() + self.FUZZ_TIME  # type: ignore[attr-defined]
         while reactor.seconds() < endTime:  # type: ignore[attr-defined]
-            yield self.do_fuzz(endTime)  # type: ignore[attr-defined]
+            await any_to_async(self.do_fuzz(endTime))  # type: ignore[attr-defined]
 
     # delete this test case entirely if fuzzing is not enabled
     if 'BUILDBOT_FUZZ' not in os.environ:

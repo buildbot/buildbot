@@ -22,7 +22,6 @@ from typing import Any
 import sqlalchemy as sa
 from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
-from twisted.internet import defer
 from twisted.python import log
 
 from buildbot.test.fake import fakemaster
@@ -30,14 +29,13 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import dirs
 from buildbot.test.util import querylog
 from buildbot.util import sautils
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from sqlalchemy.engine import Engine
     from sqlalchemy.future.engine import Connection
-
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 # test_upgrade vs. migration tests
@@ -48,24 +46,24 @@ if TYPE_CHECKING:
 
 
 class MigrateTestMixin(TestReactorMixin, dirs.DirsMixin):
-    @defer.inlineCallbacks
-    def setUpMigrateTest(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def setUpMigrateTest(self) -> None:
         self.setup_test_reactor()
         self.basedir = os.path.abspath("basedir")
         self.setUpDirs('basedir')
 
-        self.master = yield fakemaster.make_master(
+        self.master = await fakemaster.make_master(
             self, wantDb=True, auto_upgrade=False, check_version=False
         )
 
-    @defer.inlineCallbacks
-    def do_test_migration(
+    @async_to_deferred
+    async def do_test_migration(
         self,
         base_revision: str,
         target_revision: str,
         setup_thd_cb: Callable[[Connection], None],
         verify_thd_cb: Callable[[Connection], None],
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         def setup_thd(conn: Connection) -> None:
             metadata = sa.MetaData()
             table = sautils.Table(
@@ -78,7 +76,7 @@ class MigrateTestMixin(TestReactorMixin, dirs.DirsMixin):
             conn.commit()
             setup_thd_cb(conn)
 
-        yield self.master.db.pool.do(setup_thd)
+        await self.master.db.pool.do(setup_thd)
 
         alembic_scripts = self.master.db.model.alembic_get_scripts()
 
@@ -99,7 +97,7 @@ class MigrateTestMixin(TestReactorMixin, dirs.DirsMixin):
 
                         conn.commit()
 
-        yield self.master.db.pool.do_with_engine(upgrade_thd)
+        await self.master.db.pool.do_with_engine(upgrade_thd)
 
         def check_table_charsets_thd(conn: Connection) -> None:
             # charsets are only a problem for MySQL
@@ -119,10 +117,10 @@ class MigrateTestMixin(TestReactorMixin, dirs.DirsMixin):
                     f"table {tbl} does not have the utf8 charset",
                 )
 
-        yield self.master.db.pool.do(check_table_charsets_thd)
+        await self.master.db.pool.do(check_table_charsets_thd)
 
         def verify_thd(conn: Connection) -> None:
             with sautils.withoutSqliteForeignKeys(conn):
                 verify_thd_cb(conn)
 
-        yield self.master.db.pool.do(verify_thd)
+        await self.master.db.pool.do(verify_thd)
