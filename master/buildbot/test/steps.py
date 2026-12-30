@@ -41,6 +41,8 @@ from buildbot.util import bytes2unicode
 from buildbot.util import runprocess
 from buildbot.util import unicode2bytes
 from buildbot.util.eventual import flushEventualQueue
+from buildbot.util.twisted import any_to_async
+from buildbot.util.twisted import async_to_deferred
 from buildbot.warnings import warn_deprecated
 
 if TYPE_CHECKING:
@@ -53,7 +55,6 @@ if TYPE_CHECKING:
     from buildbot.process.buildstep import BuildStep
     from buildbot.process.remotecommand import RemoteCommand
     from buildbot.test.fake.connection import FakeConnection
-    from buildbot.util.twisted import InlineCallbacksType
 
     _TestBuildStepMixinBase = unittest.TestCase
 else:
@@ -207,19 +208,19 @@ class Expect:
         self.connection_broken = True
         return self
 
-    @defer.inlineCallbacks
-    def runBehavior(
+    @async_to_deferred
+    async def runBehavior(
         self, behavior: str, args: tuple[Any, ...], command: RemoteCommand
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         """
         Implement the given behavior.  Returns a Deferred.
         """
         if behavior == 'rc':
-            yield command.remoteUpdate('rc', args[0], False)
+            await any_to_async(command.remoteUpdate('rc', args[0], False))
         elif behavior == 'err':
             raise args[0]
         elif behavior == 'update':
-            yield command.remoteUpdate(args[0], args[1], False)
+            await any_to_async(command.remoteUpdate(args[0], args[1], False))
         elif behavior == 'log':
             name, streams = args
             for stream in streams:
@@ -228,31 +229,31 @@ class Expect:
 
             if name == command.stdioLogName:
                 if 'header' in streams:
-                    yield command.remote_update([({"header": streams['header']}, 0)])
+                    await any_to_async(command.remote_update([({"header": streams['header']}, 0)]))
                 if 'stdout' in streams:
-                    yield command.remote_update([({"stdout": streams['stdout']}, 0)])
+                    await any_to_async(command.remote_update([({"stdout": streams['stdout']}, 0)]))
                 if 'stderr' in streams:
-                    yield command.remote_update([({"stderr": streams['stderr']}, 0)])
+                    await any_to_async(command.remote_update([({"stderr": streams['stderr']}, 0)]))
             else:
                 if 'header' in streams or 'stderr' in streams:
                     raise RuntimeError('Non stdio streams only support stdout')
-                yield command.addToLog(name, streams['stdout'])
+                await any_to_async(command.addToLog(name, streams['stdout']))
                 if name not in command.logs:
                     raise RuntimeError(f"{command}.addToLog: no such log {name}")
 
         elif behavior == 'callable':
-            yield args[0](command)
+            await any_to_async(args[0](command))
         else:
             raise AssertionError(f'invalid behavior {behavior}')
         return None
 
-    @defer.inlineCallbacks
-    def runBehaviors(self, command: RemoteCommand) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def runBehaviors(self, command: RemoteCommand) -> None:
         """
         Run all expected behaviors for this command
         """
         for behavior in self.behaviors:
-            yield self.runBehavior(behavior[0], behavior[1:], command)
+            await any_to_async(self.runBehavior(behavior[0], behavior[1:], command))
 
     def _cleanup_args(self, args: dict[str, Any]) -> dict[str, Any]:
         # we temporarily disable checking of sigtermTime and interruptSignal due to currently
@@ -746,14 +747,14 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
     @ivar properties: build properties (L{Properties} instance)
     """
 
-    @defer.inlineCallbacks
-    def setup_test_build_step(
+    @async_to_deferred
+    async def setup_test_build_step(
         self,
         want_data: bool = True,
         want_db: bool = False,
         want_mq: bool = False,
         with_secrets: dict | None = None,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         if not hasattr(self, 'reactor'):
             raise RuntimeError('Reactor has not yet been setup for step')
 
@@ -762,7 +763,7 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
         self._expected_commands: list[Expect | ExpectMasterShell] = []
         self._expected_commands_popped = 0
 
-        self.master = yield fakemaster.make_master(
+        self.master = await fakemaster.make_master(
             self,
             wantData=want_data,
             wantDb=want_db,
@@ -770,7 +771,7 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
             with_secrets=with_secrets,
         )
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.Worker(id=400, name='linux'),
             fakedb.Builder(id=100),
@@ -794,7 +795,7 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
         self._build_files: list[str] | None = None
 
         self.worker = worker.FakeWorker(self.master)
-        yield self.worker.attached(None)
+        await self.worker.attached(None)
 
         self._steps: list[buildstep.BuildStep] = []
         self.build: fakebuild.FakeBuild = None  # type: ignore[assignment]
@@ -1067,8 +1068,8 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
             if l.stderr:  # type: ignore[attr-defined]
                 log.msg(f"{l.name} stderr:\n{l.stderr}")  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def run_step(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def run_step(self) -> None:
         """
         Run the step set up with L{setup_step}, and check the results.
 
@@ -1082,7 +1083,7 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
                 self._interrupt_remote_command_numbers,  # type: ignore[arg-type]
             )
             step.setupProgress()
-            result = yield step.startStep(self.conn)  # type: ignore[arg-type]
+            result = await any_to_async(step.startStep(self.conn))  # type: ignore[arg-type]
 
             # finish up the debounced updateSummary before checking
             self.reactor.advance(1)  # type: ignore[attr-defined]
@@ -1102,7 +1103,7 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
                 raise AssertionError(f"{msg}; see logs")
 
             if exp_state_string:
-                step_data = yield self.master.data.get(('steps', step.stepid))
+                step_data = await self.master.data.get(('steps', step.stepid))  # type: ignore[arg-type]
                 state_string = step_data['state_string']
                 self.assertIsNotNone(state_string, 'no step state strings were set')
                 self.assertEqual(
@@ -1112,13 +1113,13 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
                 )
 
             if self._exp_result_summaries and (exp_summary := self._exp_result_summaries.pop(0)):
-                step_result_summary = yield step.getResultSummary()
+                step_result_summary = await any_to_async(step.getResultSummary())
                 self.assertEqual(exp_summary, step_result_summary)
 
             if self._exp_build_result_summaries and (
                 exp_build_summary := self._exp_build_result_summaries.pop(0)
             ):
-                step_build_result_summary = yield step.getBuildResultSummary()
+                step_build_result_summary = await any_to_async(step.getBuildResultSummary())
                 self.assertEqual(exp_build_summary, step_build_result_summary)
 
             properties = self.build.getProperties()
@@ -1176,10 +1177,9 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
 
     # callbacks from the running step
 
-    @defer.inlineCallbacks
-    def _connection_remote_start_command(
+    async def _connection_remote_start_command(
         self, command: RemoteCommand, conn: FakeConnection, builder_name: str
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.assertEqual(conn, self.conn)
 
         exp = None
@@ -1200,7 +1200,7 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
 
         try:
             exp._check(self, command)
-            yield exp.runBehaviors(command)
+            await any_to_async(exp.runBehaviors(command))
         except AssertionError as e:
             # log this error, as the step may swallow the AssertionError or
             # otherwise obscure the failure.  Trial will see the exception in
@@ -1210,7 +1210,7 @@ class TestBuildStepMixin(_TestBuildStepMixinBase):
             raise e
 
         if not exp.connection_broken:
-            yield command.remote_complete()
+            await any_to_async(command.remote_complete())
 
     def _patched_create_process(
         self,
