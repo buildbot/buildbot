@@ -1121,6 +1121,7 @@ them should actually trigger the required builds.
         The constructor initializes the service, calls checkConfig() and stores the config arguments in private attributes.
 
         This should *not* be overridden by subclasses, as they should rather override checkConfig.
+        The only exception is accepting ``name`` as a positional argument, see checkConfig().
 
     .. py:method:: canReconfigWithSibling(self, sibling)
         This method is used to check if we are able to call
@@ -1138,6 +1139,16 @@ them should actually trigger the required builds.
         that runs checkConfig is not always the object that is actually started. The checked
         configuration can be passed to another sibling service. Any actual resource creation shall
         be handled in reconfigService() or startService()
+
+        The ``name`` keyword argument is handled by the constructor and is passed neither to this
+        method nor to reconfigService(), so they should not declare it. To also accept ``name`` as
+        a positional argument, override the constructor to pass it on as a keyword argument::
+
+            def __init__(self, name, *args, **kwargs):
+                super().__init__(*args, name=name, **kwargs)
+
+        Workers and machines are an exception: their checkConfig() takes ``name`` as a required
+        positional argument, so pass it by position and keep it in the signature of subclasses.
 
     .. py:method:: reconfigService(self, *args, **kwargs)
 

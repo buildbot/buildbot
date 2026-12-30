@@ -28,12 +28,12 @@ positional arguments. Note that the ``name`` argument is handled internally and 
 to ``checkConfig`` and ``reconfigService``::
 
     class MyScheduler(base.ReconfigurableBaseScheduler):
-        def checkService(self, builderNames, arg1=None, arg2=None, **kwargs):
-            super().checkService(name, **kwargs)
+        def checkConfig(self, builderNames, arg1=None, arg2=None, **kwargs):
+            super().checkConfig(builderNames, **kwargs)
 
         @defer.inlineCallbacks
         def reconfigService(self, builderNames, arg1=None, arg2=None, **kwargs):
-            yield super().reconfigService(name, **kwargs)
+            yield super().reconfigService(builderNames, **kwargs)
             self.arg1 = arg1
             self.arg2 = arg2
 
