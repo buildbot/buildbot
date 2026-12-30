@@ -36,6 +36,7 @@ from twisted.spread import pb
 from twisted.spread.pb import PBClientFactory
 
 from buildbot_worker.compat import bytes2unicode
+from buildbot_worker.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from twisted.cred.credentials import UsernamePassword
@@ -48,7 +49,6 @@ if TYPE_CHECKING:
     from twisted.spread.pb import RemoteReference
 
     from buildbot_worker.pb import BotPb
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
 
 class _LoginTimeoutBroker(pb.Broker):
@@ -175,8 +175,8 @@ class AutoLoginPBFactory(PBClientFactory):
         is now available. This method will be called each time the connection
         is established and the object reference is retrieved."""
 
-    @defer.inlineCallbacks
-    def failedToGetPerspective(self, why: Failure, broker: Broker) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def failedToGetPerspective(self, why: Failure, broker: Broker) -> None:
         """The login process failed, most likely because of an authorization
         failure (bad password), but it is also possible that we lost the new
         connection before we managed to send our credentials.
@@ -200,7 +200,7 @@ class AutoLoginPBFactory(PBClientFactory):
 
         # Delay the retry according to the backoff policy
         try:
-            yield task.deferLater(cast("IReactorTime", reactor), delay, lambda: None)
+            await task.deferLater(cast("IReactorTime", reactor), delay, lambda: None)
         except defer.CancelledError:
             pass
 
