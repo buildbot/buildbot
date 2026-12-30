@@ -38,6 +38,9 @@ from twisted.python import log
 from twisted.python.failure import Failure
 from zope.interface import implementer
 
+from buildbot_worker.util.twisted import any_to_async
+from buildbot_worker.util.twisted import async_to_deferred
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Sequence
@@ -51,7 +54,6 @@ if TYPE_CHECKING:
     from typing_extensions import ParamSpec
 
     from buildbot.util.twisted import ThreadPool
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
     _T = TypeVar('_T')
     _P = ParamSpec('_P')
@@ -193,17 +195,15 @@ class TestReactor(NonReactor, CoreReactor, Clock):
 
         self._pendingCurrentCalls = False
 
-    @defer.inlineCallbacks
-    def _catchPrintExceptions(
+    @async_to_deferred
+    async def _catchPrintExceptions(
         self,
         what: Callable[_P, defer.Deferred[None] | None],
         *a: _P.args,
         **kw: _P.kwargs,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         try:
-            r = what(*a, **kw)
-            if isinstance(r, defer.Deferred):
-                yield r
+            _ = await any_to_async(what(*a, **kw))
         except Exception as e:
             log.msg('Unhandled exception from deferred when doing TestReactor.advance()', e)
             raise

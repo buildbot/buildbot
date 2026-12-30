@@ -21,11 +21,11 @@ from twisted.trial import unittest
 
 from buildbot_worker.commands.base import Command
 from buildbot_worker.test.util.command import CommandTestMixin
+from buildbot_worker.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from typing import Any
 
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
 # set up a fake Command subclass to test the handling in Command.  Think of
 # this as testing Command's subclassability.
@@ -98,8 +98,8 @@ class TestDummyCommand(CommandTestMixin, unittest.TestCase):
             msg,
         )
 
-    @defer.inlineCallbacks
-    def test_run(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_run(self) -> None:
         cmd = self.make_command(DummyCommand, {'stdout': 'yay'})
         self.assertState(True, False, False, False, "setup called by constructor")
 
@@ -110,12 +110,12 @@ class TestDummyCommand(CommandTestMixin, unittest.TestCase):
         # allow the command to finish and check the result
         cmd.finishCommand()
 
-        yield d
+        await d
         self.assertState(True, False, True, False, "started and not running when done")
         self.assertUpdates([('stdout', 'yay')], "updates processed")
 
-    @defer.inlineCallbacks
-    def test_run_failure(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_run_failure(self) -> None:
         cmd = self.make_command(DummyCommand, {})
         self.assertState(True, False, False, False, "setup called by constructor")
 
@@ -127,7 +127,7 @@ class TestDummyCommand(CommandTestMixin, unittest.TestCase):
         cmd.failCommand()
 
         with self.assertRaises(RuntimeError):
-            yield d
+            await d
         self.assertState(True, False, True, False, "started and not running when done")
         self.assertUpdates([], "updates processed")
 

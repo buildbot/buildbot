@@ -24,12 +24,11 @@ from twisted.python import failure
 from twisted.python import log
 
 from buildbot_worker.util import Notifier
+from buildbot_worker.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from typing import Any
     from typing import TypeVar
-
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
     _T = TypeVar('_T')
 
@@ -73,8 +72,8 @@ class DeferWaiter:
     def has_waited(self) -> bool:
         return bool(self._waited)
 
-    @defer.inlineCallbacks
-    def wait(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def wait(self) -> None:
         if not self._waited:
             return
-        yield self._finish_notifier.wait()
+        await self._finish_notifier.wait()

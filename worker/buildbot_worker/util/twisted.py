@@ -23,7 +23,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
 from typing import TypeVar
-from typing import Union
 from typing import overload
 
 from twisted.internet import defer
@@ -32,12 +31,9 @@ from typing_extensions import ParamSpec
 if TYPE_CHECKING:
     from collections.abc import Awaitable
     from collections.abc import Coroutine
-    from collections.abc import Generator
 
     _T = TypeVar('_T')
     _P = ParamSpec('_P')
-
-    InlineCallbacksType = Generator[Union[Any, defer.Deferred[Any]], Any, _T]
 
 
 def async_to_deferred(

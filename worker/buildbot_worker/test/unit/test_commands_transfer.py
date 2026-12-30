@@ -31,14 +31,13 @@ from twisted.trial import unittest
 from buildbot_worker.commands import transfer
 from buildbot_worker.test.fake.remote import FakeRemote
 from buildbot_worker.test.util.command import CommandTestMixin
+from buildbot_worker.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from typing import Any
     from typing import Callable
 
     from twisted.internet.interfaces import IReactorTime
-
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
 
 class FakeMasterMethods:
@@ -137,8 +136,8 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
         if os.path.exists(self.datadir):
             shutil.rmtree(self.datadir)
 
-    @defer.inlineCallbacks
-    def test_simple(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple(self) -> None:
         self.fakemaster.count_writes = True  # get actual byte counts
 
         path = os.path.join(self.basedir, 'workdir', os.path.expanduser('data'))
@@ -153,7 +152,7 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
             },
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertUpdates([
             ('header', f'sending {self.datafile}\n'),
@@ -164,8 +163,8 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
             ('rc', 0),
         ])
 
-    @defer.inlineCallbacks
-    def test_truncated(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_truncated(self) -> None:
         self.fakemaster.count_writes = True  # get actual byte counts
 
         path = os.path.join(self.basedir, 'workdir', os.path.expanduser('data'))
@@ -180,7 +179,7 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
             },
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertUpdates([
             ('header', f'sending {self.datafile}\n'),
@@ -191,8 +190,8 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
             ('stderr', f"Maximum filesize reached, truncating file '{self.datafile}'"),
         ])
 
-    @defer.inlineCallbacks
-    def test_missing(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_missing(self) -> None:
         path = os.path.join(self.basedir, 'workdir', os.path.expanduser('data-nosuch'))
         self.make_command(
             transfer.WorkerFileUploadCommand,
@@ -205,7 +204,7 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
             },
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         df = self.datafile + "-nosuch"
         self.assertUpdates([
@@ -215,8 +214,8 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
             ('stderr', f"Cannot open file '{df}' for upload"),
         ])
 
-    @defer.inlineCallbacks
-    def test_out_of_space(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_out_of_space(self) -> None:
         self.fakemaster.write_out_of_space_at = 70
         self.fakemaster.count_writes = True  # get actual byte counts
 
@@ -233,7 +232,7 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
         )
 
         with self.assertRaises(RuntimeError):
-            yield self.run_command()
+            await self.run_command()
 
         self.assertUpdates([
             ('header', f'sending {self.datafile}\n'),
@@ -242,8 +241,8 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
             ('rc', 1),
         ])
 
-    @defer.inlineCallbacks
-    def test_interrupted(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_interrupted(self) -> None:
         self.fakemaster.delay_write = True  # write very slowly
 
         path = os.path.join(self.basedir, 'workdir', os.path.expanduser('data'))
@@ -261,7 +260,7 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
         d = self.run_command()
 
         # wait a jiffy..
-        interrupt_d: defer.Deferred[None] = defer.Deferred()
+        interrupt_d: defer.Deferred[Any] = defer.Deferred()
         cast("IReactorTime", reactor).callLater(0.01, interrupt_d.callback, None)
 
         # and then interrupt the step
@@ -270,7 +269,10 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
 
         interrupt_d.addCallback(do_interrupt)
 
-        yield defer.DeferredList([d, interrupt_d], consumeErrors=True)
+        await defer.DeferredList(
+            [d, interrupt_d],
+            consumeErrors=True,
+        )
 
         self.assertUpdates([
             ('header', f'sending {self.datafile}\n'),
@@ -279,8 +281,8 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
             ('rc', 1),
         ])
 
-    @defer.inlineCallbacks
-    def test_timestamp(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_timestamp(self) -> None:
         self.fakemaster.count_writes = True  # get actual byte counts
         timestamp = (os.path.getatime(self.datafile), os.path.getmtime(self.datafile))
 
@@ -296,7 +298,7 @@ class TestUploadFile(CommandTestMixin, unittest.TestCase):
             },
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertUpdates([
             ('header', f'sending {self.datafile}\n'),
@@ -329,8 +331,8 @@ class TestWorkerDirectoryUpload(CommandTestMixin, unittest.TestCase):
         if os.path.exists(self.datadir):
             shutil.rmtree(self.datadir)
 
-    @defer.inlineCallbacks
-    def test_simple(self, compress: str | None = None) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple(self, compress: str | None = None) -> None:
         self.fakemaster.keep_data = True
         path = os.path.join(self.basedir, 'workdir', os.path.expanduser('data'))
         self.make_command(
@@ -345,7 +347,7 @@ class TestWorkerDirectoryUpload(CommandTestMixin, unittest.TestCase):
             },
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertUpdates([
             ('header', f'sending {self.datadir}\n'),
@@ -373,8 +375,8 @@ class TestWorkerDirectoryUpload(CommandTestMixin, unittest.TestCase):
 
     # except bz2 can't operate in stream mode on py24
 
-    @defer.inlineCallbacks
-    def test_out_of_space_unpack(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_out_of_space_unpack(self) -> None:
         self.fakemaster.keep_data = True
         self.fakemaster.unpack_fail = True
         path = os.path.join(self.basedir, 'workdir', os.path.expanduser('data'))
@@ -392,7 +394,7 @@ class TestWorkerDirectoryUpload(CommandTestMixin, unittest.TestCase):
         )
 
         with self.assertRaises(RuntimeError):
-            yield self.run_command()
+            await self.run_command()
 
         self.assertUpdates([
             ('header', f'sending {self.datadir}\n'),
@@ -407,8 +409,8 @@ class TestWorkerDirectoryUploadNoDir(CommandTestMixin, unittest.TestCase):
         self.setUpCommand()
         self.fakemaster = FakeMasterMethods(self.add_update)
 
-    @defer.inlineCallbacks
-    def test_directory_not_available(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_directory_not_available(self) -> None:
         path = os.path.join(self.basedir, 'workdir', os.path.expanduser('data'))
 
         self.make_command(
@@ -423,7 +425,7 @@ class TestWorkerDirectoryUploadNoDir(CommandTestMixin, unittest.TestCase):
             },
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         updates = self.get_updates()
         self.assertEqual(updates[0], ('rc', 1))
@@ -450,8 +452,8 @@ class TestDownloadFile(CommandTestMixin, unittest.TestCase):
         if os.path.exists(self.basedir):
             shutil.rmtree(self.basedir)
 
-    @defer.inlineCallbacks
-    def test_simple(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple(self) -> None:
         self.fakemaster.count_reads = True  # get actual byte counts
         self.fakemaster.data = test_data = b'1234' * 13
         assert len(self.fakemaster.data) == 52
@@ -468,7 +470,7 @@ class TestDownloadFile(CommandTestMixin, unittest.TestCase):
             },
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertUpdates(['read 32', 'read 32', 'read 32', 'close', ('rc', 0)])
         datafile = os.path.join(self.basedir, 'data')
@@ -479,8 +481,8 @@ class TestDownloadFile(CommandTestMixin, unittest.TestCase):
         if runtime.platformType != 'win32':
             self.assertEqual(os.stat(datafile).st_mode & 0o777, 0o777)
 
-    @defer.inlineCallbacks
-    def test_mkdir(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_mkdir(self) -> None:
         self.fakemaster.data = test_data = b'hi'
 
         path = os.path.join(
@@ -497,7 +499,7 @@ class TestDownloadFile(CommandTestMixin, unittest.TestCase):
             },
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertUpdates(['read(s)', 'close', ('rc', 0)])
         datafile = os.path.join(self.basedir, 'workdir', 'subdir', 'data')
@@ -506,8 +508,8 @@ class TestDownloadFile(CommandTestMixin, unittest.TestCase):
             datafileContent = f.read()
         self.assertEqual(datafileContent, test_data)
 
-    @defer.inlineCallbacks
-    def test_failure(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_failure(self) -> None:
         self.fakemaster.data = b'hi'
 
         os.makedirs(os.path.join(self.basedir, 'dir'))
@@ -523,7 +525,7 @@ class TestDownloadFile(CommandTestMixin, unittest.TestCase):
             },
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertUpdates([
             'close',
@@ -534,8 +536,8 @@ class TestDownloadFile(CommandTestMixin, unittest.TestCase):
             ),
         ])
 
-    @defer.inlineCallbacks
-    def test_truncated(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_truncated(self) -> None:
         self.fakemaster.data = test_data = b'tenchars--' * 10
 
         path = os.path.join(self.basedir, os.path.expanduser('data'))
@@ -549,7 +551,7 @@ class TestDownloadFile(CommandTestMixin, unittest.TestCase):
                 'mode': 0o777,
             },
         )
-        yield self.run_command()
+        await self.run_command()
 
         self.assertUpdates([
             'read(s)',
@@ -568,8 +570,8 @@ class TestDownloadFile(CommandTestMixin, unittest.TestCase):
             data = f.read()
         self.assertEqual(data, test_data[:50])
 
-    @defer.inlineCallbacks
-    def test_interrupted(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_interrupted(self) -> None:
         self.fakemaster.data = b'tenchars--' * 100  # 1k
         self.fakemaster.delay_read = True  # read very slowly
 
@@ -588,7 +590,7 @@ class TestDownloadFile(CommandTestMixin, unittest.TestCase):
         d = self.run_command()
 
         # wait a jiffy..
-        interrupt_d: defer.Deferred[None] = defer.Deferred()
+        interrupt_d: defer.Deferred[Any] = defer.Deferred()
         cast("IReactorTime", reactor).callLater(0.01, interrupt_d.callback, None)
 
         # and then interrupt the step
@@ -597,6 +599,6 @@ class TestDownloadFile(CommandTestMixin, unittest.TestCase):
 
         interrupt_d.addCallback(do_interrupt)
 
-        yield defer.DeferredList([d, interrupt_d], consumeErrors=True)
+        await defer.DeferredList([d, interrupt_d], consumeErrors=True)
 
         self.assertUpdates(['read(s)', 'close', ('rc', 1)])

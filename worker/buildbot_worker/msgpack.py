@@ -29,6 +29,8 @@ from twisted.python import log
 
 from buildbot_worker.base import ProtocolCommandBase
 from buildbot_worker.util import deferwaiter
+from buildbot_worker.util.twisted import any_to_async
+from buildbot_worker.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from autobahn.wamp.types import TransportDetails
@@ -38,7 +40,6 @@ if TYPE_CHECKING:
     from twisted.spread.pb import RemoteReference
 
     from buildbot_worker.base import BotBase
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
 
 class RemoteWorkerError(Exception):
@@ -127,12 +128,12 @@ class ProtocolCommandMsgpack(ProtocolCommandBase):
     def protocol_notify_on_disconnect(self) -> None:
         pass
 
-    @defer.inlineCallbacks
-    def protocol_complete(self, failure: Failure | None) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def protocol_complete(self, failure: Failure | None) -> None:
         self.flush_command_output()
         if failure is not None:
             failure = str(failure)  # type: ignore[assignment]
-        yield self.protocol.get_message_result({
+        await self.protocol.get_message_result({
             'op': 'complete',
             'args': failure,
             'command_id': self.command_id,
@@ -275,15 +276,13 @@ class BuildbotWebSocketClientProtocol(WebSocketClientProtocol):
 
         self.send_response_msg(msg, result, is_exception)
 
-    @defer.inlineCallbacks
-    def call_get_worker_info(self, msg: MessageType) -> InlineCallbacksType[None]:
-        is_exception = False
+    @async_to_deferred
+    async def call_get_worker_info(self, msg: MessageType) -> None:
         try:
-            result = yield self.factory.buildbot_bot.remote_getWorkerInfo()
+            result = await any_to_async(self.factory.buildbot_bot.remote_getWorkerInfo())
+            self.send_response_msg(msg, result, is_exception=False)
         except Exception as e:
-            is_exception = True
-            result = str(e)
-        self.send_response_msg(msg, result, is_exception)
+            self.send_response_msg(msg, str(e), is_exception=True)
 
     def call_set_worker_settings(self, msg: MessageType) -> None:
         is_exception = False
@@ -304,14 +303,16 @@ class BuildbotWebSocketClientProtocol(WebSocketClientProtocol):
 
         self.send_response_msg(msg, result, is_exception)
 
-    @defer.inlineCallbacks
-    def call_start_command(self, msg: MessageType) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def call_start_command(self, msg: MessageType) -> None:
         is_exception = False
         try:
             self.contains_msg_key(msg, ('command_id', 'command_name', 'args'))
             # send an instance, on which get_message_result will be called
-            yield self.factory.buildbot_bot.start_command(  # type: ignore[attr-defined]
-                self, msg['command_id'], msg['command_name'], msg['args']
+            await any_to_async(
+                self.factory.buildbot_bot.start_command(  # type: ignore[attr-defined]
+                    self, msg['command_id'], msg['command_name'], msg['args']
+                )
             )
             result = None
         except Exception as e:
@@ -320,11 +321,11 @@ class BuildbotWebSocketClientProtocol(WebSocketClientProtocol):
 
         self.send_response_msg(msg, result, is_exception)
 
-    @defer.inlineCallbacks
-    def call_shutdown(self, msg: MessageType) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def call_shutdown(self, msg: MessageType) -> None:
         is_exception = False
         try:
-            yield self.factory.buildbot_bot.remote_shutdown()  # type: ignore[func-returns-value]
+            await any_to_async(self.factory.buildbot_bot.remote_shutdown())  # type: ignore[func-returns-value]
             result = None
         except Exception as e:
             is_exception = True
@@ -332,13 +333,18 @@ class BuildbotWebSocketClientProtocol(WebSocketClientProtocol):
 
         self.send_response_msg(msg, result, is_exception)
 
-    @defer.inlineCallbacks
-    def call_interrupt_command(self, msg: MessageType) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def call_interrupt_command(self, msg: MessageType) -> None:
         is_exception = False
         try:
             self.contains_msg_key(msg, ('command_id', 'why'))
             # send an instance, on which get_message_result will be called
-            yield self.factory.buildbot_bot.interrupt_command(msg['command_id'], msg['why'])  # type: ignore[attr-defined]
+            await any_to_async(
+                self.factory.buildbot_bot.interrupt_command(  # type: ignore[attr-defined]
+                    msg['command_id'],
+                    msg['why'],
+                )
+            )
             result = None
         except Exception as e:
             is_exception = True
@@ -402,8 +408,8 @@ class BuildbotWebSocketClientProtocol(WebSocketClientProtocol):
                 is_exception=True,
             )
 
-    @defer.inlineCallbacks
-    def get_message_result(self, msg: MessageType) -> InlineCallbacksType[Any]:
+    @async_to_deferred
+    async def get_message_result(self, msg: MessageType) -> Any:
         msg['seq_number'] = self.seq_number
         self.maybe_log_worker_to_master_msg(msg)
         msg = msgpack.packb(msg)
@@ -411,8 +417,7 @@ class BuildbotWebSocketClientProtocol(WebSocketClientProtocol):
         self.seq_num_to_waiters_map[self.seq_number] = d
         self.seq_number = self.seq_number + 1
         self.sendMessage(msg, isBinary=True)
-        res1 = yield d
-        return res1
+        return await d
 
     def onClose(self, wasClean: bool, code: int, reason: str) -> None:
         if self.debug:

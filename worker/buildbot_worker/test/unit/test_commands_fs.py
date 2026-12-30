@@ -21,7 +21,6 @@ import stat
 import sys
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.python import runtime
 from twisted.trial import unittest
 
@@ -30,28 +29,27 @@ from buildbot_worker.commands import utils
 from buildbot_worker.test.fake.runprocess import Expect
 from buildbot_worker.test.util.command import CommandTestMixin
 from buildbot_worker.test.util.compat import skipUnlessPlatformIs
+from buildbot_worker.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from typing import NoReturn
-
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
 
 class TestRemoveDirectory(CommandTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setUpCommand()
 
-    @defer.inlineCallbacks
-    def test_simple_real(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple_real(self) -> None:
         file_path = os.path.join(self.basedir, 'workdir')
         self.make_command(fs.RemoveDirectory, {'paths': [file_path]}, True)
-        yield self.run_command()
+        await self.run_command()
         self.assertFalse(os.path.exists(os.path.abspath(file_path)))
         self.assertIn(('rc', 0), self.get_updates(), self.protocol_command.show())
 
     @skipUnlessPlatformIs('posix')
-    @defer.inlineCallbacks
-    def test_simple_posix(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple_posix(self) -> None:
         file_path = os.path.join(self.basedir, 'remove')
         self.make_command(fs.RemoveDirectory, {'paths': [file_path]}, True)
 
@@ -63,13 +61,13 @@ class TestRemoveDirectory(CommandTestMixin, unittest.TestCase):
             .exit(0)
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertEqual(self.get_updates()[-2], ('rc', 0))
         self.assertIn('elapsed', self.get_updates()[-1])
 
-    @defer.inlineCallbacks
-    def test_simple_exception_real(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple_exception_real(self) -> None:
         if runtime.platformType == "posix":
             return  # we only use rmdirRecursive on windows
 
@@ -78,23 +76,23 @@ class TestRemoveDirectory(CommandTestMixin, unittest.TestCase):
 
         self.patch(utils, 'rmdirRecursive', fail)
         self.make_command(fs.RemoveDirectory, {'paths': ['workdir']}, True)
-        yield self.run_command()
+        await self.run_command()
 
         self.assertIn(('rc', -1), self.get_updates(), self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_multiple_dirs_real(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_multiple_dirs_real(self) -> None:
         paths = [os.path.join(self.basedir, 'workdir'), os.path.join(self.basedir, 'sourcedir')]
         self.make_command(fs.RemoveDirectory, {'paths': paths}, True)
-        yield self.run_command()
+        await self.run_command()
 
         for path in paths:
             self.assertFalse(os.path.exists(os.path.abspath(path)))
         self.assertIn(('rc', 0), self.get_updates(), self.protocol_command.show())
 
     @skipUnlessPlatformIs('posix')
-    @defer.inlineCallbacks
-    def test_multiple_dirs_posix(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_multiple_dirs_posix(self) -> None:
         dir_1 = os.path.join(self.basedir, 'remove_1')
         dir_2 = os.path.join(self.basedir, 'remove_2')
         self.make_command(fs.RemoveDirectory, {'paths': [dir_1, dir_2]}, True)
@@ -112,14 +110,14 @@ class TestRemoveDirectory(CommandTestMixin, unittest.TestCase):
             .exit(0),
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertEqual(self.get_updates()[-2], ('rc', 0))
         self.assertIn('elapsed', self.get_updates()[-1])
 
     @skipUnlessPlatformIs('posix')
-    @defer.inlineCallbacks
-    def test_rm_after_chmod(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_rm_after_chmod(self) -> None:
         dir = os.path.join(self.basedir, 'remove')
         self.make_command(fs.RemoveDirectory, {'paths': [dir]}, True)
 
@@ -141,14 +139,14 @@ class TestRemoveDirectory(CommandTestMixin, unittest.TestCase):
             .exit(0),
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertEqual(self.get_updates()[-2], ('rc', 0))
         self.assertIn('elapsed', self.get_updates()[-1])
 
     @skipUnlessPlatformIs('posix')
-    @defer.inlineCallbacks
-    def test_rm_after_failed(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_rm_after_failed(self) -> None:
         dir = os.path.join(self.basedir, 'remove')
         self.make_command(fs.RemoveDirectory, {'paths': [dir]}, True)
 
@@ -170,7 +168,7 @@ class TestRemoveDirectory(CommandTestMixin, unittest.TestCase):
             .exit(1),
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertEqual(self.get_updates()[-2], ('rc', 1))
         self.assertIn('elapsed', self.get_updates()[-1])
@@ -180,12 +178,12 @@ class TestCopyDirectory(CommandTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setUpCommand()
 
-    @defer.inlineCallbacks
-    def test_simple(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple(self) -> None:
         from_path = os.path.join(self.basedir, 'workdir')
         to_path = os.path.join(self.basedir, 'copy')
         self.make_command(fs.CopyDirectory, {'from_path': from_path, 'to_path': to_path}, True)
-        yield self.run_command()
+        await self.run_command()
 
         self.assertTrue(os.path.exists(os.path.abspath(to_path)))
         self.assertIn(
@@ -194,8 +192,8 @@ class TestCopyDirectory(CommandTestMixin, unittest.TestCase):
             self.protocol_command.show(),
         )
 
-    @defer.inlineCallbacks
-    def test_simple_exception(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple_exception(self) -> None:
         if runtime.platformType == "posix":
             return  # we only use rmdirRecursive on windows
 
@@ -207,7 +205,7 @@ class TestCopyDirectory(CommandTestMixin, unittest.TestCase):
         from_path = os.path.join(self.basedir, 'workdir')
         to_path = os.path.join(self.basedir, 'copy')
         self.make_command(fs.CopyDirectory, {'from_path': from_path, 'to_path': to_path}, True)
-        yield self.run_command()
+        await self.run_command()
 
         self.assertIn(('rc', -1), self.get_updates(), self.protocol_command.show())
 
@@ -216,50 +214,50 @@ class TestMakeDirectory(CommandTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setUpCommand()
 
-    @defer.inlineCallbacks
-    def test_empty_paths(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_empty_paths(self) -> None:
         self.make_command(fs.MakeDirectory, {'paths': []}, True)
-        yield self.run_command()
+        await self.run_command()
 
         self.assertUpdates([('rc', 0)], self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_simple(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple(self) -> None:
         paths = [os.path.join(self.basedir, 'test_dir')]
         self.make_command(fs.MakeDirectory, {'paths': paths}, True)
-        yield self.run_command()
+        await self.run_command()
 
         self.assertTrue(os.path.exists(os.path.abspath(paths[0])))
         self.assertUpdates([('rc', 0)], self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_two_dirs(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_two_dirs(self) -> None:
         paths = [os.path.join(self.basedir, 'test-dir'), os.path.join(self.basedir, 'test-dir2')]
         self.make_command(fs.MakeDirectory, {'paths': paths}, True)
-        yield self.run_command()
+        await self.run_command()
 
         for path in paths:
             self.assertTrue(os.path.exists(os.path.abspath(path)))
 
         self.assertUpdates([('rc', 0)], self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_already_exists(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_already_exists(self) -> None:
         self.make_command(
             fs.MakeDirectory, {'paths': [os.path.join(self.basedir, 'workdir')]}, True
         )
-        yield self.run_command()
+        await self.run_command()
 
         self.assertUpdates([('rc', 0)], self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_error_existing_file(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_error_existing_file(self) -> None:
         paths = [os.path.join(self.basedir, 'test-file')]
         self.make_command(fs.MakeDirectory, {'paths': paths}, True)
 
         with open(paths[0], "w"):
             pass
-        yield self.run_command()
+        await self.run_command()
 
         self.assertIn(('rc', errno.EEXIST), self.get_updates(), self.protocol_command.show())
 
@@ -268,50 +266,50 @@ class TestStatFile(CommandTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setUpCommand()
 
-    @defer.inlineCallbacks
-    def test_non_existent(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_non_existent(self) -> None:
         path = os.path.join(self.basedir, 'no-such-file')
         self.make_command(fs.StatFile, {'path': path}, True)
-        yield self.run_command()
+        await self.run_command()
 
         self.assertIn(('rc', errno.ENOENT), self.get_updates(), self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_directory(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_directory(self) -> None:
         path = os.path.join(self.basedir, 'workdir')
 
         self.make_command(fs.StatFile, {'path': path}, True)
-        yield self.run_command()
+        await self.run_command()
 
         update = self.get_updates()[0]
         assert isinstance(update, tuple)
         self.assertTrue(stat.S_ISDIR(update[1][stat.ST_MODE]))
         self.assertIn(('rc', 0), self.get_updates(), self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_file(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_file(self) -> None:
         path = os.path.join(self.basedir, 'test-file')
 
         self.make_command(fs.StatFile, {'path': path}, True)
         with open(os.path.join(self.basedir, 'test-file'), "w"):
             pass
 
-        yield self.run_command()
+        await self.run_command()
 
         update = self.get_updates()[0]
         assert isinstance(update, tuple)
         self.assertTrue(stat.S_ISREG(update[1][stat.ST_MODE]))
         self.assertIn(('rc', 0), self.get_updates(), self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_file_workdir(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_file_workdir(self) -> None:
         path = os.path.join(self.basedir, 'wd', 'test-file')
         self.make_command(fs.StatFile, {'path': path}, True)
         os.mkdir(os.path.join(self.basedir, 'wd'))
         with open(os.path.join(self.basedir, 'wd', 'test-file'), "w"):
             pass
 
-        yield self.run_command()
+        await self.run_command()
 
         update = self.get_updates()[0]
         assert isinstance(update, tuple)
@@ -323,40 +321,40 @@ class TestGlobPath(CommandTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setUpCommand()
 
-    @defer.inlineCallbacks
-    def test_non_existent(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_non_existent(self) -> None:
         self.make_command(fs.GlobPath, {'path': os.path.join(self.basedir, 'no-*-file')}, True)
-        yield self.run_command()
+        await self.run_command()
 
         self.assertEqual(self.get_updates()[0][1], [])
         self.assertIn(('rc', 0), self.get_updates(), self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_directory(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_directory(self) -> None:
         self.make_command(fs.GlobPath, {'path': os.path.join(self.basedir, '[wxyz]or?d*')}, True)
-        yield self.run_command()
+        await self.run_command()
 
         self.assertEqual(self.get_updates()[0][1], [os.path.join(self.basedir, 'workdir')])
         self.assertIn(('rc', 0), self.get_updates(), self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_file(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_file(self) -> None:
         self.make_command(fs.GlobPath, {'path': os.path.join(self.basedir, 't*-file')}, True)
         with open(os.path.join(self.basedir, 'test-file'), "w"):
             pass
 
-        yield self.run_command()
+        await self.run_command()
         self.assertEqual(self.get_updates()[0][1], [os.path.join(self.basedir, 'test-file')])
         self.assertIn(('rc', 0), self.get_updates(), self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_recursive(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_recursive(self) -> None:
         self.make_command(fs.GlobPath, {'path': os.path.join(self.basedir, '**/*.txt')}, True)
         os.makedirs(os.path.join(self.basedir, 'test/testdir'))
         with open(os.path.join(self.basedir, 'test/testdir/test.txt'), 'w'):
             pass
 
-        yield self.run_command()
+        await self.run_command()
         if sys.platform == 'win32':
             filename = 'test\\testdir\\test.txt'
         else:
@@ -370,17 +368,17 @@ class TestListDir(CommandTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setUpCommand()
 
-    @defer.inlineCallbacks
-    def test_non_existent(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_non_existent(self) -> None:
         path = os.path.join(self.basedir, 'no-such-dir')
 
         self.make_command(fs.ListDir, {'path': path}, True)
-        yield self.run_command()
+        await self.run_command()
 
         self.assertIn(('rc', errno.ENOENT), self.get_updates(), self.protocol_command.show())
 
-    @defer.inlineCallbacks
-    def test_dir(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_dir(self) -> None:
         workdir = os.path.join(self.basedir, 'workdir')
         self.make_command(fs.ListDir, {'path': workdir}, True)
         with open(os.path.join(workdir, 'file1'), "w"):
@@ -388,7 +386,7 @@ class TestListDir(CommandTestMixin, unittest.TestCase):
         with open(os.path.join(workdir, 'file2'), "w"):
             pass
 
-        yield self.run_command()
+        await self.run_command()
 
         self.assertIn(('rc', 0), self.get_updates(), self.protocol_command.show())
 
@@ -405,15 +403,15 @@ class TestRemoveFile(CommandTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setUpCommand()
 
-    @defer.inlineCallbacks
-    def test_simple(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple(self) -> None:
         workdir = os.path.join(self.basedir, 'workdir')
         file1_path = os.path.join(workdir, 'file1')
         self.make_command(fs.RemoveFile, {'path': file1_path}, True)
 
         with open(file1_path, "w"):
             pass
-        yield self.run_command()
+        await self.run_command()
 
         self.assertFalse(os.path.exists(file1_path))
         self.assertIn(
@@ -422,12 +420,12 @@ class TestRemoveFile(CommandTestMixin, unittest.TestCase):
             self.protocol_command.show(),
         )
 
-    @defer.inlineCallbacks
-    def test_simple_exception(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple_exception(self) -> None:
         workdir = os.path.join(self.basedir, 'workdir')
         file2_path = os.path.join(workdir, 'file2')
 
         self.make_command(fs.RemoveFile, {'path': file2_path}, True)
-        yield self.run_command()
+        await self.run_command()
 
         self.assertIn(('rc', 2), self.get_updates(), self.protocol_command.show())

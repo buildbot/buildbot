@@ -34,6 +34,7 @@ from buildbot_worker.commands.base import Command
 from buildbot_worker.test.fake.remote import FakeRemote
 from buildbot_worker.test.fake.runprocess import Expect
 from buildbot_worker.test.util import command
+from buildbot_worker.util.twisted import async_to_deferred
 
 try:
     from unittest import mock
@@ -46,8 +47,6 @@ if TYPE_CHECKING:
     from typing import Sequence
 
     from twisted.internet.interfaces import IReactorTime
-
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
 
 class TestBot(unittest.TestCase):
@@ -79,21 +78,21 @@ VERSION_ID="1"
         if os.path.exists(self.basedir):
             shutil.rmtree(self.basedir)
 
-    @defer.inlineCallbacks
-    def test_getCommands(self) -> InlineCallbacksType[None]:
-        cmds = yield self.bot.callRemote("getCommands")
+    @async_to_deferred
+    async def test_getCommands(self) -> None:
+        cmds = await self.bot.callRemote("getCommands")
 
         # just check that 'shell' is present..
         self.assertTrue('shell' in cmds)
 
-    @defer.inlineCallbacks
-    def test_getVersion(self) -> InlineCallbacksType[None]:
-        vers = yield self.bot.callRemote("getVersion")
+    @async_to_deferred
+    async def test_getVersion(self) -> None:
+        vers = await self.bot.callRemote("getVersion")
 
         self.assertEqual(vers, buildbot_worker.version)
 
-    @defer.inlineCallbacks
-    def test_getWorkerInfo(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_getWorkerInfo(self) -> None:
         infodir = os.path.join(self.basedir, "info")
         os.makedirs(infodir)
         with open(os.path.join(infodir, "admin"), "w") as f:
@@ -103,7 +102,7 @@ VERSION_ID="1"
         with open(os.path.join(infodir, "environ"), "w") as f:
             f.write("something else")
 
-        info = yield self.bot.callRemote("getWorkerInfo")
+        info = await self.bot.callRemote("getWorkerInfo")
 
         # remove any os_ fields as they are dependent on the test environment
         info = {k: v for k, v in info.items() if not k.startswith("os_")}
@@ -123,9 +122,9 @@ VERSION_ID="1"
             },
         )
 
-    @defer.inlineCallbacks
-    def test_getWorkerInfo_nodir(self) -> InlineCallbacksType[None]:
-        info = yield self.bot.callRemote("getWorkerInfo")
+    @async_to_deferred
+    async def test_getWorkerInfo_nodir(self) -> None:
+        info = await self.bot.callRemote("getWorkerInfo")
 
         info = {k: v for k, v in info.items() if not k.startswith("os_")}
 
@@ -142,8 +141,8 @@ VERSION_ID="1"
             ]),
         )
 
-    @defer.inlineCallbacks
-    def test_getWorkerInfo_decode_error(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_getWorkerInfo_decode_error(self) -> None:
         infodir = os.path.join(self.basedir, "info")
         os.makedirs(infodir)
         with open(os.path.join(infodir, "admin"), "w") as f:
@@ -160,7 +159,7 @@ VERSION_ID="1"
         # failed
         self.patch(log, "err", lambda f, x: None)
 
-        info = yield self.bot.callRemote("getWorkerInfo")
+        info = await self.bot.callRemote("getWorkerInfo")
 
         # remove any os_ fields as they are dependent on the test environment
         info = {k: v for k, v in info.items() if not k.startswith("os_")}
@@ -215,8 +214,8 @@ class FakeBot(pb.BotPbLike):
 
 
 class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    @async_to_deferred
+    async def setUp(self) -> None:  # type: ignore[override]
         self.basedir = os.path.abspath("basedir")
         if os.path.exists(self.basedir):
             shutil.rmtree(self.basedir)
@@ -228,7 +227,7 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
 
         # get a WorkerForBuilder object from the bot and wrap it as a fake
         # remote
-        builders = yield self.bot.remote_setBuilderList([('wfb', 'wfb')])
+        builders = cast("dict[str, Any]", await self.bot.remote_setBuilderList([('wfb', 'wfb')]))
         self.wfb = FakeRemote(builders['wfb'])
 
         self.setUpCommand()
@@ -258,8 +257,8 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
     def test_startBuild(self) -> defer.Deferred[Any]:
         return self.wfb.callRemote("startBuild")
 
-    @defer.inlineCallbacks
-    def test_startCommand(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_startCommand(self) -> None:
         # set up a fake step to receive updates
         st = FakeStep()
 
@@ -272,14 +271,14 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
             .exit(0)
         )
 
-        yield self.wfb.callRemote(
+        await self.wfb.callRemote(
             "startCommand",
             FakeRemote(st),
             "13",
             "shell",
             {"command": ['echo', 'hello'], "workdir": 'workdir'},
         )
-        yield st.wait_for_finish()
+        await st.wait_for_finish()
         self.assertEqual(
             st.actions,
             [
@@ -291,8 +290,8 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_startCommand_interruptCommand(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_startCommand_interruptCommand(self) -> None:
         # set up a fake step to receive updates
         st = FakeStep()
 
@@ -304,7 +303,7 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
             .update('wait', True)
         )
 
-        yield self.wfb.callRemote(
+        await self.wfb.callRemote(
             "startCommand",
             FakeRemote(st),
             "13",
@@ -315,12 +314,12 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
         # wait a jiffy..
         d: defer.Deferred[None] = defer.Deferred()
         cast("IReactorTime", reactor).callLater(0.01, d.callback, None)
-        yield d
+        await d
 
         # and then interrupt the step
-        yield self.wfb.callRemote("interruptCommand", "13", "tl/dr")
+        await self.wfb.callRemote("interruptCommand", "13", "tl/dr")
 
-        yield st.wait_for_finish()
+        await st.wait_for_finish()
 
         self.assertEqual(
             st.actions,
@@ -331,8 +330,8 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_startCommand_failure(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_startCommand_failure(self) -> None:
         # set up a fake step to receive updates
         st = FakeStep()
 
@@ -346,7 +345,7 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
         # failed
         self.patch(log, "err", lambda f: None)
 
-        yield self.wfb.callRemote(
+        await self.wfb.callRemote(
             "startCommand",
             FakeRemote(st),
             "13",
@@ -354,13 +353,13 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
             {"command": ['sleep', '10'], "workdir": 'workdir'},
         )
 
-        yield st.wait_for_finish()
+        await st.wait_for_finish()
 
         self.assertEqual(st.actions[1][0], 'complete')
         self.assertTrue(isinstance(st.actions[1][1], failure.Failure))
 
-    @defer.inlineCallbacks
-    def test_startCommand_missing_args(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_startCommand_missing_args(self) -> None:
         # set up a fake step to receive updates
         st = FakeStep()
 
@@ -368,10 +367,10 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
             return self.wfb.callRemote("startCommand", FakeRemote(st), "13", "shell", {})
 
         with self.assertRaises(KeyError):
-            yield do_start()
+            await do_start()
 
-    @defer.inlineCallbacks
-    def test_startCommand_invalid_command(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_startCommand_invalid_command(self) -> None:
         # set up a fake step to receive updates
         st = FakeStep()
 
@@ -379,7 +378,7 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
             return self.wfb.callRemote("startCommand", FakeRemote(st), "13", "invalid command", {})
 
         with self.assertRaises(base.UnknownCommand) as e:
-            yield do_start()
+            await do_start()
         self.assertEqual(
             e.exception.args,
             ("(command 13): unrecognized WorkerCommand 'invalid command'",),
