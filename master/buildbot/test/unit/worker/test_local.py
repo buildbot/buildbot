@@ -16,7 +16,6 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
@@ -31,9 +30,6 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util.config import ConfigErrorsMixin
 from buildbot.worker import local
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestLocalWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
     try:
@@ -41,14 +37,13 @@ class TestLocalWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
     except ImportError:
         skip = "buildbot-worker package is not installed"
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         import buildbot_worker  # noqa: PLC0415
 
         # installed master and worker versions may differ in a dev environment
         self.patch(buildbot_worker, "version", buildbot.version)
-        self.master = yield fakemaster.make_master(self, wantDb=True, wantData=True)
+        self.master = await fakemaster.make_master(self, wantDb=True, wantData=True)
         self.botmaster = self.master.botmaster
         self.workers = self.master.workers
 
@@ -60,8 +55,7 @@ class TestLocalWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
             worker.setServiceParent(self.workers)
         return worker
 
-    @defer.inlineCallbacks
-    def test_reconfigService_attrs(self) -> InlineCallbacksType[None]:
+    async def test_reconfigService_attrs(self) -> None:
         old = self.createWorker(
             'bot',
             max_builds=2,
@@ -80,10 +74,10 @@ class TestLocalWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
         )
 
         old.updateWorker = mock.Mock(side_effect=lambda: defer.succeed(None))  # type: ignore[method-assign]
-        yield old.startService()
+        await old.startService()
         self.assertEqual(old.remote_worker.bot.basedir, os.path.abspath('basedir/workers/bot'))
 
-        yield old.reconfigServiceWithSibling(new)
+        await old.reconfigServiceWithSibling(new)
 
         self.assertEqual(old.max_builds, 3)
         self.assertEqual(old.notify_on_missing, ['her@me.com'])
@@ -93,10 +87,9 @@ class TestLocalWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
         self.assertTrue(old.updateWorker.called)
         # make sure that we can provide an absolute path
         self.assertEqual(old.remote_worker.bot.basedir, os.path.abspath('custom'))
-        yield old.stopService()
+        await old.stopService()
 
-    @defer.inlineCallbacks
-    def test_workerinfo(self) -> InlineCallbacksType[None]:
+    async def test_workerinfo(self) -> None:
         wrk = self.createWorker(
             'bot',
             max_builds=2,
@@ -104,10 +97,10 @@ class TestLocalWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
             missing_timeout=120,
             properties={'a': 'b'},
         )
-        yield wrk.startService()
-        info = yield wrk.conn.remoteGetWorkerInfo()  # type: ignore[union-attr]
+        await wrk.startService()
+        info = await wrk.conn.remoteGetWorkerInfo()  # type: ignore[union-attr]
         self.assertIn("worker_commands", info)
-        yield wrk.stopService()
+        await wrk.stopService()
 
     @parameterized.expand([
         ("same_release", "4.4.0", "4.4.0"),

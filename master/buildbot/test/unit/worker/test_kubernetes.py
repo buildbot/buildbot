@@ -16,7 +16,6 @@
 from __future__ import annotations
 
 import base64
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
@@ -33,9 +32,6 @@ from buildbot.test.fake.fakeprotocol import FakeTrivialConnection as FakeBot
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util.kubeclientservice import KubeHardcodedConfig
 from buildbot.worker import kubernetes
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeResult:
@@ -72,10 +68,9 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setup_test_reactor()
 
-    @defer.inlineCallbacks
-    def setupWorker(
+    async def setupWorker(
         self, *args: Any, config: KubeHardcodedConfig | None = None, **kwargs: Any
-    ) -> InlineCallbacksType[kubernetes.KubeLatentWorker]:
+    ) -> kubernetes.KubeLatentWorker:
         self.patch(kubernetes.KubeLatentWorker, "_generate_random_password", lambda _: "random_pw")
 
         if config is None:
@@ -84,13 +79,13 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
         worker = kubernetes.KubeLatentWorker(
             *args, masterFQDN="buildbot-master", kube_config=config, **kwargs
         )
-        self.master = yield fakemaster.make_master(self, wantData=True)
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self.master = await fakemaster.make_master(self, wantData=True)
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master, self, "https://kube.example.com"
         )
 
-        yield worker.setServiceParent(self.master)
-        yield self.master.startService()
+        await worker.setServiceParent(self.master)
+        await self.master.startService()
         self.assertTrue(config.running)
         self.addCleanup(self.master.stopService)
         return worker
@@ -126,23 +121,20 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
         # class instantiation configures nothing
         self.assertEqual(getattr(worker, '_kube', None), None)
 
-    @defer.inlineCallbacks
-    def test_wrong_arg(self) -> InlineCallbacksType[None]:
+    async def test_wrong_arg(self) -> None:
         with self.assertRaises(TypeError):
-            yield self.setupWorker('worker', wrong_param='wrong_param')
+            await self.setupWorker('worker', wrong_param='wrong_param')
 
-    def test_service_arg(self) -> defer.Deferred[kubernetes.KubeLatentWorker]:
-        return self.setupWorker('worker')
+    async def test_service_arg(self) -> None:
+        await self.setupWorker('worker')
 
-    @defer.inlineCallbacks
-    def test_builds_may_be_incompatible(self) -> InlineCallbacksType[None]:
-        worker = yield self.setupWorker('worker')
+    async def test_builds_may_be_incompatible(self) -> None:
+        worker = await self.setupWorker('worker')
         # http is lazily created on worker substantiation
         self.assertEqual(worker.builds_may_be_incompatible, True)
 
-    @defer.inlineCallbacks
-    def test_start_service(self) -> InlineCallbacksType[None]:
-        worker = yield self.setupWorker('worker')
+    async def test_start_service(self) -> None:
+        worker = await self.setupWorker('worker')
         # http is lazily created on worker substantiation
         self.assertNotEqual(worker._kube, None)
 
@@ -220,18 +212,17 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
             content_json={"kind": "Status", "reason": "MissingName", "message": "need name"},
         )
 
-    @defer.inlineCallbacks
-    def test_start_worker(self) -> InlineCallbacksType[None]:
-        worker = yield self.setupWorker('worker')
+    async def test_start_worker(self) -> None:
+        worker = await self.setupWorker('worker')
         self.expect_pod_delete_nonexisting()
         self.expect_pod_status_not_found()
         self.expect_pod_startup("rendered:buildbot/buildbot-worker")
         self.expect_pod_delete_existing("rendered:buildbot/buildbot-worker")
         self.expect_pod_status_not_found()
 
-        d = worker.substantiate(None, FakeBuild())
-        worker.attached(FakeBot())
-        yield d
+        d = worker.substantiate(None, FakeBuild())  # type: ignore[arg-type]
+        await worker.attached(FakeBot())
+        await d
 
     def expect_pod_status(self, status: dict[str, Any]) -> None:
         self._http.expect(
@@ -364,9 +355,8 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
         self.assertTrue(await d)
         await worker_attach_d
 
-    @defer.inlineCallbacks
-    def test_start_worker_but_error(self) -> InlineCallbacksType[None]:
-        worker = yield self.setupWorker('worker')
+    async def test_start_worker_but_error(self) -> None:
+        worker = await self.setupWorker('worker')
         self.expect_pod_delete_nonexisting()
         self.expect_pod_status_not_found()
         self.expect_pod_delete_nonexisting()
@@ -377,12 +367,11 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
 
         with mock.patch.object(worker, '_create_pod', create_pod):
             with self.assertRaises(LatentWorkerFailedToSubstantiate):
-                yield worker.substantiate(None, FakeBuild())
+                await worker.substantiate(None, FakeBuild())  # type: ignore[arg-type]
         self.assertEqual(worker.instance, None)
 
-    @defer.inlineCallbacks
-    def test_start_worker_but_error_spec(self) -> InlineCallbacksType[None]:
-        worker = yield self.setupWorker('worker')
+    async def test_start_worker_but_error_spec(self) -> None:
+        worker = await self.setupWorker('worker')
 
         self.expect_pod_delete_nonexisting()
         self.expect_pod_status_not_found()
@@ -391,14 +380,13 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
         self.expect_pod_status_not_found()
 
         with self.assertRaises(LatentWorkerFailedToSubstantiate):
-            yield worker.substantiate(None, FakeBuild())
+            await worker.substantiate(None, FakeBuild())  # type: ignore[arg-type]
         self.assertEqual(worker.instance, None)
 
-    @defer.inlineCallbacks
-    def test_interpolate_renderables_for_new_build(self) -> InlineCallbacksType[None]:
+    async def test_interpolate_renderables_for_new_build(self) -> None:
         build1 = Properties(img_prop="image1")
         build2 = Properties(img_prop="image2")
-        worker = yield self.setupWorker('worker', image=Interpolate("%(prop:img_prop)s"))
+        worker = await self.setupWorker('worker', image=Interpolate("%(prop:img_prop)s"))
 
         self.expect_pod_delete_nonexisting()
         self.expect_pod_status_not_found()
@@ -406,15 +394,14 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
         self.expect_pod_delete_existing("image1")
         self.expect_pod_status_not_found()
 
-        yield worker.start_instance(build1)
-        yield worker.stop_instance()
-        self.assertTrue((yield worker.isCompatibleWithBuild(build2)))
+        await worker.start_instance(build1)
+        await worker.stop_instance()
+        self.assertTrue(await worker.isCompatibleWithBuild(build2))
 
-    @defer.inlineCallbacks
-    def test_reject_incompatible_build_while_running(self) -> InlineCallbacksType[None]:
+    async def test_reject_incompatible_build_while_running(self) -> None:
         build1 = Properties(img_prop="image1")
         build2 = Properties(img_prop="image2")
-        worker = yield self.setupWorker('worker', image=Interpolate("%(prop:img_prop)s"))
+        worker = await self.setupWorker('worker', image=Interpolate("%(prop:img_prop)s"))
 
         self.expect_pod_delete_nonexisting()
         self.expect_pod_status_not_found()
@@ -422,13 +409,12 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
         self.expect_pod_delete_existing("image1")
         self.expect_pod_status_not_found()
 
-        yield worker.start_instance(build1)
-        self.assertFalse((yield worker.isCompatibleWithBuild(build2)))
-        yield worker.stop_instance()
+        await worker.start_instance(build1)
+        self.assertFalse(await worker.isCompatibleWithBuild(build2))
+        await worker.stop_instance()
 
-    @defer.inlineCallbacks
-    def test_start_worker_delete_non_json_response(self) -> InlineCallbacksType[None]:
-        worker = yield self.setupWorker('worker')
+    async def test_start_worker_delete_non_json_response(self) -> None:
+        worker = await self.setupWorker('worker')
         self._http.expect(
             "delete",
             "/api/v1/namespaces/default/pods/buildbot-worker-87de7e",
@@ -441,12 +427,11 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
         self.expect_pod_status_not_found()
 
         with self.assertRaises(LatentWorkerFailedToSubstantiate) as e:
-            yield worker.substantiate(None, FakeBuild())
+            await worker.substantiate(None, FakeBuild())  # type: ignore[arg-type]
         self.assertIn("Failed to decode: not json", e.exception.args[0])
 
-    @defer.inlineCallbacks
-    def test_start_worker_delete_timeout(self) -> InlineCallbacksType[None]:
-        worker = yield self.setupWorker('worker', missing_timeout=4)
+    async def test_start_worker_delete_timeout(self) -> None:
+        worker = await self.setupWorker('worker', missing_timeout=4)
 
         self.expect_pod_delete_existing("rendered:buildbot/buildbot-worker")
         self.expect_pod_status_exists("rendered:buildbot/buildbot-worker")
@@ -458,11 +443,10 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
         d = worker.stop_instance()
         self.reactor.pump([0.5] * 20)
         with self.assertRaises(TimeoutError):
-            yield d
+            await d
 
-    @defer.inlineCallbacks
-    def test_start_worker_create_non_json_response(self) -> InlineCallbacksType[None]:
-        worker = yield self.setupWorker('worker')
+    async def test_start_worker_create_non_json_response(self) -> None:
+        worker = await self.setupWorker('worker')
 
         self.expect_pod_delete_nonexisting()
         self.expect_pod_status_not_found()
@@ -506,15 +490,14 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
         self.expect_pod_status_not_found()
 
         with self.assertRaises(LatentWorkerFailedToSubstantiate) as e:
-            yield worker.substantiate(None, FakeBuild())
+            await worker.substantiate(None, FakeBuild())  # type: ignore[arg-type]
         self.assertIn("Failed to decode: not json", e.exception.args[0])
 
-    @defer.inlineCallbacks
-    def test_hardcoded_config_verify_is_forwarded(self) -> InlineCallbacksType[None]:
+    async def test_hardcoded_config_verify_is_forwarded(self) -> None:
         config = KubeHardcodedConfig(
             master_url="https://kube.example.com", namespace="default", verify="/path/to/pem"
         )
-        worker = yield self.setupWorker('worker', config=config)
+        worker = await self.setupWorker('worker', config=config)
 
         self._http.expect(
             "delete",
@@ -532,17 +515,16 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
             content_json={"kind": "Status", "reason": "NotFound"},
         )
 
-        yield worker.stop_instance()
+        await worker.stop_instance()
 
-    @defer.inlineCallbacks
-    def test_hardcoded_config_verify_headers_is_forwarded(self) -> InlineCallbacksType[None]:
+    async def test_hardcoded_config_verify_headers_is_forwarded(self) -> None:
         config = KubeHardcodedConfig(
             master_url="https://kube.example.com",
             namespace="default",
             verify="/path/to/pem",
             headers={"Test": "10"},
         )
-        worker = yield self.setupWorker('worker', config=config)
+        worker = await self.setupWorker('worker', config=config)
 
         self._http.expect(
             "delete",
@@ -562,17 +544,16 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
             content_json={"kind": "Status", "reason": "NotFound"},
         )
 
-        yield worker.stop_instance()
+        await worker.stop_instance()
 
-    @defer.inlineCallbacks
-    def test_hardcoded_config_verify_bearer_token_is_rendered(self) -> InlineCallbacksType[None]:
+    async def test_hardcoded_config_verify_bearer_token_is_rendered(self) -> None:
         config = KubeHardcodedConfig(
             master_url="https://kube.example.com",
             namespace="default",
             verify="/path/to/pem",
             bearerToken=Interpolate("%(kw:test)s", test=10),
         )
-        worker = yield self.setupWorker('worker', config=config)
+        worker = await self.setupWorker('worker', config=config)
 
         self._http.expect(
             "delete",
@@ -592,17 +573,16 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
             content_json={"kind": "Status", "reason": "NotFound"},
         )
 
-        yield worker.stop_instance()
+        await worker.stop_instance()
 
-    @defer.inlineCallbacks
-    def test_hardcoded_config_verify_basicAuth_is_expanded(self) -> InlineCallbacksType[None]:
+    async def test_hardcoded_config_verify_basicAuth_is_expanded(self) -> None:
         config = KubeHardcodedConfig(
             master_url="https://kube.example.com",
             namespace="default",
             verify="/path/to/pem",
             basicAuth={'user': 'name', 'password': Interpolate("%(kw:test)s", test=10)},
         )
-        worker = yield self.setupWorker('worker', config=config)
+        worker = await self.setupWorker('worker', config=config)
 
         self._http.expect(
             "delete",
@@ -622,4 +602,4 @@ class TestKubernetesWorker(TestReactorMixin, unittest.TestCase):
             content_json={"kind": "Status", "reason": "NotFound"},
         )
 
-        yield worker.stop_instance()
+        await worker.stop_instance()

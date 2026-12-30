@@ -18,7 +18,6 @@ Test clean shutdown functionality of the master
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 from typing import cast
 from unittest import mock
@@ -30,9 +29,6 @@ from typing_extensions import Self
 
 from buildbot.worker.protocols.manager.base import BaseDispatcher
 from buildbot.worker.protocols.manager.base import BaseManager
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeMaster:
@@ -83,10 +79,9 @@ class TestManagerClass(BaseManager):
 
 
 class TestBaseManager(unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.manager = TestManagerClass('test_base_manager')
-        yield self.manager.setServiceParent(FakeMaster())
+        await self.manager.setServiceParent(FakeMaster())
 
     def assert_equal_registration(
         self,
@@ -106,18 +101,16 @@ class TestBaseManager(unittest.TestCase):
         self.assertEqual(disp.start_listening_count, start_count)
         self.assertEqual(disp.stop_listening_count, stop_count)
 
-    @defer.inlineCallbacks
-    def test_repr(self) -> InlineCallbacksType[None]:
-        reg = yield self.manager.register('tcp:9001', 'x', 'y', mock.Mock())
+    async def test_repr(self) -> None:
+        reg = await self.manager.register('tcp:9001', 'x', 'y', mock.Mock())
         self.assertEqual(
             repr(self.manager.dispatchers['tcp:9001']), '<base.BaseDispatcher for x on tcp:9001>'
         )
         self.assertEqual(repr(reg), '<base.Registration for x on tcp:9001>')
 
-    @defer.inlineCallbacks
-    def test_register_before_start_service(self) -> InlineCallbacksType[None]:
+    async def test_register_before_start_service(self) -> None:
         pf = mock.Mock()
-        yield self.manager.register('tcp:9000', 'user', 'pass', pf)
+        await self.manager.register('tcp:9000', 'user', 'pass', pf)
 
         self.assert_equal_registration(
             self.manager.dispatchers,
@@ -128,17 +121,16 @@ class TestBaseManager(unittest.TestCase):
         self.assert_start_stop_listening_counts(disp, 0, 0)
         self.assertEqual(len(self.manager.services), 1)
 
-        yield self.manager.startService()
+        await self.manager.startService()
         self.assert_start_stop_listening_counts(disp, 1, 0)
 
-        yield self.manager.stopService()
+        await self.manager.stopService()
         self.assert_start_stop_listening_counts(disp, 1, 1)
 
-    @defer.inlineCallbacks
-    def test_same_registration_two_times(self) -> InlineCallbacksType[None]:
-        yield self.manager.startService()
+    async def test_same_registration_two_times(self) -> None:
+        await self.manager.startService()
         pfactory = mock.Mock()
-        yield self.manager.register('tcp:9000', 'user', 'pass', pfactory)
+        await self.manager.register('tcp:9000', 'user', 'pass', pfactory)
 
         # one registration is ok
         self.assert_equal_registration(
@@ -152,16 +144,15 @@ class TestBaseManager(unittest.TestCase):
 
         # same user is not allowed to register
         with self.assertRaises(KeyError):
-            yield self.manager.register('tcp:9000', 'user', 'pass', pfactory)
+            await self.manager.register('tcp:9000', 'user', 'pass', pfactory)
 
-        yield self.manager.stopService()
+        await self.manager.stopService()
         self.assert_start_stop_listening_counts(disp, 1, 1)
 
-    @defer.inlineCallbacks
-    def test_register_unregister_register(self) -> InlineCallbacksType[None]:
-        yield self.manager.startService()
+    async def test_register_unregister_register(self) -> None:
+        await self.manager.startService()
         pfactory = mock.Mock()
-        reg = yield self.manager.register('tcp:9000', 'user', 'pass', pfactory)
+        reg = await self.manager.register('tcp:9000', 'user', 'pass', pfactory)
         self.assert_equal_registration(
             self.manager.dispatchers, {'tcp:9000': {'user': ('pass', pfactory)}}
         )
@@ -169,25 +160,24 @@ class TestBaseManager(unittest.TestCase):
         disp = self.manager.dispatchers['tcp:9000']
         self.assert_start_stop_listening_counts(disp, 1, 0)
 
-        reg.unregister()
+        await reg.unregister()
         self.assert_equal_registration(self.manager.dispatchers, {})
 
         # allow registering same user again
         pf = mock.Mock()
-        yield self.manager.register('tcp:9000', 'user', 'pass', pf)
+        await self.manager.register('tcp:9000', 'user', 'pass', pf)
 
         self.assert_equal_registration(
             self.manager.dispatchers, {'tcp:9000': {'user': ('pass', pf)}}
         )
 
-        yield self.manager.stopService()
+        await self.manager.stopService()
         self.assert_start_stop_listening_counts(disp, 1, 1)
 
-    @defer.inlineCallbacks
-    def test_register_unregister_empty_disp_users(self) -> InlineCallbacksType[None]:
-        yield self.manager.startService()
+    async def test_register_unregister_empty_disp_users(self) -> None:
+        await self.manager.startService()
         pf = mock.Mock()
-        reg = yield self.manager.register('tcp:9000', 'user', 'pass', pf)
+        reg = await self.manager.register('tcp:9000', 'user', 'pass', pf)
         self.assertEqual(len(self.manager.services), 1)
 
         expected = {'tcp:9000': {'user': ('pass', pf)}}
@@ -195,22 +185,21 @@ class TestBaseManager(unittest.TestCase):
 
         disp = self.manager.dispatchers['tcp:9000']
 
-        reg.unregister()
+        await reg.unregister()
         self.assert_equal_registration(self.manager.dispatchers, {})
         self.assertEqual(reg.username, None)
         self.assertEqual(len(self.manager.services), 0)
 
-        yield self.manager.stopService()
+        await self.manager.stopService()
         self.assert_start_stop_listening_counts(disp, 1, 1)
 
-    @defer.inlineCallbacks
-    def test_different_ports_same_users(self) -> InlineCallbacksType[None]:
-        yield self.manager.startService()
+    async def test_different_ports_same_users(self) -> None:
+        await self.manager.startService()
         # same registrations on different ports is ok
         pf = mock.Mock()
-        reg1 = yield self.manager.register('tcp:9001', "user", "pass", pf)
-        reg2 = yield self.manager.register('tcp:9002', "user", "pass", pf)
-        reg3 = yield self.manager.register('tcp:9003', "user", "pass", pf)
+        reg1 = await self.manager.register('tcp:9001', "user", "pass", pf)
+        reg2 = await self.manager.register('tcp:9002', "user", "pass", pf)
+        reg3 = await self.manager.register('tcp:9003', "user", "pass", pf)
 
         disp1 = self.manager.dispatchers['tcp:9001']
         self.assert_start_stop_listening_counts(disp1, 1, 0)
@@ -231,7 +220,7 @@ class TestBaseManager(unittest.TestCase):
         )
         self.assertEqual(len(self.manager.services), 3)
 
-        yield reg1.unregister()
+        await reg1.unregister()
         self.assert_equal_registration(
             self.manager.dispatchers,
             {'tcp:9002': {'user': ('pass', pf)}, 'tcp:9003': {'user': ('pass', pf)}},
@@ -240,7 +229,7 @@ class TestBaseManager(unittest.TestCase):
         self.assertEqual(len(self.manager.services), 2)
         self.assert_start_stop_listening_counts(disp1, 1, 1)
 
-        yield reg2.unregister()
+        await reg2.unregister()
         self.assert_equal_registration(
             self.manager.dispatchers,
             {'tcp:9003': {'user': ('pass', pf)}},
@@ -249,24 +238,23 @@ class TestBaseManager(unittest.TestCase):
         self.assertEqual(len(self.manager.services), 1)
         self.assert_start_stop_listening_counts(disp2, 1, 1)
 
-        yield reg3.unregister()
+        await reg3.unregister()
         self.assert_equal_registration(self.manager.dispatchers, {})
         self.assertEqual(reg3.username, None)
         self.assertEqual(len(self.manager.services), 0)
         self.assert_start_stop_listening_counts(disp3, 1, 1)
 
-        yield self.manager.stopService()
+        await self.manager.stopService()
         self.assert_start_stop_listening_counts(disp1, 1, 1)
         self.assert_start_stop_listening_counts(disp2, 1, 1)
         self.assert_start_stop_listening_counts(disp3, 1, 1)
 
-    @defer.inlineCallbacks
-    def test_same_port_different_users(self) -> InlineCallbacksType[None]:
-        yield self.manager.startService()
+    async def test_same_port_different_users(self) -> None:
+        await self.manager.startService()
         pf1, pf2, pf3 = (mock.Mock(), mock.Mock(), mock.Mock())
-        reg1 = yield self.manager.register('tcp:9000', 'user1', 'pass1', pf1)
-        reg2 = yield self.manager.register('tcp:9000', 'user2', 'pass2', pf2)
-        reg3 = yield self.manager.register('tcp:9000', 'user3', 'pass3', pf3)
+        reg1 = await self.manager.register('tcp:9000', 'user1', 'pass1', pf1)
+        reg2 = await self.manager.register('tcp:9000', 'user2', 'pass2', pf2)
+        reg3 = await self.manager.register('tcp:9000', 'user3', 'pass3', pf3)
         disp = self.manager.dispatchers['tcp:9000']
 
         self.assertEqual(len(self.manager.services), 1)
@@ -282,7 +270,7 @@ class TestBaseManager(unittest.TestCase):
         )
         self.assertEqual(len(self.manager.services), 1)
 
-        yield reg1.unregister()
+        await reg1.unregister()
         self.assert_equal_registration(
             self.manager.dispatchers,
             {'tcp:9000': {'user2': ('pass2', pf2), 'user3': ('pass3', pf3)}},
@@ -290,33 +278,32 @@ class TestBaseManager(unittest.TestCase):
         self.assertEqual(reg1.username, None)
         self.assertEqual(len(self.manager.services), 1)
 
-        yield reg2.unregister()
+        await reg2.unregister()
         self.assert_equal_registration(
             self.manager.dispatchers, {'tcp:9000': {'user3': ('pass3', pf3)}}
         )
         self.assertEqual(reg2.username, None)
         self.assertEqual(len(self.manager.services), 1)
 
-        yield reg3.unregister()
+        await reg3.unregister()
         self.assert_equal_registration(self.manager.dispatchers, {})
         self.assertEqual(reg3.username, None)
         self.assertEqual(len(self.manager.services), 0)
 
-        yield self.manager.stopService()
+        await self.manager.stopService()
         self.assert_start_stop_listening_counts(disp, 1, 1)
 
-    @defer.inlineCallbacks
-    def test_haproxy_port(self) -> InlineCallbacksType[None]:
-        yield self.manager.startService()
+    async def test_haproxy_port(self) -> None:
+        await self.manager.startService()
         pf1 = mock.Mock()
-        reg = yield self.manager.register('haproxy:tcp:9001', 'user1', 'pass1', pf1)
+        reg = await self.manager.register('haproxy:tcp:9001', 'user1', 'pass1', pf1)
 
         disp = self.manager.dispatchers['haproxy:tcp:9001']
 
-        reg.unregister()
+        await reg.unregister()
         self.assert_equal_registration(self.manager.dispatchers, {})
         self.assertEqual(reg.username, None)
         self.assertEqual(len(self.manager.services), 0)
 
-        yield self.manager.stopService()
+        await self.manager.stopService()
         self.assert_start_stop_listening_counts(disp, 1, 1)

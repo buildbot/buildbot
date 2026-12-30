@@ -32,8 +32,6 @@ from buildbot.worker.protocols.manager.pb import PBManager
 if TYPE_CHECKING:
     from twisted.internet.defer import Deferred
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class FakeMaster:
     def __init__(self) -> None:
@@ -54,12 +52,11 @@ class FakeMaster:
 
 
 class TestPBManager(unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.pbm = PBManager()
-        yield self.pbm.setServiceParent(FakeMaster())
+        await self.pbm.setServiceParent(FakeMaster())
 
-        yield self.pbm.startService()
+        await self.pbm.startService()
         self.addCleanup(self.pbm.stopService)
 
         self.connections: list[str] = []
@@ -71,10 +68,9 @@ class TestPBManager(unittest.TestCase):
         self.connections.append(username)
         return defer.succeed(persp)
 
-    @defer.inlineCallbacks
-    def test_register_unregister(self) -> InlineCallbacksType[None]:
+    async def test_register_unregister(self) -> None:
         portstr = "tcp:0:interface=127.0.0.1"
-        reg = yield self.pbm.register(portstr, "boris", "pass", self.perspectiveFactory)
+        reg = await self.pbm.register(portstr, "boris", "pass", self.perspectiveFactory)
 
         # make sure things look right
         self.assertIn(portstr, self.pbm.dispatchers)
@@ -85,21 +81,20 @@ class TestPBManager(unittest.TestCase):
         # dynamically allocated port number which is buried out of reach;
         # however, we can try the requestAvatar and requestAvatarId methods.
 
-        username = yield disp.requestAvatarId(credentials.UsernamePassword(b'boris', b'pass'))
+        username = await disp.requestAvatarId(credentials.UsernamePassword(b'boris', b'pass'))
 
         self.assertEqual(username, b'boris')
-        avatar = yield disp.requestAvatar(b'boris', mock.Mock(), pb.IPerspective)
+        avatar = await disp.requestAvatar(b'boris', mock.Mock(), pb.IPerspective)
 
         _, persp, __ = avatar
-        self.assertTrue(persp.is_my_persp)
+        self.assertTrue(persp.is_my_persp)  # type: ignore[attr-defined]
         self.assertIn('boris', self.connections)
 
-        yield reg.unregister()
+        await reg.unregister()
 
-    @defer.inlineCallbacks
-    def test_register_no_user(self) -> InlineCallbacksType[None]:
+    async def test_register_no_user(self) -> None:
         portstr = "tcp:0:interface=127.0.0.1"
-        reg = yield self.pbm.register(portstr, "boris", "pass", self.perspectiveFactory)
+        reg = await self.pbm.register(portstr, "boris", "pass", self.perspectiveFactory)
 
         # make sure things look right
         self.assertIn(portstr, self.pbm.dispatchers)
@@ -110,38 +105,36 @@ class TestPBManager(unittest.TestCase):
         # dynamically allocated port number which is buried out of reach;
         # however, we can try the requestAvatar and requestAvatarId methods.
 
-        username = yield disp.requestAvatarId(credentials.UsernamePassword(b'boris', b'pass'))
+        username = await disp.requestAvatarId(credentials.UsernamePassword(b'boris', b'pass'))
 
         self.assertEqual(username, b'boris')
         with self.assertRaises(ValueError):
-            yield disp.requestAvatar(b'notboris', mock.Mock(), pb.IPerspective)
+            await disp.requestAvatar(b'notboris', mock.Mock(), pb.IPerspective)
 
         self.assertNotIn('boris', self.connections)
 
-        yield reg.unregister()
+        await reg.unregister()
 
-    @defer.inlineCallbacks
-    def test_requestAvatarId_noinitLock(self) -> InlineCallbacksType[None]:
+    async def test_requestAvatarId_noinitLock(self) -> None:
         portstr = "tcp:0:interface=127.0.0.1"
-        reg = yield self.pbm.register(portstr, "boris", "pass", self.perspectiveFactory)
+        reg = await self.pbm.register(portstr, "boris", "pass", self.perspectiveFactory)
 
         disp = self.pbm.dispatchers[portstr]
 
         d = disp.requestAvatarId(credentials.UsernamePassword(b'boris', b'pass'))
         self.assertTrue(d.called, "requestAvatarId should have been called since the lock is free")
 
-        yield reg.unregister()
+        await reg.unregister()
 
-    @defer.inlineCallbacks
-    def test_requestAvatarId_initLock(self) -> InlineCallbacksType[None]:
+    async def test_requestAvatarId_initLock(self) -> None:
         portstr = "tcp:0:interface=127.0.0.1"
-        reg = yield self.pbm.register(portstr, "boris", "pass", self.perspectiveFactory)
+        reg = await self.pbm.register(portstr, "boris", "pass", self.perspectiveFactory)
 
         disp = self.pbm.dispatchers[portstr]
 
         try:
             # simulate a reconfig/restart in progress
-            yield self.pbm.master.acquire_lock()
+            await self.pbm.master.acquire_lock()
             # try to authenticate while the lock is locked
             d = disp.requestAvatarId(credentials.UsernamePassword(b'boris', b'pass'))
             self.assertFalse(d.called, "requestAvatarId should block until the lock is released")
@@ -152,4 +145,4 @@ class TestPBManager(unittest.TestCase):
         self.assertTrue(
             d.called, "requestAvatarId should have been called after the lock was released"
         )
-        yield reg.unregister()
+        await reg.unregister()
