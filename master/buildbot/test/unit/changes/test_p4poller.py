@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 import dateutil.tz
-from twisted.internet import defer
 from twisted.internet import error
 from twisted.internet import reactor
 from twisted.python import failure
@@ -39,7 +38,6 @@ from buildbot.util import datetime2epoch
 if TYPE_CHECKING:
     from twisted.internet import protocol
 
-    from buildbot.util.twisted import InlineCallbacksType
 
 first_p4changes = b"""Change 1 on 2006/04/13 by slamb@testclient 'first rev'
 """
@@ -116,11 +114,10 @@ class TestP4Poller(
     TestReactorMixin,
     unittest.TestCase,
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_master_run_process()
-        yield self.setUpChangeSource()
+        await self.setUpChangeSource()
 
     def add_p4_describe_result(self, number: int, result: bytes) -> None:
         self.expect_commands(
@@ -132,9 +129,8 @@ class TestP4Poller(
         when = datetime.datetime.strptime(timestring, datefmt)
         return when
 
-    @defer.inlineCallbacks
-    def test_describe(self) -> InlineCallbacksType[None]:
-        yield self.attachChangeSource(
+    async def test_describe(self) -> None:
+        await self.attachChangeSource(
             P4Source(
                 p4port=None,
                 p4user=None,
@@ -164,10 +160,9 @@ class TestP4Poller(
         )
         self.assertEqual("MyName", cs2.name)
 
-    @defer.inlineCallbacks
-    def do_test_poll_successful(self, **kwargs: Any) -> InlineCallbacksType[None]:
+    async def do_test_poll_successful(self, **kwargs: Any) -> None:
         encoding = kwargs.get('encoding', 'utf8')
-        yield self.attachChangeSource(
+        await self.attachChangeSource(
             P4Source(
                 p4port=None,
                 p4user=None,
@@ -191,13 +186,13 @@ class TestP4Poller(
 
         # The first time, it just learns the change to start at.
         self.assertTrue(self.changesource.last_change is None)
-        yield self.changesource.poll()
+        await self.changesource.poll()
 
         self.assertEqual(self.master.data.updates.changesAdded, [])
         self.assertEqual(self.changesource.last_change, 1)
 
         # Subsequent times, it returns Change objects for new changes.
-        yield self.changesource.poll()
+        await self.changesource.poll()
 
         # when_timestamp is converted from a local time spec, so just
         # replicate that here
@@ -266,15 +261,14 @@ class TestP4Poller(
         )
         self.assert_all_commands_ran()
 
-    def test_poll_successful_default_encoding(self) -> defer.Deferred[None]:
-        return self.do_test_poll_successful()
+    async def test_poll_successful_default_encoding(self) -> None:
+        await self.do_test_poll_successful()
 
-    def test_poll_successful_macroman_encoding(self) -> defer.Deferred[None]:
-        return self.do_test_poll_successful(encoding='macroman')
+    async def test_poll_successful_macroman_encoding(self) -> None:
+        await self.do_test_poll_successful(encoding='macroman')
 
-    @defer.inlineCallbacks
-    def test_poll_failed_changes(self) -> InlineCallbacksType[None]:
-        yield self.attachChangeSource(
+    async def test_poll_failed_changes(self) -> None:
+        await self.attachChangeSource(
             P4Source(
                 p4port=None,
                 p4user=None,
@@ -290,13 +284,12 @@ class TestP4Poller(
 
         # call _poll, so we can catch the failure
         with self.assertRaises(P4PollerError):
-            yield self.changesource._poll()
+            await self.changesource._poll()
 
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_poll_failed_describe(self) -> InlineCallbacksType[None]:
-        yield self.attachChangeSource(
+    async def test_poll_failed_describe(self) -> None:
+        await self.attachChangeSource(
             P4Source(
                 p4port=None,
                 p4user=None,
@@ -317,15 +310,14 @@ class TestP4Poller(
 
         # call _poll, so we can catch the failure
         with self.assertRaises(P4PollerError):
-            yield self.changesource._poll()
+            await self.changesource._poll()
 
         # check that 2 was processed OK
         self.assertEqual(self.changesource.last_change, 2)
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_poll_unicode_error(self) -> InlineCallbacksType[None]:
-        yield self.attachChangeSource(
+    async def test_poll_unicode_error(self) -> None:
+        await self.attachChangeSource(
             P4Source(
                 p4port=None,
                 p4user=None,
@@ -347,13 +339,12 @@ class TestP4Poller(
 
         # call _poll, so we can catch the failure
         with self.assertRaises(UnicodeError):
-            yield self.changesource._poll()
+            await self.changesource._poll()
 
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_poll_unicode_error2(self) -> InlineCallbacksType[None]:
-        yield self.attachChangeSource(
+    async def test_poll_unicode_error2(self) -> None:
+        await self.attachChangeSource(
             P4Source(
                 p4port=None,
                 p4user=None,
@@ -369,12 +360,11 @@ class TestP4Poller(
             ),
         )
 
-        yield self.changesource._poll()
+        await self.changesource._poll()
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_acquire_ticket_auth(self) -> InlineCallbacksType[None]:
-        yield self.attachChangeSource(
+    async def test_acquire_ticket_auth(self) -> None:
+        await self.attachChangeSource(
             P4Source(
                 p4port=None,
                 p4user='buildbot_user',
@@ -405,12 +395,11 @@ class TestP4Poller(
 
         self.patch(reactor, 'spawnProcess', spawnProcess)
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_acquire_ticket_auth_once_per_interval(self) -> InlineCallbacksType[None]:
-        yield self.attachChangeSource(
+    async def test_acquire_ticket_auth_once_per_interval(self) -> None:
+        await self.attachChangeSource(
             P4Source(
                 p4port=None,
                 p4user='buildbot_user',
@@ -442,23 +431,22 @@ class TestP4Poller(
 
         self.patch(reactor, 'spawnProcess', spawnProcess)
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
         self.assertEqual(len(logins), 1)
 
         self.reactor.advance(90)
-        yield self.changesource.poll()
+        await self.changesource.poll()
         self.reactor.advance(89)
-        yield self.changesource.poll()
+        await self.changesource.poll()
         self.assertEqual(len(logins), 1)
 
         self.reactor.advance(1)
-        yield self.changesource.poll()
+        await self.changesource.poll()
         self.assertEqual(len(logins), 2)
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_acquire_ticket_auth_fail(self) -> InlineCallbacksType[None]:
-        yield self.attachChangeSource(
+    async def test_acquire_ticket_auth_fail(self) -> None:
+        await self.attachChangeSource(
             P4Source(
                 p4port=None,
                 p4user=None,
@@ -493,22 +481,24 @@ class TestP4Poller(
         self.patch(reactor, 'spawnProcess', spawnProcess)
 
         # nothing is polled when the login fails
-        yield self.changesource.poll()
+        await self.changesource.poll()
         self.assertEqual(len(self.flushLoggedErrors(P4PollerError)), 1)
         self.assertIsNone(self.changesource.last_change)
 
         # the next poll tries to login again
-        yield self.changesource.poll()
+        await self.changesource.poll()
         self.assertEqual(login_results, [])
         self.assertEqual(self.changesource.last_change, 1)
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_poll_split_file(self) -> InlineCallbacksType[None]:
+    async def test_poll_split_file(self) -> None:
         """Make sure split file works on branch only changes"""
-        yield self.attachChangeSource(
+        await self.attachChangeSource(
             P4Source(
-                p4port=None, p4user=None, p4base='//depot/myproject/', split_file=get_simple_split
+                p4port=None,
+                p4user=None,
+                p4base='//depot/myproject/',
+                split_file=get_simple_split,
             )
         )
         self.expect_commands(
@@ -519,7 +509,7 @@ class TestP4Poller(
         self.add_p4_describe_result(5, p4change[5])  # type: ignore[arg-type]
 
         self.changesource.last_change = 50
-        yield self.changesource.poll()
+        await self.changesource.poll()
 
         # when_timestamp is converted from a local time spec, so just
         # replicate that here
@@ -577,10 +567,9 @@ class TestP4Poller(
         self.assertEqual(self.changesource.last_change, 5)
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_server_tz(self) -> InlineCallbacksType[None]:
+    async def test_server_tz(self) -> None:
         """Verify that the server_tz parameter is handled correctly"""
-        yield self.attachChangeSource(
+        await self.attachChangeSource(
             P4Source(
                 p4port=None,
                 p4user=None,
@@ -597,7 +586,7 @@ class TestP4Poller(
         self.add_p4_describe_result(5, p4change[5])  # type: ignore[arg-type]
 
         self.changesource.last_change = 50
-        yield self.changesource.poll()
+        await self.changesource.poll()
 
         # when_timestamp is converted from 21:55:39 Berlin time to UTC
         when_berlin = self.makeTime("2006/04/13 21:55:39")
