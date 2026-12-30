@@ -15,9 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.fake import fakemaster
@@ -26,9 +23,6 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.util import httpclientservice
 from buildbot.util import service
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class myTestedService(service.BuildbotService):
     name = 'myTestedService'
@@ -36,43 +30,39 @@ class myTestedService(service.BuildbotService):
     def reconfigService(self, baseurl: str) -> None:  # type: ignore[override]
         self._http = httpclientservice.HTTPSession(self.master.httpservice, baseurl)
 
-    @defer.inlineCallbacks
-    def doGetRoot(self) -> InlineCallbacksType[dict[str, str]]:
-        res = yield self._http.get("/")
+    async def doGetRoot(self) -> dict[str, str]:
+        res = await self._http.get("/")
         # note that at this point, only the http response headers are received
         if res.code != 200:
             raise RuntimeError(f"{res.code}: server did not succeed")
-        res_json = yield res.json()
+        res_json = await res.json()
         # res.json() returns a deferred to represent the time needed to fetch the entire body
         return res_json
 
 
 class Test(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setup_test_reactor()  # type: ignore[func-returns-value]
+    async def setUp(self) -> None:  # type: ignore[override]
+        self.setup_test_reactor()
 
         baseurl = 'http://127.0.0.1:8080'
-        master = yield fakemaster.make_master(self)
+        master = await fakemaster.make_master(self)
 
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(master, self, baseurl)
+        self._http = await fakehttpclientservice.HTTPClientService.getService(master, self, baseurl)
         self.tested = myTestedService(baseurl)
 
-        yield self.tested.setServiceParent(master)
-        yield master.startService()
+        await self.tested.setServiceParent(master)
+        await master.startService()
 
-    @defer.inlineCallbacks
-    def test_root(self) -> InlineCallbacksType[None]:
+    async def test_root(self) -> None:
         self._http.expect("get", "/", content_json={'foo': 'bar'})
 
-        response = yield self.tested.doGetRoot()
+        response = await self.tested.doGetRoot()
         self.assertEqual(response, {'foo': 'bar'})
 
-    @defer.inlineCallbacks
-    def test_root_error(self) -> InlineCallbacksType[None]:
+    async def test_root_error(self) -> None:
         self._http.expect("get", "/", content_json={'foo': 'bar'}, code=404)
 
         try:
-            yield self.tested.doGetRoot()
+            await self.tested.doGetRoot()
         except Exception as e:
             self.assertEqual(str(e), '404: server did not succeed')

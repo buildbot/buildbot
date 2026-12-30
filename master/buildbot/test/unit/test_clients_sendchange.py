@@ -29,8 +29,6 @@ from buildbot.clients import sendchange
 if TYPE_CHECKING:
     from twisted.cred import credentials
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class Sender(unittest.TestCase):
     def setUp(self) -> None:
@@ -94,10 +92,9 @@ class Sender(unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_send_minimal(self) -> InlineCallbacksType[None]:
+    async def test_send_minimal(self) -> None:
         s = sendchange.Sender('localhost:1234')
-        yield s.send('branch', 'rev', 'comm', ['a'])
+        await s.send('branch', 'rev', 'comm', ['a'])
 
         self.assertProcess(
             'localhost',
@@ -122,10 +119,9 @@ class Sender(unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_send_auth(self) -> InlineCallbacksType[None]:
+    async def test_send_auth(self) -> None:
         s = sendchange.Sender('localhost:1234', auth=('me', 'sekrit'))
-        yield s.send('branch', 'rev', 'comm', ['a'])
+        await s.send('branch', 'rev', 'comm', ['a'])
 
         self.assertProcess(
             'localhost',
@@ -150,10 +146,9 @@ class Sender(unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_send_full(self) -> InlineCallbacksType[None]:
+    async def test_send_full(self) -> None:
         s = sendchange.Sender('localhost:1234')
-        yield s.send(
+        await s.send(
             'branch',
             'rev',
             'comm',
@@ -191,11 +186,10 @@ class Sender(unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_send_files_tuple(self) -> InlineCallbacksType[None]:
+    async def test_send_files_tuple(self) -> None:
         # 'buildbot sendchange' sends files as a tuple, rather than a list..
         s = sendchange.Sender('localhost:1234')
-        yield s.send('branch', 'rev', 'comm', ('a', 'b'))
+        await s.send('branch', 'rev', 'comm', ('a', 'b'))
 
         self.assertProcess(
             'localhost',
@@ -220,10 +214,9 @@ class Sender(unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_send_codebase(self) -> InlineCallbacksType[None]:
+    async def test_send_codebase(self) -> None:
         s = sendchange.Sender('localhost:1234')
-        yield s.send('branch', 'rev', 'comm', ['a'], codebase='mycb')
+        await s.send('branch', 'rev', 'comm', ['a'], codebase='mycb')
 
         self.assertProcess(
             'localhost',
@@ -249,10 +242,9 @@ class Sender(unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_send_unicode(self) -> InlineCallbacksType[None]:
+    async def test_send_unicode(self) -> None:
         s = sendchange.Sender('localhost:1234')
-        yield s.send(
+        await s.send(
             '\N{DEGREE SIGN}',
             '\U0001f49e',
             '\N{POSTAL MARK FACE}',
@@ -289,11 +281,10 @@ class Sender(unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_send_unicode_utf8(self) -> InlineCallbacksType[None]:
+    async def test_send_unicode_utf8(self) -> None:
         s = sendchange.Sender('localhost:1234')
 
-        yield s.send(
+        await s.send(
             '\N{DEGREE SIGN}'.encode(),
             '\U0001f49e'.encode(),
             '\N{POSTAL MARK FACE}'.encode(),
@@ -331,13 +322,12 @@ class Sender(unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_send_unicode_latin1(self) -> InlineCallbacksType[None]:
+    async def test_send_unicode_latin1(self) -> None:
         # hand send() a bunch of latin1 strings, and expect them recoded
         # to unicode
         s = sendchange.Sender('localhost:1234', encoding='latin1')
 
-        yield s.send(
+        await s.send(
             '\N{YEN SIGN}'.encode('latin1'),
             '\N{POUND SIGN}'.encode('latin1'),
             '\N{BROKEN BAR}'.encode('latin1'),

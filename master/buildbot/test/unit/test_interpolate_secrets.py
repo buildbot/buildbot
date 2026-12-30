@@ -15,7 +15,6 @@ from buildbot.test.util.config import ConfigErrorsMixin
 
 if TYPE_CHECKING:
     from buildbot.test.fake.fakemaster import FakeMaster
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeBuildWithMaster(FakeBuild):
@@ -27,49 +26,43 @@ class FakeBuildWithMaster(FakeBuild):
 
 
 class TestInterpolateSecrets(TestReactorMixin, ConfigErrorsMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
+        self.master = await fakemaster.make_master(self)
         fakeStorageService = FakeSecretStorage()
         fakeStorageService.reconfigService(secretdict={"foo": "bar", "other": "value"})
         self.secretsrv = SecretManager()
         self.secretsrv.services = [fakeStorageService]
-        yield self.secretsrv.setServiceParent(self.master)
+        await self.secretsrv.setServiceParent(self.master)
         self.build = FakeBuildWithMaster(self.master)
 
-    @defer.inlineCallbacks
-    def test_secret(self) -> InlineCallbacksType[None]:
+    async def test_secret(self) -> None:
         command = Interpolate("echo %(secret:foo)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         self.assertEqual(rendered, "echo bar")
 
-    @defer.inlineCallbacks
-    def test_secret_not_found(self) -> InlineCallbacksType[None]:
+    async def test_secret_not_found(self) -> None:
         command = Interpolate("echo %(secret:fuo)s")
         with self.assertRaises(defer.FirstError):
-            yield self.build.render(command)
+            await self.build.render(command)
 
 
 class TestInterpolateSecretsNoService(TestReactorMixin, ConfigErrorsMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
+        self.master = await fakemaster.make_master(self)
         self.build = FakeBuildWithMaster(self.master)
 
-    @defer.inlineCallbacks
-    def test_secret(self) -> InlineCallbacksType[None]:
+    async def test_secret(self) -> None:
         command = Interpolate("echo %(secret:fuo)s")
         with self.assertRaises(defer.FirstError):
-            yield self.build.render(command)
+            await self.build.render(command)
 
 
 class TestInterpolateSecretsHiddenSecrets(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
+        self.master = await fakemaster.make_master(self)
         fakeStorageService = FakeSecretStorage()
         password = "bar"
         fakeStorageService.reconfigService(
@@ -77,26 +70,23 @@ class TestInterpolateSecretsHiddenSecrets(TestReactorMixin, unittest.TestCase):
         )
         self.secretsrv = SecretManager()
         self.secretsrv.services = [fakeStorageService]
-        yield self.secretsrv.setServiceParent(self.master)
+        await self.secretsrv.setServiceParent(self.master)
         self.build = FakeBuildWithMaster(self.master)
 
-    @defer.inlineCallbacks
-    def test_secret(self) -> InlineCallbacksType[None]:
+    async def test_secret(self) -> None:
         command = Interpolate("echo %(secret:foo)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         cleantext = self.build.properties.cleanupTextFromSecrets(rendered)
         self.assertEqual(cleantext, "echo <foo>")
 
-    @defer.inlineCallbacks
-    def test_secret_replace(self) -> InlineCallbacksType[None]:
+    async def test_secret_replace(self) -> None:
         command = Interpolate("echo %(secret:foo)s %(secret:other)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         cleantext = self.build.properties.cleanupTextFromSecrets(rendered)
         self.assertEqual(cleantext, "echo <foo> <other>")
 
-    @defer.inlineCallbacks
-    def test_secret_replace_with_empty_secret(self) -> InlineCallbacksType[None]:
+    async def test_secret_replace_with_empty_secret(self) -> None:
         command = Interpolate("echo %(secret:empty)s %(secret:other)s")
-        rendered = yield self.build.render(command)
+        rendered = await self.build.render(command)
         cleantext = self.build.properties.cleanupTextFromSecrets(rendered)
         self.assertEqual(cleantext, "echo  <other>")

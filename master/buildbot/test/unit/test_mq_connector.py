@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
 from unittest import mock
@@ -28,9 +27,6 @@ from buildbot.mq import connector
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util import service
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeMQ(service.ReconfigurableServiceMixin, base.MQBase):
@@ -53,13 +49,12 @@ class FakeMQ(service.ReconfigurableServiceMixin, base.MQBase):
 
 
 class MQConnector(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
+        self.master = await fakemaster.make_master(self)
         self.mqconfig = self.master.config.mq = {}
         self.conn = connector.MQConnector()
-        yield self.conn.setServiceParent(self.master)
+        await self.conn.setServiceParent(self.master)
 
     def patchFakeMQ(self, name: str = 'fake') -> None:
         self.patch(
@@ -70,42 +65,38 @@ class MQConnector(TestReactorMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_setup_unknown_type(self) -> InlineCallbacksType[None]:
+    async def test_setup_unknown_type(self) -> None:
         self.mqconfig['type'] = 'unknown'
         with self.assertRaises(AssertionError):
-            yield self.conn.setup()
+            await self.conn.setup()
 
-    @defer.inlineCallbacks
-    def test_setup_simple_type(self) -> InlineCallbacksType[None]:
+    async def test_setup_simple_type(self) -> None:
         self.patchFakeMQ(name='simple')
         self.mqconfig['type'] = 'simple'
-        yield self.conn.setup()
+        await self.conn.setup()
         assert isinstance(self.conn.impl, FakeMQ)
         self.assertEqual(self.conn.impl.produce, self.conn.produce)
         self.assertEqual(self.conn.impl.startConsuming, self.conn.startConsuming)
 
-    @defer.inlineCallbacks
-    def test_reconfigServiceWithBuildbotConfig(self) -> InlineCallbacksType[None]:
+    async def test_reconfigServiceWithBuildbotConfig(self) -> None:
         self.patchFakeMQ()
         self.mqconfig['type'] = 'fake'
-        yield self.conn.setup()
+        await self.conn.setup()
         new_config = mock.Mock()
         new_config.mq = {"type": 'fake'}
-        yield self.conn.reconfigServiceWithBuildbotConfig(new_config)
+        await self.conn.reconfigServiceWithBuildbotConfig(new_config)
 
         assert isinstance(self.conn.impl, FakeMQ)
         self.assertIdentical(self.conn.impl.new_config, new_config)
 
-    @defer.inlineCallbacks
-    def test_reconfigService_change_type(self) -> InlineCallbacksType[None]:
+    async def test_reconfigService_change_type(self) -> None:
         self.patchFakeMQ()
         self.mqconfig['type'] = 'fake'
-        yield self.conn.setup()
+        await self.conn.setup()
         new_config = mock.Mock()
         new_config.mq = {"type": 'other'}
         try:
-            yield self.conn.reconfigServiceWithBuildbotConfig(new_config)
+            await self.conn.reconfigServiceWithBuildbotConfig(new_config)
         except AssertionError:
             pass  # expected
         else:

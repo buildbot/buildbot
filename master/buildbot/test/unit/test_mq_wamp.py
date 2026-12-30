@@ -18,7 +18,6 @@ from __future__ import annotations
 import json
 import os
 import textwrap
-from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
 from unittest import mock
@@ -32,9 +31,6 @@ from buildbot.mq import wamp
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.wamp import connector
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeEventDetails:
@@ -139,106 +135,96 @@ class WampMQ(TestReactorMixin, unittest.TestCase):
     A router which only accepts one subscriber on one topic
     """
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
-        self.master.wamp = FakeWampConnector()
+        self.master = await fakemaster.make_master(self)
+        self.master.wamp = FakeWampConnector()  # type: ignore[attr-defined]
         self.mq = wamp.WampMQ()
-        yield self.mq.setServiceParent(self.master)
-        yield self.mq.startService()
+        await self.mq.setServiceParent(self.master)
+        self.mq.startService()
 
-        @defer.inlineCallbacks
-        def cleanup() -> InlineCallbacksType[None]:
+        async def cleanup() -> None:
             if self.mq.running:
-                yield self.mq.stopService()
+                await self.mq.stopService()
 
         self.addCleanup(cleanup)
 
-    @defer.inlineCallbacks
-    def test_startConsuming_basic(self) -> InlineCallbacksType[None]:
-        self.master.wamp.subscribe = mock.Mock()
-        yield self.mq.startConsuming(None, ('a', 'b'))  # type: ignore[arg-type]
+    async def test_startConsuming_basic(self) -> None:
+        self.master.wamp.subscribe = mock.Mock()  # type: ignore[attr-defined]
+        await self.mq.startConsuming(None, ('a', 'b'))  # type: ignore[arg-type]
         options = ComparableSubscribeOptions(details_arg='details')
-        self.master.wamp.subscribe.assert_called_with(
+        self.master.wamp.subscribe.assert_called_with(  # type: ignore[attr-defined]
             mock.ANY, 'org.buildbot.mq.a.b', options=options
         )
 
-    @defer.inlineCallbacks
-    def test_startConsuming_wildcard(self) -> InlineCallbacksType[None]:
-        self.master.wamp.subscribe = mock.Mock()
-        yield self.mq.startConsuming(None, ('a', None))  # type: ignore[arg-type]
+    async def test_startConsuming_wildcard(self) -> None:
+        self.master.wamp.subscribe = mock.Mock()  # type: ignore[attr-defined]
+        await self.mq.startConsuming(None, ('a', None))  # type: ignore[arg-type]
         options = ComparableSubscribeOptions(match="wildcard", details_arg='details')
-        self.master.wamp.subscribe.assert_called_with(
+        self.master.wamp.subscribe.assert_called_with(  # type: ignore[attr-defined]
             mock.ANY, 'org.buildbot.mq.a.', options=options
         )
 
-    @defer.inlineCallbacks
-    def test_forward_data(self) -> InlineCallbacksType[None]:
+    async def test_forward_data(self) -> None:
         callback = mock.Mock()
-        yield self.mq.startConsuming(callback, ('a', 'b'))
+        await self.mq.startConsuming(callback, ('a', 'b'))
         # _produce returns a deferred
-        yield self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
+        self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type, unused-awaitable]
         # calling produce should eventually call the callback with decoding of
         # topic
         callback.assert_called_with(('a', 'b'), 'foo')
-        self.assertEqual(self.master.wamp.last_data, 'foo')
+        self.assertEqual(self.master.wamp.last_data, 'foo')  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_unsubscribe_ignores_transport_lost(self) -> InlineCallbacksType[None]:
+    async def test_unsubscribe_ignores_transport_lost(self) -> None:
         callback = mock.Mock()
-        consumer = yield self.mq.startConsuming(callback, ('a', 'b'))
+        consumer = await self.mq.startConsuming(callback, ('a', 'b'))
 
-        self.assertEqual(len(self.master.wamp.subscriptions), 1)
-        self.master.wamp.subscriptions[0].exception_on_unsubscribe = TransportLost
+        self.assertEqual(len(self.master.wamp.subscriptions), 1)  # type: ignore[attr-defined]
+        self.master.wamp.subscriptions[0].exception_on_unsubscribe = TransportLost  # type: ignore[attr-defined]
 
-        yield consumer.stopConsuming()
+        await consumer.stopConsuming()
 
-    @defer.inlineCallbacks
-    def test_unsubscribe_logs_exceptions(self) -> InlineCallbacksType[None]:
+    async def test_unsubscribe_logs_exceptions(self) -> None:
         callback = mock.Mock()
-        consumer = yield self.mq.startConsuming(callback, ('a', 'b'))
+        consumer = await self.mq.startConsuming(callback, ('a', 'b'))
 
-        self.assertEqual(len(self.master.wamp.subscriptions), 1)
-        self.master.wamp.subscriptions[0].exception_on_unsubscribe = TestException
+        self.assertEqual(len(self.master.wamp.subscriptions), 1)  # type: ignore[attr-defined]
+        self.master.wamp.subscriptions[0].exception_on_unsubscribe = TestException  # type: ignore[attr-defined]
 
-        yield consumer.stopConsuming()
+        await consumer.stopConsuming()
 
         self.assertEqual(len(self.flushLoggedErrors(TestException)), 1)
 
-    @defer.inlineCallbacks
-    def test_forward_data_wildcard(self) -> InlineCallbacksType[None]:
+    async def test_forward_data_wildcard(self) -> None:
         callback = mock.Mock()
-        yield self.mq.startConsuming(callback, ('a', None))
+        await self.mq.startConsuming(callback, ('a', None))
         # _produce returns a deferred
-        yield self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
+        self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type, unused-awaitable]
         # calling produce should eventually call the callback with decoding of
         # topic
         callback.assert_called_with(('a', 'b'), 'foo')
-        self.assertEqual(self.master.wamp.last_data, 'foo')
+        self.assertEqual(self.master.wamp.last_data, 'foo')  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_waits_for_called_callback(self) -> InlineCallbacksType[None]:
+    async def test_waits_for_called_callback(self) -> None:
         def callback(_: Any, __: Any) -> defer.Deferred[None]:
             return defer.succeed(None)
 
-        yield self.mq.startConsuming(callback, ('a', None))
-        yield self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
-        self.assertEqual(self.master.wamp.last_data, 'foo')
+        await self.mq.startConsuming(callback, ('a', None))
+        self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type, unused-awaitable]
+        self.assertEqual(self.master.wamp.last_data, 'foo')  # type: ignore[attr-defined]
 
         d = self.mq.stopService()
         self.assertTrue(d.called)
 
-    @defer.inlineCallbacks
-    def test_waits_for_non_called_callback(self) -> InlineCallbacksType[None]:
+    async def test_waits_for_non_called_callback(self) -> None:
         d1: defer.Deferred[None] = defer.Deferred()
 
         def callback(_: Any, __: Any) -> defer.Deferred[None]:
             return d1
 
-        yield self.mq.startConsuming(callback, ('a', None))
-        yield self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
-        self.assertEqual(self.master.wamp.last_data, 'foo')
+        await self.mq.startConsuming(callback, ('a', None))
+        self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type, unused-awaitable]
+        self.assertEqual(self.master.wamp.last_data, 'foo')  # type: ignore[attr-defined]
 
         d = self.mq.stopService()
         self.assertFalse(d.called)
@@ -263,44 +249,41 @@ class WampMQReal(TestReactorMixin, unittest.TestCase):
         > export WAMP_ROUTER_URL=ws://localhost:8080/ws
         > trial buildbot.unit.test_mq_wamp""")
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         if "WAMP_ROUTER_URL" not in os.environ:
             raise unittest.SkipTest(self.HOW_TO_RUN)
-        self.master = yield fakemaster.make_master(self)
+        self.master = await fakemaster.make_master(self)
         self.mq = wamp.WampMQ()
-        yield self.mq.setServiceParent(self.master)
-        self.connector = self.master.wamp = connector.WampConnector()
-        yield self.connector.setServiceParent(self.master)
+        await self.mq.setServiceParent(self.master)
+        self.connector = self.master.wamp = connector.WampConnector()  # type: ignore[attr-defined]
+        await self.connector.setServiceParent(self.master)
 
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
         config = FakeConfig()
         config.mq['router_url'] = os.environ["WAMP_ROUTER_URL"]
-        yield self.connector.reconfigServiceWithBuildbotConfig(config)
+        await self.connector.reconfigServiceWithBuildbotConfig(config)
 
-    @defer.inlineCallbacks
-    def test_forward_data(self) -> InlineCallbacksType[None]:
+    async def test_forward_data(self) -> None:
         d: defer.Deferred[None] = defer.Deferred()
         callback = mock.Mock(side_effect=lambda *a, **kw: d.callback(None))
-        yield self.mq.startConsuming(callback, ('a', 'b'))
+        await self.mq.startConsuming(callback, ('a', 'b'))
         # _produce returns a deferred
-        yield self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
+        await self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
         # calling produce should eventually call the callback with decoding of
         # topic
-        yield d
+        await d
         callback.assert_called_with(('a', 'b'), 'foo')
 
-    @defer.inlineCallbacks
-    def test_forward_data_wildcard(self) -> InlineCallbacksType[None]:
+    async def test_forward_data_wildcard(self) -> None:
         d: defer.Deferred[None] = defer.Deferred()
         callback = mock.Mock(side_effect=lambda *a, **kw: d.callback(None))
-        yield self.mq.startConsuming(callback, ('a', None))
+        await self.mq.startConsuming(callback, ('a', None))
         # _produce returns a deferred
-        yield self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
+        await self.mq._produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
         # calling produce should eventually call the callback with decoding of
         # topic
-        yield d
+        await d
         callback.assert_called_with(('a', 'b'), 'foo')
