@@ -14,10 +14,8 @@
 # Copyright Buildbot Team Members
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.internet import reactor
 from twisted.internet.task import deferLater
 
@@ -32,28 +30,24 @@ from buildbot.test.util import www
 from buildbot.test.util.integration import RunMasterBase
 from buildbot.worker import Worker
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class RunMaster(RunMasterBase, www.RequiresWwwMixin):
     proto = 'pb'
 
-    @defer.inlineCallbacks
-    def do_test_master(self) -> InlineCallbacksType[None]:
-        yield self.setup_master(BuildmasterConfig, startWorker=False)
+    async def do_test_master(self) -> None:
+        await self.setup_master(BuildmasterConfig, startWorker=False)
 
         # hang out for a fraction of a second, to let startup processes run
-        yield deferLater(reactor, 0.01, lambda: None)  # type: ignore[arg-type]
+        await deferLater(reactor, 0.01, lambda: None)  # type: ignore[arg-type]
 
     # run this test twice, to make sure the first time shut everything down
     # correctly; if this second test fails, but the first succeeds, then
     # something is not cleaning up correctly in stopService.
-    def test_master1(self) -> defer.Deferred[None]:
-        return self.do_test_master()
+    async def test_master1(self) -> None:
+        await self.do_test_master()
 
-    def test_master2(self) -> defer.Deferred[None]:
-        return self.do_test_master()
+    async def test_master2(self) -> None:
+        await self.do_test_master()
 
 
 # master configuration

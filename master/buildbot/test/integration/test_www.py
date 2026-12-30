@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import zlib
 from typing import TYPE_CHECKING
+from typing import Any
 from unittest import mock
 
 from twisted.internet import defer
@@ -42,7 +43,6 @@ if TYPE_CHECKING:
 
     from twisted.python.failure import Failure
 
-    from buildbot.util.twisted import InlineCallbacksType
 
 SOMETIME = 1348971992
 OTHERTIME = 1008971992
@@ -69,10 +69,9 @@ class BodyReader(protocol.Protocol):
 class Www(www.RequiresWwwMixin, unittest.TestCase):
     master = None
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         # set up a full master serving HTTP
-        master = yield fakemaster.make_master(
+        master = await fakemaster.make_master(
             self,
             wantRealReactor=True,
             wantDb=True,
@@ -89,10 +88,10 @@ class Www(www.RequiresWwwMixin, unittest.TestCase):
             "avatar_methods": [],
             "logfileName": 'http.log',
         }
-        master.www = wwwservice.WWWService()
-        yield master.www.setServiceParent(master)
-        yield master.www.startService()
-        yield master.www.reconfigServiceWithBuildbotConfig(master.config)
+        master.www = wwwservice.WWWService()  # type: ignore[assignment]
+        await master.www.setServiceParent(master)
+        await master.www.startService()
+        await master.www.reconfigServiceWithBuildbotConfig(master.config)
         session = mock.Mock()
         session.uid = "0"
         master.www.site.sessionFactory = mock.Mock(return_value=session)
@@ -103,7 +102,7 @@ class Www(www.RequiresWwwMixin, unittest.TestCase):
         self.url = f'http://127.0.0.1:{master.www.getPortnum()}/'
         self.url = unicode2bytes(self.url)  # type: ignore[assignment]
         master.config.buildbotURL = self.url
-        yield master.www.reconfigServiceWithBuildbotConfig(master.config)
+        await master.www.reconfigServiceWithBuildbotConfig(master.config)
 
         self.master = master
 
@@ -120,22 +119,21 @@ class Www(www.RequiresWwwMixin, unittest.TestCase):
             self.pool = None  # type: ignore[assignment]
             self.agent = client.Agent(reactor)
 
-    @defer.inlineCallbacks
-    def apiGet(self, url: bytes, expect200: bool = True) -> InlineCallbacksType[None]:
-        pg = yield self.agent.request(b'GET', url)
+    async def apiGet(self, url: bytes, expect200: bool = True) -> Any:
+        pg = await self.agent.request(b'GET', url)
 
         # this is kind of obscene, but protocols are like that
         d: defer.Deferred[bytes] = defer.Deferred()
         bodyReader = BodyReader(d)
         pg.deliverBody(bodyReader)
-        body = yield d
+        body = await d
 
         # check this *after* reading the body, otherwise Trial will
         # complain that the response is half-read
         if expect200 and pg.code != 200:
             self.fail(f"did not get 200 response for '{url.decode()}'")
 
-        return json.loads(bytes2unicode(body))  # type: ignore[arg-type]
+        return json.loads(bytes2unicode(body))
 
     def link(self, suffix: bytes) -> bytes:
         return self.url + b'api/v2/' + suffix  # type: ignore[operator, return-value]
@@ -146,14 +144,13 @@ class Www(www.RequiresWwwMixin, unittest.TestCase):
     # can get all the way from the DB to a real HTTP client, and a few
     # resources will be sufficient to demonstrate that.
 
-    @defer.inlineCallbacks
-    def test_masters(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([  # type: ignore[union-attr]
+    async def test_masters(self) -> None:
+        await self.master.db.insert_test_data([  # type: ignore[union-attr]
             fakedb.Master(id=7, active=0, last_active=SOMETIME),
             fakedb.Master(id=8, active=1, last_active=OTHERTIME),
         ])
 
-        res = yield self.apiGet(self.link(b'masters'))
+        res = await self.apiGet(self.link(b'masters'))
         self.assertEqual(
             res,
             {
@@ -177,7 +174,7 @@ class Www(www.RequiresWwwMixin, unittest.TestCase):
             },
         )
 
-        res = yield self.apiGet(self.link(b'masters/7'))
+        res = await self.apiGet(self.link(b'masters/7'))
         self.assertEqual(
             res,
             {

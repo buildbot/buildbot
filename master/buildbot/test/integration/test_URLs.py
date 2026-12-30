@@ -16,16 +16,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.python import runtime
 
 from buildbot.process.results import SUCCESS
 from buildbot.test.util.integration import RunMasterBase
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 # This integration test creates a master and worker environment
 # and make sure the UrlForBuild renderable is working
@@ -34,8 +28,7 @@ if TYPE_CHECKING:
 class UrlForBuildMaster(RunMasterBase):
     proto = "null"
 
-    @defer.inlineCallbacks
-    def setup_config(self) -> InlineCallbacksType[None]:
+    async def setup_config(self) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -49,13 +42,12 @@ class UrlForBuildMaster(RunMasterBase):
         # do a bunch of transfer to exercise the protocol
         f.addStep(steps.ShellCommand(command=["echo", util.URLForBuild]))
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def test_url(self) -> InlineCallbacksType[None]:
-        yield self.setup_config()
+    async def test_url(self) -> None:
+        await self.setup_config()
 
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['results'], SUCCESS)
         if runtime.platformType == 'win32':
             command = "echo http://localhost:8080/#/builders/1/builds/1"

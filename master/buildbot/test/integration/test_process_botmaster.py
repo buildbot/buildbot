@@ -17,8 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
-
 from buildbot.config import BuilderConfig
 from buildbot.data import resultspec
 from buildbot.process.factory import BuildFactory
@@ -31,23 +29,20 @@ from buildbot.test.util.integration import RunFakeMasterTestCase
 from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
-    from collections.abc import Coroutine
+    from collections.abc import Awaitable
     from collections.abc import Generator
-    from typing import Any
     from typing import Callable
     from typing import TypeVar
 
+    from twisted.internet import defer
     from typing_extensions import ParamSpec
-
-    from buildbot.util.twisted import InlineCallbacksType
 
     _T = TypeVar('_T')
     _P = ParamSpec('_P')
 
 
 class Tests(RunFakeMasterTestCase):
-    @defer.inlineCallbacks
-    def do_terminates_ping_on_shutdown(self, quick_mode: bool) -> InlineCallbacksType[None]:
+    async def do_terminates_ping_on_shutdown(self, quick_mode: bool) -> None:
         """
         During shutdown we want to terminate any outstanding pings.
         """
@@ -61,24 +56,24 @@ class Tests(RunFakeMasterTestCase):
             'protocols': {'null': {}},
             'multiMaster': True,
         }
-        yield self.setup_master(config_dict)
-        builder_id = yield self.master.data.updates.findBuilderId('testy')
+        await self.setup_master(config_dict)
+        builder_id = await self.master.data.updates.findBuilderId('testy')
 
-        yield controller.connect_worker()
+        await controller.connect_worker()
         controller.sever_connection()
-        yield self.create_build_request([builder_id])
+        await self.create_build_request([builder_id])
 
         # give time for any delayed actions to complete
         self.reactor.advance(1)
 
-        yield self.master.botmaster.cleanShutdown(quickMode=quick_mode, stopReactor=False)
+        await self.master.botmaster.cleanShutdown(quickMode=quick_mode, stopReactor=False)
         self.flushLoggedErrors(PingException)
 
-    def test_terminates_ping_on_shutdown_quick_mode(self) -> defer.Deferred[None]:
-        return self.do_terminates_ping_on_shutdown(quick_mode=True)
+    async def test_terminates_ping_on_shutdown_quick_mode(self) -> None:
+        await self.do_terminates_ping_on_shutdown(quick_mode=True)
 
-    def test_terminates_ping_on_shutdown_slow_mode(self) -> defer.Deferred[None]:
-        return self.do_terminates_ping_on_shutdown(quick_mode=False)
+    async def test_terminates_ping_on_shutdown_slow_mode(self) -> None:
+        await self.do_terminates_ping_on_shutdown(quick_mode=False)
 
     def _wait_step(
         self, wait_step: float = 0.1, timeout_seconds: float = 5.0
@@ -89,7 +84,7 @@ class Tests(RunFakeMasterTestCase):
 
     async def _query_until_result(
         self,
-        fn: Callable[_P, Coroutine[Any, Any, _T]],
+        fn: Callable[_P, Awaitable[_T]],
         *args: _P.args,
         **kwargs: _P.kwargs,
     ) -> _T:

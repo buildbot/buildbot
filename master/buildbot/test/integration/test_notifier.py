@@ -37,8 +37,6 @@ from buildbot.util import unicode2bytes
 if TYPE_CHECKING:
     import email.message
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 # This integration test creates a master and worker environment,
 # with one builders and a shellcommand step, and a MailNotifier
@@ -46,8 +44,7 @@ class NotifierMaster(RunMasterBase):
     if not ESMTPSenderFactory:
         skip = "twisted-mail unavailable, see: https://twistedmatrix.com/trac/ticket/8770"
 
-    @defer.inlineCallbacks
-    def create_master_config(self, build_set_summary: bool = False) -> InlineCallbacksType[None]:
+    async def create_master_config(self, build_set_summary: bool = False) -> None:
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import reporters  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -102,10 +99,9 @@ class NotifierMaster(RunMasterBase):
             reporters.PushoverNotifier('1234', 'abcd', generators=generators_pushover),
         ]
 
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def doTest(self, what: str) -> InlineCallbacksType[None]:
+    async def doTest(self, what: str) -> None:
         change = {
             "branch": "master",
             "files": ["foo.c"],
@@ -115,9 +111,9 @@ class NotifierMaster(RunMasterBase):
             "revision": "HEAD",
             "project": "projectname",
         }
-        build = yield self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
-        mail, recipients = yield self.mailDeferred
+        mail, recipients = await self.mailDeferred
         self.assertEqual(recipients, ["author@foo.com"])
         self.assertIn("From: bot@foo.com", mail)
         self.assertIn(
@@ -125,7 +121,7 @@ class NotifierMaster(RunMasterBase):
             mail,
         )
         self.assertEncodedIn("A passing build has been detected on builder testy while", mail)
-        params = yield self.notification
+        params = await self.notification
         self.assertEqual(build['buildid'], 1)
         self.assertEqual(
             params,
@@ -146,32 +142,29 @@ class NotifierMaster(RunMasterBase):
             encodedText = bytes2unicode(encodedBytes)
             self.assertIn(encodedText, mail)
 
-    @defer.inlineCallbacks
-    def test_notifiy_for_build(self) -> InlineCallbacksType[None]:
-        yield self.create_master_config(build_set_summary=False)
-        yield self.doTest('testy')
+    async def test_notifiy_for_build(self) -> None:
+        await self.create_master_config(build_set_summary=False)
+        await self.doTest('testy')
 
-    @defer.inlineCallbacks
-    def test_notifiy_for_buildset(self) -> InlineCallbacksType[None]:
-        yield self.create_master_config(build_set_summary=True)
-        yield self.doTest('projectname')
+    async def test_notifiy_for_buildset(self) -> None:
+        await self.create_master_config(build_set_summary=True)
+        await self.doTest('projectname')
 
-    @defer.inlineCallbacks
-    def test_missing_worker(self) -> InlineCallbacksType[None]:
-        yield self.create_master_config(build_set_summary=False)
-        yield self.master.data.updates.workerMissing(
+    async def test_missing_worker(self) -> None:
+        await self.create_master_config(build_set_summary=False)
+        await self.master.data.updates.workerMissing(
             workerid='local1',
             masterid=self.master.masterid,
             last_connection='long time ago',
             notify=['admin@worker.org'],
         )
-        mail, recipients = yield self.mailDeferred
+        mail, recipients = await self.mailDeferred
         self.assertIn("From: bot@foo.com", mail)
         self.assertEqual(recipients, ['admin@worker.org'])
         self.assertIn("Subject: Buildbot Buildbot worker local1 missing", mail)
         self.assertIn("disconnected at long time ago", mail)
         self.assertEncodedIn("worker named local1 went away", mail)
-        params = yield self.notification
+        params = await self.notification
         self.assertEqual(
             params, {'title': "Buildbot Buildbot worker local1 missing", 'message': b"No worker."}
         )

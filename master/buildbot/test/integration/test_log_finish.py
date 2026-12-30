@@ -28,14 +28,12 @@ from buildbot.test.util.integration import RunMasterBase
 if TYPE_CHECKING:
     from buildbot.interfaces import IBuildStepFactory
     from buildbot.process.buildstep import BuildStep
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestLog(RunMasterBase):
     # master configuration
 
-    @defer.inlineCallbacks
-    def setup_config(self, step: BuildStep | IBuildStepFactory) -> InlineCallbacksType[None]:
+    async def setup_config(self, step: BuildStep | IBuildStepFactory) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -46,10 +44,9 @@ class TestLog(RunMasterBase):
         f = BuildFactory()
         f.addStep(step)
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def test_shellcommand(self) -> InlineCallbacksType[None]:
+    async def test_shellcommand(self) -> None:
         testcase = self
 
         class MyStep(steps.ShellCommand):  # type: ignore[name-defined]
@@ -62,7 +59,7 @@ class TestLog(RunMasterBase):
 
         step = MyStep(command='echo hello')
 
-        yield self.setup_config(step)
+        await self.setup_config(step)
 
         change = {
             "branch": "master",
@@ -73,13 +70,12 @@ class TestLog(RunMasterBase):
             "revision": "HEAD",
             "project": "none",
         }
-        build = yield self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
         self.assertEqual(build['results'], SUCCESS)
         self.assertTrue(self.curr_log.finished)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_mastershellcommand(self) -> InlineCallbacksType[None]:
+    async def test_mastershellcommand(self) -> None:
         testcase = self
 
         class MyStep(steps.MasterShellCommand):  # type: ignore[name-defined]
@@ -92,7 +88,7 @@ class TestLog(RunMasterBase):
 
         step = MyStep(command='echo hello')
 
-        yield self.setup_config(step)
+        await self.setup_config(step)
 
         change = {
             "branch": "master",
@@ -103,13 +99,12 @@ class TestLog(RunMasterBase):
             "revision": "HEAD",
             "project": "none",
         }
-        build = yield self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
         self.assertEqual(build['results'], SUCCESS)
         self.assertTrue(self.curr_log.finished)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_mastershellcommand_issue(self) -> InlineCallbacksType[None]:
+    async def test_mastershellcommand_issue(self) -> None:
         testcase = self
 
         class MyStep(steps.MasterShellCommand):  # type: ignore[name-defined]
@@ -123,7 +118,7 @@ class TestLog(RunMasterBase):
 
         step = MyStep(command='echo hello')
 
-        yield self.setup_config(step)
+        await self.setup_config(step)
 
         change = {
             "branch": "master",
@@ -134,7 +129,7 @@ class TestLog(RunMasterBase):
             "revision": "HEAD",
             "project": "none",
         }
-        build = yield self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
         self.assertFalse(self.curr_log.finished)  # type: ignore[attr-defined]
         self.assertEqual(build['results'], EXCEPTION)
