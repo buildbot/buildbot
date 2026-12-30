@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
 from parameterized import parameterized
@@ -46,9 +45,7 @@ from buildbot.test.util import config
 from buildbot.test.util import sourcesteps
 from buildbot.util import unicode2bytes
 from buildbot.util.git_credential import GitCredentialOptions
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import async_to_deferred
 
 
 class TestGit(
@@ -1176,8 +1173,7 @@ class TestGit(
         )
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_mode_full_clean_ssh_key_1_7(self) -> InlineCallbacksType[None]:
+    async def test_mode_full_clean_ssh_key_1_7(self) -> None:
         self.setup_step(
             self.stepClass(
                 repourl='http://github.com/buildbot/buildbot.git',
@@ -1246,7 +1242,7 @@ class TestGit(
         self.expect_property(
             'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
         )
-        yield self.run_step()
+        await self.run_step()
 
         expected = f'#!/bin/sh\nssh -o "BatchMode=yes" -i "{ssh_key_path}" "$@"\n'
         self.assertEqual(b''.join(read), unicode2bytes(expected))
@@ -1401,8 +1397,7 @@ class TestGit(
         )
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_mode_full_clean_ssh_host_key_1_7(self) -> InlineCallbacksType[None]:
+    async def test_mode_full_clean_ssh_host_key_1_7(self) -> None:
         self.setup_step(
             self.stepClass(
                 repourl='http://github.com/buildbot/buildbot.git',
@@ -1483,7 +1478,7 @@ class TestGit(
         self.expect_property(
             'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
         )
-        yield self.run_step()
+        await self.run_step()
 
         expected = (
             '#!/bin/sh\n'
@@ -4802,57 +4797,52 @@ class TestGit(
         self.expect_outcome(result=RETRY, state_string="update (retry)")
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def _test_WorkerSetupError(
-        self, _dovccmd: Any, step: Any, msg: Any
-    ) -> InlineCallbacksType[None]:
+    async def _test_WorkerSetupError(self, _dovccmd: Any, step: Any, msg: Any) -> None:
         self.patch(self.stepClass, "_dovccmd", _dovccmd)
         gitStep = self.setup_step(step)
 
         with self.assertRaisesRegex(WorkerSetupError, msg):
-            yield gitStep.run_vc("branch", "revision", "patch")
+            await gitStep.run_vc("branch", "revision", "patch")
 
-    def test_noGitCommandInstalled(self) -> defer.Deferred[None]:
-        @defer.inlineCallbacks
-        def _dovccmd(
+    async def test_noGitCommandInstalled(self) -> None:
+        @async_to_deferred
+        async def _dovccmd(
             command: list[str],
             abandonOnFailure: bool = True,
             collectStdout: bool = False,
             initialStdin: str | None = None,
-        ) -> InlineCallbacksType[str]:
+        ) -> str:
             """
             Simulate the case where there is no git command.
             """
-            yield  # type: ignore[misc]
             return "command not found:"
 
         step = self.stepClass(
             repourl='http://github.com/buildbot/buildbot.git', mode='full', method='clean'
         )
         msg = 'git is not installed on worker'
-        return self._test_WorkerSetupError(_dovccmd, step, msg)
+        await self._test_WorkerSetupError(_dovccmd, step, msg)
 
-    def test_gitCommandOutputShowsNoVersion(self) -> defer.Deferred[None]:
-        @defer.inlineCallbacks
-        def _dovccmd(
+    async def test_gitCommandOutputShowsNoVersion(self) -> None:
+        @async_to_deferred
+        async def _dovccmd(
             command: list[str],
             abandonOnFailure: bool = True,
             collectStdout: bool = False,
             initialStdin: str | None = None,
-        ) -> InlineCallbacksType[str]:
+        ) -> str:
             """
             Instead of outputting something like "git version 2.11",
             simulate truncated output which has no version string,
             to exercise error handling.
             """
-            yield  # type: ignore[misc]
             return "git "
 
         step = self.stepClass(
             repourl='http://github.com/buildbot/buildbot.git', mode='full', method='clean'
         )
         msg = 'git is not installed on worker'
-        return self._test_WorkerSetupError(_dovccmd, step, msg)
+        await self._test_WorkerSetupError(_dovccmd, step, msg)
 
     def test_config_get_description_not_dict_or_boolean(self) -> None:
         with self.assertRaisesConfigError("Git: getDescription must be a boolean or a dict."):
@@ -5700,9 +5690,8 @@ class TestGitPush(
         return self.run_step()
 
     async def test_raise_no_git(self) -> None:
-        @defer.inlineCallbacks
-        def _checkFeatureSupport(self: Any) -> InlineCallbacksType[bool]:
-            yield  # type: ignore[misc]
+        @async_to_deferred
+        async def _checkFeatureSupport(self: Any) -> bool:
             return False
 
         url = 'ssh://github.com/test/test.git'
@@ -5929,9 +5918,8 @@ class TestGitTag(TestBuildStepMixin, config.ConfigErrorsMixin, TestReactorMixin,
             )
 
     async def test_raise_no_git(self) -> None:
-        @defer.inlineCallbacks
-        def _checkFeatureSupport(self: Any) -> InlineCallbacksType[bool]:
-            yield  # type: ignore[misc]
+        @async_to_deferred
+        async def _checkFeatureSupport(self: Any) -> bool:
             return False
 
         step = self.stepClass(workdir='wdir', tagName='myTag')
@@ -6165,9 +6153,8 @@ class TestGitCommit(
             self.stepClass(workdir='wkdir', paths=self.path_list, messages="my message")  # type: ignore[arg-type]
 
     async def test_raise_no_git(self) -> None:
-        @defer.inlineCallbacks
-        def _checkFeatureSupport(self: Any) -> InlineCallbacksType[bool]:
-            yield  # type: ignore[misc]
+        @async_to_deferred
+        async def _checkFeatureSupport(self: Any) -> bool:
             return False
 
         step = self.stepClass(workdir='wkdir', paths=self.path_list, messages=self.message_list)

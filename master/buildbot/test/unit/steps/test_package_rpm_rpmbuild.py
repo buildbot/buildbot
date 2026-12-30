@@ -19,7 +19,6 @@ from collections import OrderedDict
 from typing import TYPE_CHECKING
 from unittest import mock
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot import config
@@ -31,7 +30,7 @@ from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import TestBuildStepMixin
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 
 class RpmBuild(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
@@ -114,8 +113,7 @@ class RpmBuild(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expect_outcome(result=SUCCESS, state_string='RPMBUILD')
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_renderable_dist(self) -> InlineCallbacksType[None]:
+    async def test_renderable_dist(self) -> None:
         self.setup_step(
             rpmbuild.RpmBuild(specfile="foo.spec", dist=Interpolate('%(prop:renderable_dist)s'))
         )
@@ -133,4 +131,4 @@ class RpmBuild(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
             .exit(0)
         )
         self.expect_outcome(result=SUCCESS, state_string='RPMBUILD')
-        yield self.run_step()
+        await self.run_step()

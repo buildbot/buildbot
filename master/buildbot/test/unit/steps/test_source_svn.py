@@ -16,7 +16,6 @@
 from __future__ import annotations
 
 from pathlib import PureWindowsPath
-from typing import TYPE_CHECKING
 
 from parameterized import parameterized
 from twisted.internet import defer
@@ -41,9 +40,6 @@ from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import ExpectStat
 from buildbot.test.util import sourcesteps
 from buildbot.test.util.properties import ConstantRenderable
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestSVN(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCase):
@@ -175,8 +171,7 @@ class TestSVN(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCase):
         self.expect_outcome(result=FAILURE)
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_revision_noninteger(self) -> InlineCallbacksType[None]:
+    async def test_revision_noninteger(self) -> None:
         svnTestStep = svn.SVN(repourl='http://svn.local/app/trunk')
         self.setup_step(svnTestStep)
         self.expect_commands(
@@ -198,7 +193,7 @@ class TestSVN(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCase):
         )
         self.expect_outcome(result=SUCCESS)
         self.expect_property('got_revision', 'a10', 'SVN')
-        yield self.run_step()
+        await self.run_step()
 
         revision = self.get_nth_step(0).getProperty('got_revision')
         with self.assertRaises(ValueError):

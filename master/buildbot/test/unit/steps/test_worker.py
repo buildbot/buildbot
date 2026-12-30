@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.interfaces import WorkerSetupError
@@ -44,11 +43,12 @@ from buildbot.test.steps import ExpectStat
 from buildbot.test.steps import ExpectUploadFile
 from buildbot.test.steps import TestBuildStepMixin
 from buildbot.test.util.logging import LoggingMixin
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 
 class TestSetPropertiesFromEnv(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
@@ -117,12 +117,11 @@ class TestFileExists(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expect_outcome(result=FAILURE, state_string="File not found. (failure)")
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_old_version(self) -> InlineCallbacksType[None]:
+    async def test_old_version(self) -> None:
         self.setup_build(worker_version={})
         self.setup_step(worker.FileExists(file="x"))
         self.expect_outcome(result=EXCEPTION, state_string="finished (exception)")
-        yield self.run_step()
+        await self.run_step()
         self.flushLoggedErrors(WorkerSetupError)
 
 
@@ -222,10 +221,10 @@ class CompositeUser(buildstep.BuildStep, worker.CompositeStepMixin):
         self.logEnviron = False
         super().__init__()
 
-    @defer.inlineCallbacks
-    def run(self) -> InlineCallbacksType[int]:
-        yield self.addLogForRemoteCommands('stdio')
-        res = yield self.payload(self)
+    @async_to_deferred
+    async def run(self) -> int:
+        await self.addLogForRemoteCommands('stdio')
+        res = await self.payload(self)
         return FAILURE if res else SUCCESS
 
 
@@ -248,28 +247,25 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, LoggingMixin,
     def test_runRemoteCommandFail(self) -> defer.Deferred[None]:
         cmd_args = ('foo', {'bar': False})
 
-        @defer.inlineCallbacks
-        def testFunc(x: Any) -> InlineCallbacksType[None]:
-            yield x.runRemoteCommand(*cmd_args)
+        async def testFunc(x: Any) -> None:
+            await x.runRemoteCommand(*cmd_args)
 
         self.setup_step(CompositeUser(testFunc))
         self.expect_commands(Expect(*cmd_args).exit(1))
         self.expect_outcome(result=FAILURE)
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_runRemoteCommandFailNoAbandon(self) -> InlineCallbacksType[None]:
+    async def test_runRemoteCommandFailNoAbandon(self) -> None:
         cmd_args = ('foo', {'bar': False})
 
-        @defer.inlineCallbacks
-        def testFunc(x: Any) -> InlineCallbacksType[None]:
-            yield x.runRemoteCommand(*cmd_args, **{"abandonOnFailure": False})
+        async def testFunc(x: Any) -> None:
+            await x.runRemoteCommand(*cmd_args, **{"abandonOnFailure": False})
             testFunc.ran = True  # type: ignore[attr-defined]
 
         self.setup_step(CompositeUser(testFunc))
         self.expect_commands(Expect(*cmd_args).exit(1))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertTrue(testFunc.ran)  # type: ignore[attr-defined]
 
     def test_rmfile(self) -> defer.Deferred[None]:
@@ -311,9 +307,8 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, LoggingMixin,
         return self.run_step()
 
     def test_glob(self) -> defer.Deferred[None]:
-        @defer.inlineCallbacks
-        def testFunc(x: Any) -> InlineCallbacksType[None]:
-            res = yield x.runGlob("*.pyc")
+        async def testFunc(x: Any) -> None:
+            res = await x.runGlob("*.pyc")
             self.assertEqual(res, ["one.pyc", "two.pyc"])
 
         self.setup_step(CompositeUser(testFunc))
@@ -330,10 +325,9 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, LoggingMixin,
         return self.run_step()
 
     def test_abandonOnFailure(self) -> defer.Deferred[None]:
-        @defer.inlineCallbacks
-        def testFunc(x: Any) -> InlineCallbacksType[None]:
-            yield x.runMkdir("d")
-            yield x.runMkdir("d")
+        async def testFunc(x: Any) -> None:
+            await x.runMkdir("d")
+            await x.runMkdir("d")
 
         self.setup_step(CompositeUser(testFunc))
         self.expect_commands(ExpectMkdir(dir='d', log_environ=False).exit(1))
@@ -341,10 +335,9 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, LoggingMixin,
         return self.run_step()
 
     def test_notAbandonOnFailure(self) -> defer.Deferred[None]:
-        @defer.inlineCallbacks
-        def testFunc(x: Any) -> InlineCallbacksType[None]:
-            yield x.runMkdir("d", abandonOnFailure=False)
-            yield x.runMkdir("d", abandonOnFailure=False)
+        async def testFunc(x: Any) -> None:
+            await x.runMkdir("d", abandonOnFailure=False)
+            await x.runMkdir("d", abandonOnFailure=False)
 
         self.setup_step(CompositeUser(testFunc))
         self.expect_commands(
@@ -361,9 +354,8 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, LoggingMixin,
     def test_getFileContentFromWorker(
         self, name: str, maxsize: int | None, worker_maxsize: int | None
     ) -> defer.Deferred[None]:
-        @defer.inlineCallbacks
-        def testFunc(x: Any) -> InlineCallbacksType[None]:
-            res = yield x.getFileContentFromWorker("file.txt", maxsize=maxsize)
+        async def testFunc(x: Any) -> None:
+            res = await x.getFileContentFromWorker("file.txt", maxsize=maxsize)
             self.assertEqual(res, "Hello world!")
 
         self.setup_step(CompositeUser(testFunc))
@@ -382,9 +374,8 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, LoggingMixin,
         return self.run_step()
 
     def test_getFileContentFromWorker2_16(self) -> defer.Deferred[None]:
-        @defer.inlineCallbacks
-        def testFunc(x: Any) -> InlineCallbacksType[None]:
-            res = yield x.getFileContentFromWorker("file.txt")
+        async def testFunc(x: Any) -> None:
+            res = await x.getFileContentFromWorker("file.txt")
             self.assertEqual(res, "Hello world!")
 
         self.setup_build(worker_version={'*': '2.16'})
@@ -412,9 +403,8 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, LoggingMixin,
     async def test_getFileContentFromWorkerTooLarge(
         self, name: str, abandonOnFailure: bool, uploaded: str, rc: int
     ) -> None:
-        @defer.inlineCallbacks
-        def testFunc(x: Any) -> InlineCallbacksType[None]:
-            res = yield x.getFileContentFromWorker(
+        async def testFunc(x: Any) -> None:
+            res = await x.getFileContentFromWorker(
                 "file.txt", abandonOnFailure=abandonOnFailure, maxsize=10
             )
             self.assertIsNone(res)
@@ -436,9 +426,8 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, LoggingMixin,
         self.assertLogged("worker sent more than maxsize=10 bytes of 'file.txt'")
 
     def test_downloadFileContentToWorker(self) -> defer.Deferred[None]:
-        @defer.inlineCallbacks
-        def testFunc(x: Any) -> InlineCallbacksType[None]:
-            res = yield x.downloadFileContentToWorker("/path/dest1", "file text")
+        async def testFunc(x: Any) -> None:
+            res = await x.downloadFileContentToWorker("/path/dest1", "file text")
             self.assertEqual(res, None)
 
         self.setup_step(CompositeUser(testFunc))
@@ -456,9 +445,8 @@ class TestCompositeStepMixin(TestBuildStepMixin, TestReactorMixin, LoggingMixin,
         return self.run_step()
 
     def test_downloadFileContentToWorkerWithFilePermissions(self) -> defer.Deferred[None]:
-        @defer.inlineCallbacks
-        def testFunc(x: Any) -> InlineCallbacksType[None]:
-            res = yield x.downloadFileContentToWorker("/path/dest1", "file text", mode=stat.S_IRUSR)
+        async def testFunc(x: Any) -> None:
+            res = await x.downloadFileContentToWorker("/path/dest1", "file text", mode=stat.S_IRUSR)
             self.assertEqual(res, None)
 
         self.setup_step(CompositeUser(testFunc))

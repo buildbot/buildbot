@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process.results import EXCEPTION
@@ -34,7 +33,7 @@ from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import TestBuildStepMixin
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 
 class TestRobocopySimple(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
@@ -153,8 +152,7 @@ class TestRobocopySimple(TestBuildStepMixin, TestReactorMixin, unittest.TestCase
         # bit 32 is meaningless
         + [(32, EXCEPTION)]
     )
-    @defer.inlineCallbacks
-    def test_codes(self, code: int, expected_result: int) -> InlineCallbacksType[None]:
-        yield self._run_simple_test(
+    async def test_codes(self, code: int, expected_result: int) -> None:
+        await self._run_simple_test(
             r'D:\source', r'E:\dest', expected_code=code, expected_res=expected_result
         )
