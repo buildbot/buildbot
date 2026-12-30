@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 import sqlalchemy as sa
-from twisted.internet import defer
 
 from buildbot.db.connector import DBConnector
 from buildbot.test.util.db import thd_clean_database
@@ -30,8 +29,9 @@ from buildbot.util.sautils import hash_columns
 from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from buildbot.test.fakedb.row import Row
-    from buildbot.util.twisted import InlineCallbacksType
 
 from .build_data import BuildData
 from .builders import Builder
@@ -106,19 +106,19 @@ class FakeDBConnector(DBConnector):
         self.check_version = check_version
         self.auto_clean = auto_clean
 
-    @defer.inlineCallbacks
-    def setup(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    @async_to_deferred
+    async def setup(self) -> None:  # type: ignore[override]
         if self.auto_upgrade:
-            yield super().setup(check_version=False)
-            reused = yield self.pool.do(thd_clear_reusable_database)
+            await super().setup(check_version=False)
+            reused = await self.pool.do(thd_clear_reusable_database)
             if not reused:
-                yield self.pool.do(thd_clean_database)
-                yield self.model.upgrade()
-                yield self.pool.do(thd_mark_reusable_database)
+                await self.pool.do(thd_clean_database)
+                await self.model.upgrade()
+                await self.pool.do(thd_mark_reusable_database)
         else:
-            yield super().setup(check_version=self.check_version)
+            await super().setup(check_version=self.check_version)
             if self.auto_clean:
-                yield self.pool.do(thd_clean_database)
+                await self.pool.do(thd_clean_database)
 
     @async_to_deferred
     async def _shutdown(self) -> None:
@@ -996,12 +996,12 @@ class FakeDBConnector(DBConnector):
             self._thd_post_insert(conn, self.model.connected_workers)
         return non_matched_rows
 
-    @defer.inlineCallbacks
-    def insert_test_data(self, rows: list[Row]) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def insert_test_data(self, rows: Sequence[Row]) -> None:
         """Insert a list of Row instances into the database"""
 
         def thd_insert_rows(conn: sa.engine.Connection) -> None:
-            remaining = rows
+            remaining = list(rows)
             remaining = self._thd_maybe_insert_master(conn, remaining)
             remaining = self._thd_maybe_insert_project(conn, remaining)
             remaining = self._thd_maybe_insert_codebase(conn, remaining)
@@ -1050,4 +1050,4 @@ class FakeDBConnector(DBConnector):
 
             conn.commit()
 
-        yield self.pool.do(thd_insert_rows)
+        await self.pool.do(thd_insert_rows)
