@@ -16,24 +16,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
-
 from buildbot.process import results
 from buildbot.process.buildstep import BuildStep
 from buildbot.process.buildstep import CommandMixin
 from buildbot.test.util.integration import RunMasterBase
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import async_to_deferred
 
 
 # This integration test creates a master and worker environment,
 # and makes sure the command mixin is working.
 class CommandMixinMaster(RunMasterBase):
-    @defer.inlineCallbacks
-    def setup_config(self) -> InlineCallbacksType[None]:
+    async def setup_config(self) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -44,11 +37,10 @@ class CommandMixinMaster(RunMasterBase):
         f = BuildFactory()
         f.addStep(TestCommandMixinStep())
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def test_commandmixin(self) -> InlineCallbacksType[None]:
-        yield self.setup_config()
+    async def test_commandmixin(self) -> None:
+        await self.setup_config()
 
         change = {
             "branch": "master",
@@ -59,7 +51,7 @@ class CommandMixinMaster(RunMasterBase):
             "revision": "HEAD",
             "project": "none",
         }
-        build = yield self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
         self.assertEqual(build['results'], results.SUCCESS)
 
@@ -73,29 +65,29 @@ class CommandMixinMasterMsgPack(CommandMixinMaster):
 
 
 class TestCommandMixinStep(BuildStep, CommandMixin):
-    @defer.inlineCallbacks
-    def run(self) -> InlineCallbacksType[int]:
-        contents = yield self.runGlob('*')
+    @async_to_deferred
+    async def run(self) -> int:
+        contents = await self.runGlob('*')
         if contents != []:
             return results.FAILURE
 
-        hasPath = yield self.pathExists('composite_mixin_test')
+        hasPath = await self.pathExists('composite_mixin_test')
         if hasPath:
             return results.FAILURE
 
-        yield self.runMkdir('composite_mixin_test')
+        await self.runMkdir('composite_mixin_test')
 
-        hasPath = yield self.pathExists('composite_mixin_test')
+        hasPath = await self.pathExists('composite_mixin_test')
         if not hasPath:
             return results.FAILURE
 
-        contents = yield self.runGlob('*')
+        contents = await self.runGlob('*')
         if not contents[0].endswith('composite_mixin_test'):
             return results.FAILURE
 
-        yield self.runRmdir('composite_mixin_test')
+        await self.runRmdir('composite_mixin_test')
 
-        hasPath = yield self.pathExists('composite_mixin_test')
+        hasPath = await self.pathExists('composite_mixin_test')
         if hasPath:
             return results.FAILURE
 

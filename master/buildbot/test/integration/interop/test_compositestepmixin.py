@@ -16,17 +16,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
-
 from buildbot.process import results
 from buildbot.process.buildstep import BuildStep
 from buildbot.steps.worker import CompositeStepMixin
 from buildbot.test.util.integration import RunMasterBase
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import async_to_deferred
 
 
 class TestCompositeMixinStep(BuildStep, CompositeStepMixin):
@@ -36,31 +30,31 @@ class TestCompositeMixinStep(BuildStep, CompositeStepMixin):
         self.is_list_mkdir = is_list_mkdir
         self.is_list_rmdir = is_list_rmdir
 
-    @defer.inlineCallbacks
-    def run(self) -> InlineCallbacksType[int]:
-        contents = yield self.runGlob('*')
+    @async_to_deferred
+    async def run(self) -> int:
+        contents = await self.runGlob('*')
         if contents != []:
             return results.FAILURE
 
         paths = ['composite_mixin_test_1', 'composite_mixin_test_2']
         for path in paths:
-            has_path = yield self.pathExists(path)
+            has_path = await self.pathExists(path)
 
             if has_path:
                 return results.FAILURE
 
         if self.is_list_mkdir:
-            yield self.runMkdir(paths)  # type: ignore[arg-type]
+            await self.runMkdir(paths)  # type: ignore[arg-type]
         else:
             for path in paths:
-                yield self.runMkdir(path)
+                await self.runMkdir(path)
 
         for path in paths:
-            has_path = yield self.pathExists(path)
+            has_path = await self.pathExists(path)
             if not has_path:
                 return results.FAILURE
 
-        contents = yield self.runGlob('*')
+        contents = await self.runGlob('*')
         contents.sort()
 
         for i, path in enumerate(paths):
@@ -68,13 +62,13 @@ class TestCompositeMixinStep(BuildStep, CompositeStepMixin):
                 return results.FAILURE
 
         if self.is_list_rmdir:
-            yield self.runRmdir(paths)  # type: ignore[arg-type]
+            await self.runRmdir(paths)  # type: ignore[arg-type]
         else:
             for path in paths:
-                yield self.runRmdir(path)
+                await self.runRmdir(path)
 
         for path in paths:
-            has_path = yield self.pathExists(path)
+            has_path = await self.pathExists(path)
             if has_path:
                 return results.FAILURE
 
@@ -84,10 +78,7 @@ class TestCompositeMixinStep(BuildStep, CompositeStepMixin):
 # This integration test creates a master and worker environment,
 # and makes sure the composite step mixin is working.
 class CompositeStepMixinMaster(RunMasterBase):
-    @defer.inlineCallbacks
-    def setup_config(
-        self, is_list_mkdir: bool = True, is_list_rmdir: bool = True
-    ) -> InlineCallbacksType[None]:
+    async def setup_config(self, is_list_mkdir: bool = True, is_list_rmdir: bool = True) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -99,21 +90,16 @@ class CompositeStepMixinMaster(RunMasterBase):
         f.addStep(TestCompositeMixinStep(is_list_mkdir=is_list_mkdir, is_list_rmdir=is_list_rmdir))
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
 
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def test_compositemixin_rmdir_list(self) -> InlineCallbacksType[None]:
-        yield self.do_compositemixin_test(is_list_mkdir=False, is_list_rmdir=True)
+    async def test_compositemixin_rmdir_list(self) -> None:
+        await self.do_compositemixin_test(is_list_mkdir=False, is_list_rmdir=True)
 
-    @defer.inlineCallbacks
-    def test_compositemixin(self) -> InlineCallbacksType[None]:
-        yield self.do_compositemixin_test(is_list_mkdir=False, is_list_rmdir=False)
+    async def test_compositemixin(self) -> None:
+        await self.do_compositemixin_test(is_list_mkdir=False, is_list_rmdir=False)
 
-    @defer.inlineCallbacks
-    def do_compositemixin_test(
-        self, is_list_mkdir: bool, is_list_rmdir: bool
-    ) -> InlineCallbacksType[None]:
-        yield self.setup_config(is_list_mkdir=is_list_mkdir, is_list_rmdir=is_list_rmdir)
+    async def do_compositemixin_test(self, is_list_mkdir: bool, is_list_rmdir: bool) -> None:
+        await self.setup_config(is_list_mkdir=is_list_mkdir, is_list_rmdir=is_list_rmdir)
 
         change = {
             "branch": "master",
@@ -124,7 +110,7 @@ class CompositeStepMixinMaster(RunMasterBase):
             "revision": "HEAD",
             "project": "none",
         }
-        build = yield self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, useChange=change, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
         self.assertEqual(build['results'], results.SUCCESS)
 
@@ -136,6 +122,5 @@ class CompositeStepMixinMasterPb(CompositeStepMixinMaster):
 class CompositeStepMixinMasterMsgPack(CompositeStepMixinMaster):
     proto = "msgpack"
 
-    @defer.inlineCallbacks
-    def test_compositemixin_mkdir_rmdir_lists(self) -> InlineCallbacksType[None]:
-        yield self.do_compositemixin_test(is_list_mkdir=True, is_list_rmdir=True)
+    async def test_compositemixin_mkdir_rmdir_lists(self) -> None:
+        await self.do_compositemixin_test(is_list_mkdir=True, is_list_rmdir=True)
