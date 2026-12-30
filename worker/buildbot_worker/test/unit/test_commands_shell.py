@@ -15,25 +15,21 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot_worker.commands import shell
 from buildbot_worker.test.fake.runprocess import Expect
 from buildbot_worker.test.util.command import CommandTestMixin
-
-if TYPE_CHECKING:
-    from buildbot_worker.util.twisted import InlineCallbacksType
+from buildbot_worker.util.twisted import async_to_deferred
 
 
 class TestWorkerShellCommand(CommandTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setUpCommand()
 
-    @defer.inlineCallbacks
-    def test_simple(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_simple(self) -> None:
         workdir = os.path.join(self.basedir, 'workdir')
         self.make_command(
             shell.WorkerShellCommand, {'command': ['echo', 'hello'], 'workdir': workdir}
@@ -47,7 +43,7 @@ class TestWorkerShellCommand(CommandTestMixin, unittest.TestCase):
             .exit(0)
         )
 
-        yield self.run_command()
+        await self.run_command()
 
         # note that WorkerShellCommand does not add any extra updates of it own
         self.assertUpdates(

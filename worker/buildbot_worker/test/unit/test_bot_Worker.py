@@ -31,6 +31,8 @@ from zope.interface import implementer
 
 from buildbot_worker import bot
 from buildbot_worker.pb import BotFactory
+from buildbot_worker.util.twisted import any_to_async
+from buildbot_worker.util.twisted import async_to_deferred
 
 try:
     from unittest.mock import Mock
@@ -46,7 +48,6 @@ if TYPE_CHECKING:
     from twisted.internet.interfaces import ITransport
     from zope.interface import Interface
 
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
 # I don't see any simple way to test the PB equipment without actually setting
 # up a TCP connection.  This just tests that the PB code will connect and can
@@ -76,18 +77,18 @@ class MasterRealm:
         self.perspective = perspective
         self.on_attachment = on_attachment
 
-    @defer.inlineCallbacks
-    def requestAvatar(
+    @async_to_deferred
+    async def requestAvatar(
         self,
         avatarId: bytes | tuple,
         mind: object | None,
         *interfaces: type[Interface],
-    ) -> InlineCallbacksType[tuple[type[Interface], object, Callable[[], None]]]:
+    ) -> tuple[type[Interface], object, Callable[[], None]]:
         assert pb.IPerspective in interfaces
         self.mind = mind
         self.perspective.mind = mind
         if self.on_attachment:
-            yield self.on_attachment(mind)
+            await any_to_async(self.on_attachment(mind))
 
         return pb.IPerspective, self.perspective, lambda: None
 
@@ -109,12 +110,12 @@ class TestWorker(unittest.TestCase):
             shutil.rmtree(self.basedir)
         os.makedirs(self.basedir)
 
-    @defer.inlineCallbacks
-    def tearDown(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    @async_to_deferred
+    async def tearDown(self) -> None:  # type: ignore[override]
         if self.realm:
-            yield self.realm.shutdown()
+            await self.realm.shutdown()
         if self.listeningport:
-            yield self.listeningport.stopListening()
+            await any_to_async(self.listeningport.stopListening())
         if os.path.exists(self.basedir):
             shutil.rmtree(self.basedir)
 

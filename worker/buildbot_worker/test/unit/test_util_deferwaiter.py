@@ -14,15 +14,11 @@
 # Copyright Buildbot Team Members
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot_worker.util.deferwaiter import DeferWaiter
-
-if TYPE_CHECKING:
-    from buildbot_worker.util.twisted import InlineCallbacksType
+from buildbot_worker.util.twisted import async_to_deferred
 
 
 class TestException(Exception):
@@ -60,22 +56,22 @@ class WaiterTests(unittest.TestCase):
         self.assertFalse(w.has_waited())
         self.assertTrue(d.called)
 
-    @defer.inlineCallbacks
-    def test_passes_result(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_passes_result(self) -> None:
         w = DeferWaiter()
 
         d1: defer.Deferred[int] = defer.Deferred()
         w.add(d1)
 
         d1.callback(123)
-        res = yield d1
+        res = await d1
         self.assertEqual(res, 123)
 
         d = w.wait()
         self.assertTrue(d.called)
 
-    @defer.inlineCallbacks
-    def test_cancel_not_called(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_cancel_not_called(self) -> None:
         w = DeferWaiter()
 
         d1: defer.Deferred[None] = defer.Deferred()
@@ -88,12 +84,12 @@ class WaiterTests(unittest.TestCase):
         d = w.wait()
         self.assertTrue(d.called)
         with self.assertRaises(defer.CancelledError):
-            yield d1
+            await d1
 
         self.flushLoggedErrors(defer.CancelledError)
 
-    @defer.inlineCallbacks
-    def test_cancel_called(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_cancel_called(self) -> None:
         w = DeferWaiter()
 
         d1_waited: defer.Deferred[defer.Deferred[None]] = defer.Deferred()
@@ -108,6 +104,6 @@ class WaiterTests(unittest.TestCase):
         self.assertTrue(d1.called)
         self.assertTrue(d1_waited.called)
         with self.assertRaises(defer.CancelledError):
-            yield d1
+            await d1
 
         self.flushLoggedErrors(defer.CancelledError)
