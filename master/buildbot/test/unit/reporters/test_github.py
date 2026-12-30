@@ -15,9 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process.properties import Interpolate
@@ -33,27 +30,23 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util.config import ConfigErrorsMixin
 from buildbot.test.util.reporter import ReporterTestMixin
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestGitHubStatusPush(
     TestReactorMixin, ConfigErrorsMixin, ReporterTestMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
         self.setup_reporter_test()
         # project must be in the form <owner>/<project>
         self.reporter_test_project = 'buildbot/buildbot'
 
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             HOSTED_BASE_URL,
@@ -62,14 +55,13 @@ class TestGitHubStatusPush(
             verify=None,
         )
         self.sp = self.createService()
-        yield self.sp.setServiceParent(self.master)
+        await self.sp.setServiceParent(self.master)
 
     def createService(self) -> GitHubStatusPush:
         return GitHubStatusPush(Interpolate('XXYYZZ'))
 
-    @defer.inlineCallbacks
-    def test_basic(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_new()
+    async def test_basic(self) -> None:
+        build = await self.insert_build_new()
         self._http.expect(
             'post',
             '/repos/buildbot/buildbot/statuses/d34db33fd43db33f',
@@ -106,28 +98,26 @@ class TestGitHubStatusPush(
 
         build['complete'] = False
         build['results'] = None
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
         build['results'] = SUCCESS
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = FAILURE
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_empty(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_new(insert_ss=False)
+    async def test_empty(self) -> None:
+        build = await self.insert_build_new(insert_ss=False)
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = FAILURE
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_source_stamp_no_props_nightly_scheduler(self) -> InlineCallbacksType[None]:
+    async def test_source_stamp_no_props_nightly_scheduler(self) -> None:
         # no status updates are expected
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=92),
             fakedb.Worker(id=13, name='wrk'),
             fakedb.Builder(id=79, name='Builder0'),
@@ -159,17 +149,16 @@ class TestGitHubStatusPush(
 
         self.setup_fake_get_changes_for_build(has_change=False)
 
-        build = yield self.master.data.get(("builds", 20))
+        build = await self.master.data.get(("builds", 20))
 
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = SUCCESS
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_multiple_source_stamps_no_props(self) -> InlineCallbacksType[None]:
+    async def test_multiple_source_stamps_no_props(self) -> None:
         repository = 'http://test_repo'
         project = 'test_user/test_project'
         codebase1 = 'test_codebase1'
@@ -245,7 +234,7 @@ class TestGitHubStatusPush(
 
         # note that the first sourcestamp only has revision, second only branch and only the third
         # has both
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=92),
             fakedb.Worker(id=13, name='wrk'),
             fakedb.Builder(id=79, name='Builder0'),
@@ -293,19 +282,18 @@ class TestGitHubStatusPush(
 
         self.setup_fake_get_changes_for_build(has_change=False)
 
-        build = yield self.master.data.get(("builds", 20))
+        build = await self.master.data.get(("builds", 20))
 
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = SUCCESS
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
 
 class TestGitHubStatusPushURL(TestReactorMixin, unittest.TestCase, ReporterTestMixin):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
         self.setup_reporter_test()
@@ -313,12 +301,12 @@ class TestGitHubStatusPushURL(TestReactorMixin, unittest.TestCase, ReporterTestM
         self.reporter_test_project = 'buildbot'
         self.reporter_test_repo = 'https://github.com/buildbot1/buildbot1.git'
 
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             HOSTED_BASE_URL,
@@ -327,16 +315,15 @@ class TestGitHubStatusPushURL(TestReactorMixin, unittest.TestCase, ReporterTestM
             verify=None,
         )
         self.sp = self.createService()
-        yield self.sp.setServiceParent(self.master)
+        await self.sp.setServiceParent(self.master)
 
     def createService(self) -> GitHubStatusPush:
         return GitHubStatusPush('XXYYZZ')
 
-    @defer.inlineCallbacks
-    def test_ssh(self) -> InlineCallbacksType[None]:
+    async def test_ssh(self) -> None:
         self.reporter_test_repo = 'git@github.com:buildbot2/buildbot2.git'
 
-        build = yield self.insert_build_new()
+        build = await self.insert_build_new()
         self._http.expect(
             'post',
             '/repos/buildbot2/buildbot2/statuses/d34db33fd43db33f',
@@ -371,16 +358,15 @@ class TestGitHubStatusPushURL(TestReactorMixin, unittest.TestCase, ReporterTestM
             headers={'Authorization': 'token XXYYZZ'},
         )
 
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
         build['results'] = SUCCESS
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = FAILURE
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_https(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_new()
+    async def test_https(self) -> None:
+        build = await self.insert_build_new()
         self._http.expect(
             'post',
             '/repos/buildbot1/buildbot1/statuses/d34db33fd43db33f',
@@ -415,12 +401,12 @@ class TestGitHubStatusPushURL(TestReactorMixin, unittest.TestCase, ReporterTestM
             headers={'Authorization': 'token XXYYZZ'},
         )
 
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
         build['results'] = SUCCESS
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = FAILURE
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
     async def test_project_is_url(self) -> None:
         self.reporter_test_project = 'https://github.com/buildbot3/buildbot3.git'
@@ -446,9 +432,8 @@ class TestGitHubCommentPush(TestGitHubStatusPush):
     def createService(self) -> GitHubCommentPush:
         return GitHubCommentPush('XXYYZZ')
 
-    @defer.inlineCallbacks
-    def test_basic(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_new()
+    async def test_basic(self) -> None:
+        build = await self.insert_build_new()
         self._http.expect(
             'post',
             '/repos/buildbot/buildbot/issues/34/comments',
@@ -463,27 +448,25 @@ class TestGitHubCommentPush(TestGitHubStatusPush):
         )
 
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
         build['results'] = SUCCESS
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = FAILURE
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_empty(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_new(insert_ss=False)
+    async def test_empty(self) -> None:
+        build = await self.insert_build_new(insert_ss=False)
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = FAILURE
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_basic_branch_head(self) -> InlineCallbacksType[None]:
+    async def test_basic_branch_head(self) -> None:
         self.reporter_test_props['branch'] = 'refs/pull/13/head'
-        build = yield self.insert_build_new()
+        build = await self.insert_build_new()
         self._http.expect(
             'post',
             '/repos/buildbot/buildbot/issues/13/comments',
@@ -498,15 +481,14 @@ class TestGitHubCommentPush(TestGitHubStatusPush):
         )
 
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
         build['results'] = SUCCESS
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = FAILURE
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_multiple_source_stamps_no_props(self) -> InlineCallbacksType[None]:
+    async def test_multiple_source_stamps_no_props(self) -> None:
         repository = 'http://test_repo'
         project = 'test_user/test_project'
         codebase1 = 'test_codebase1'
@@ -542,7 +524,7 @@ class TestGitHubCommentPush(TestGitHubStatusPush):
 
         # note that the first sourcestamp only has revision, second only branch and only the third
         # has both
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=92),
             fakedb.Worker(id=13, name='wrk'),
             fakedb.Builder(id=79, name='Builder0'),
@@ -591,11 +573,11 @@ class TestGitHubCommentPush(TestGitHubStatusPush):
 
         self.setup_fake_get_changes_for_build(has_change=False)
 
-        build = yield self.master.data.get(("builds", 20))
+        build = await self.master.data.get(("builds", 20))
 
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = SUCCESS
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]

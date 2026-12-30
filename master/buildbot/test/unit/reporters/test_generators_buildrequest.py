@@ -16,12 +16,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest.mock import Mock
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process.builder import Builder
@@ -35,20 +33,16 @@ from buildbot.test.util.reporter import ReporterTestMixin
 from buildbot.test.util.warnings import assertProducesWarning
 from buildbot.warnings import DeprecatedApiWarning
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestBuildRequestGenerator(
     ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, ReporterTestMixin
 ):
     all_messages = ('failing', 'passing', 'warnings', 'exception', 'cancelled')
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_reporter_test()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
         builder = Mock(spec=Builder)
         builder.master = self.master
@@ -89,15 +83,14 @@ class TestBuildRequestGenerator(
 
         return g
 
-    @defer.inlineCallbacks
-    def test_build_message_start_no_result(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator()
-        buildrequest = yield self.insert_buildrequest_new()
-        buildset = yield self.get_inserted_buildset()
-        build = yield g.partial_build_dict(self.master, buildrequest)
-        report = yield g.buildrequest_message(self.master, build)
+    async def test_build_message_start_no_result(self) -> None:
+        g = self.setup_generator()
+        buildrequest = await self.insert_buildrequest_new()
+        buildset = await self.get_inserted_buildset()
+        build = await g.partial_build_dict(self.master, buildrequest)
+        report = await g.buildrequest_message(self.master, build)
 
-        g.formatter.format_message_for_build.assert_called_with(
+        g.formatter.format_message_for_build.assert_called_with(  # type: ignore[attr-defined]
             self.master, build, is_buildset=True, mode=self.all_messages, users=[]
         )
 
@@ -140,12 +133,11 @@ class TestBuildRequestGenerator(
         self.assertEqual(build['builderid'], brdict.builderid)
         self.assertFalse(build['complete'])
 
-    @defer.inlineCallbacks
-    def test_build_message_add_patch(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator(add_patch=True)
-        buildrequest = yield self.insert_buildrequest_new(insert_patch=True)
-        build = yield g.partial_build_dict(self.master, buildrequest)
-        report = yield g.buildrequest_message(self.master, build)
+    async def test_build_message_add_patch(self) -> None:
+        g = self.setup_generator(add_patch=True)
+        buildrequest = await self.insert_buildrequest_new(insert_patch=True)
+        build = await g.partial_build_dict(self.master, buildrequest)
+        report = await g.buildrequest_message(self.master, build)
 
         patch_dict = {
             'author': 'him@foo',
@@ -157,21 +149,19 @@ class TestBuildRequestGenerator(
         }
         self.assertEqual(report['patches'], [patch_dict])
 
-    @defer.inlineCallbacks
-    def test_build_message_add_patch_no_patch(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator(add_patch=True)
-        buildrequest = yield self.insert_buildrequest_new(insert_patch=False)
-        build = yield g.partial_build_dict(self.master, buildrequest)
-        report = yield g.buildrequest_message(self.master, build)
+    async def test_build_message_add_patch_no_patch(self) -> None:
+        g = self.setup_generator(add_patch=True)
+        buildrequest = await self.insert_buildrequest_new(insert_patch=False)
+        build = await g.partial_build_dict(self.master, buildrequest)
+        report = await g.buildrequest_message(self.master, build)
         self.assertEqual(report['patches'], [])
 
-    @defer.inlineCallbacks
-    def test_generate_new(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator(add_patch=True)
-        buildrequest = yield self.insert_buildrequest_new(insert_patch=False)
-        buildset = yield self.get_inserted_buildset()
-        build = yield g.partial_build_dict(self.master, buildrequest)
-        report = yield g.generate(self.master, Mock(), ('buildrequests', '11', 'new'), buildrequest)
+    async def test_generate_new(self) -> None:
+        g = self.setup_generator(add_patch=True)
+        buildrequest = await self.insert_buildrequest_new(insert_patch=False)
+        buildset = await self.get_inserted_buildset()
+        build = await g.partial_build_dict(self.master, buildrequest)
+        report = await g.generate(self.master, Mock(), ('buildrequests', '11', 'new'), buildrequest)
 
         self.assertEqual(
             report,
@@ -189,14 +179,13 @@ class TestBuildRequestGenerator(
             },
         )
 
-    @defer.inlineCallbacks
-    def test_generate_cancel(self) -> InlineCallbacksType[None]:
+    async def test_generate_cancel(self) -> None:
         self.maxDiff = None
-        g = yield self.setup_generator(add_patch=True)
-        buildrequest = yield self.insert_buildrequest_new(insert_patch=False)
-        buildset = yield self.get_inserted_buildset()
-        build = yield g.partial_build_dict(self.master, buildrequest)
-        report = yield g.generate(self.master, None, ('buildrequests', 11, 'cancel'), buildrequest)
+        g = self.setup_generator(add_patch=True)
+        buildrequest = await self.insert_buildrequest_new(insert_patch=False)
+        buildset = await self.get_inserted_buildset()
+        build = await g.partial_build_dict(self.master, buildrequest)
+        report = await g.generate(self.master, None, ('buildrequests', 11, 'cancel'), buildrequest)  # type: ignore[arg-type]
 
         build['complete'] = True
         build['results'] = CANCELLED
@@ -217,10 +206,9 @@ class TestBuildRequestGenerator(
             },
         )
 
-    @defer.inlineCallbacks
-    def test_generate_none(self) -> InlineCallbacksType[None]:
+    async def test_generate_none(self) -> None:
         g = BuildRequestGenerator(builders=['not_existing_builder'])
-        buildrequest = yield self.insert_buildrequest_new()
-        report = yield g.generate(self.master, Mock(), ('buildrequests', '11', 'new'), buildrequest)
+        buildrequest = await self.insert_buildrequest_new()
+        report = await g.generate(self.master, Mock(), ('buildrequests', '11', 'new'), buildrequest)
 
         self.assertIsNone(report, None)

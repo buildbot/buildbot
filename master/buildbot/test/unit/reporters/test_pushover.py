@@ -16,11 +16,9 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import SkipTest
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process.properties import Interpolate
@@ -32,15 +30,11 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util.config import ConfigErrorsMixin
 from buildbot.util import httpclientservice
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestPushoverNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
     # returns a Deferred
     def setupFakeHttp(self) -> Any:
@@ -48,21 +42,19 @@ class TestPushoverNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCas
             self.master, self, 'https://api.pushover.net'
         )
 
-    @defer.inlineCallbacks
-    def setupPushoverNotifier(
+    async def setupPushoverNotifier(
         self, user_key: str = "1234", api_token: Interpolate | None = None, **kwargs: Any
-    ) -> InlineCallbacksType[PushoverNotifier]:
+    ) -> PushoverNotifier:
         if api_token is None:
             api_token = Interpolate("abcd")
         pn = PushoverNotifier(user_key, api_token, **kwargs)
-        yield pn.setServiceParent(self.master)
-        yield pn.startService()
+        await pn.setServiceParent(self.master)
+        await pn.startService()
         return pn
 
-    @defer.inlineCallbacks
-    def test_sendMessage(self) -> InlineCallbacksType[None]:
-        _http = yield self.setupFakeHttp()
-        pn = yield self.setupPushoverNotifier(priorities={'passing': 2})
+    async def test_sendMessage(self) -> None:
+        _http = await self.setupFakeHttp()
+        pn = await self.setupPushoverNotifier(priorities={'passing': 2})
         _http.expect(
             "post",
             "/1/messages.json",
@@ -76,37 +68,35 @@ class TestPushoverNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCas
             content_json={'status': 1, 'request': '98765'},
         )
 
-        n = yield pn.sendMessage([{"body": "Test", "subject": "Tee", "results": SUCCESS}])
+        n = await pn.sendMessage([{"body": "Test", "subject": "Tee", "results": SUCCESS}])  # type: ignore[typeddict-item]
 
-        j = yield n.json()
+        j = await n.json()
         self.assertEqual(j['status'], 1)
         self.assertEqual(j['request'], '98765')
 
-    @defer.inlineCallbacks
-    def test_sendNotification(self) -> InlineCallbacksType[None]:
-        _http = yield self.setupFakeHttp()
-        pn = yield self.setupPushoverNotifier(otherParams={'sound': "silent"})
+    async def test_sendNotification(self) -> None:
+        _http = await self.setupFakeHttp()
+        pn = await self.setupPushoverNotifier(otherParams={'sound': "silent"})
         _http.expect(
             "post",
             "/1/messages.json",
             params={'user': "1234", 'token': "abcd", 'sound': "silent", 'message': "Test"},
             content_json={'status': 1, 'request': '98765'},
         )
-        n = yield pn.sendNotification({'message': "Test"})
-        j = yield n.json()
+        n = await pn.sendNotification({'message': "Test"})
+        j = await n.json()
         self.assertEqual(j['status'], 1)
         self.assertEqual(j['request'], '98765')
 
-    @defer.inlineCallbacks
-    def test_sendRealNotification(self) -> InlineCallbacksType[None]:
+    async def test_sendRealNotification(self) -> None:
         creds = os.environ.get('TEST_PUSHOVER_CREDENTIALS')
         if creds is None:
             raise SkipTest(
                 "real pushover test runs only if the variable TEST_PUSHOVER_CREDENTIALS is defined"
             )
         user, token = creds.split(':')
-        _http = httpclientservice.HTTPSession(self.master.httpservice, 'https://api.pushover.net')
-        pn = yield self.setupPushoverNotifier(user_key=user, api_token=token)  # type: ignore[arg-type]
-        n = yield pn.sendNotification({'message': "Buildbot Pushover test passed!"})
-        j = yield n.json()
+        _http = httpclientservice.HTTPSession(self.master.httpservice, 'https://api.pushover.net')  # type: ignore[arg-type]
+        pn = await self.setupPushoverNotifier(user_key=user, api_token=token)  # type: ignore[arg-type]
+        n = await pn.sendNotification({'message': "Buildbot Pushover test passed!"})
+        j = await n.json()
         self.assertEqual(j['status'], 1)

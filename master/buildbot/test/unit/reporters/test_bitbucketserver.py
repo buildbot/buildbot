@@ -46,10 +46,10 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util.config import ConfigErrorsMixin
 from buildbot.test.util.logging import LoggingMixin
 from buildbot.test.util.reporter import ReporterTestMixin
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from buildbot.reporters.generators.utils import BuildStatusGeneratorMixin
-    from buildbot.util.twisted import InlineCallbacksType
 
 HTTP_NOT_FOUND = 404
 
@@ -61,26 +61,23 @@ class TestException(Exception):
 class TestBitbucketServerStatusPush(
     TestReactorMixin, ConfigErrorsMixin, ReporterTestMixin, LoggingMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_reporter_test()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
-        yield self.master.startService()
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        await self.master.startService()
 
-    @defer.inlineCallbacks
-    def setupReporter(self, **kwargs: Any) -> InlineCallbacksType[None]:
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+    async def setupReporter(self, **kwargs: Any) -> None:
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master, self, 'serv', auth=('username', 'passwd'), debug=None, verify=None
         )
         self.sp = BitbucketServerStatusPush(
             "serv", Interpolate("username"), Interpolate("passwd"), **kwargs
         )
-        yield self.sp.setServiceParent(self.master)
+        await self.sp.setServiceParent(self.master)
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def _check_start_and_finish_build(self, build: dict[str, Any]) -> InlineCallbacksType[None]:
+    async def _check_start_and_finish_build(self, build: dict[str, Any]) -> None:
         self._http.expect(
             'post',
             '/rest/build-status/1.0/commits/d34db33fd43db33f',
@@ -114,27 +111,25 @@ class TestBitbucketServerStatusPush(
             },
         )
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = FAILURE
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_basic(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        build = yield self.insert_build_finished(SUCCESS)
-        yield self._check_start_and_finish_build(build)
+    async def test_basic(self) -> None:
+        await self.setupReporter()
+        build = await self.insert_build_finished(SUCCESS)
+        await self._check_start_and_finish_build(build)
 
-    @defer.inlineCallbacks
-    def test_setting_options(self) -> InlineCallbacksType[None]:
+    async def test_setting_options(self) -> None:
         generator = BuildStartEndStatusGenerator(
             start_formatter=MessageFormatterRenderable('Build started.'),
             end_formatter=MessageFormatterRenderable('Build finished.'),
         )
 
-        yield self.setupReporter(statusName='Build', generators=[generator])
-        build = yield self.insert_build_finished(SUCCESS)
+        await self.setupReporter(statusName='Build', generators=[generator])
+        build = await self.insert_build_finished(SUCCESS)
         self._http.expect(
             'post',
             '/rest/build-status/1.0/commits/d34db33fd43db33f',
@@ -172,16 +167,15 @@ class TestBitbucketServerStatusPush(
             code=HTTP_PROCESSED,
         )
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         build['complete'] = True
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = FAILURE
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_error(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        build = yield self.insert_build_finished(SUCCESS)
+    async def test_error(self) -> None:
+        await self.setupReporter()
+        build = await self.insert_build_finished(SUCCESS)
         self._http.expect(
             'post',
             '/rest/build-status/1.0/commits/d34db33fd43db33f',
@@ -199,35 +193,33 @@ class TestBitbucketServerStatusPush(
         )
         build['complete'] = False
         self.setUpLogging()
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         self.assertLogged('404: Unable to send Bitbucket Server status')
 
-    @defer.inlineCallbacks
-    def test_basic_with_no_revision(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
+    async def test_basic_with_no_revision(self) -> None:
+        await self.setupReporter()
         self.reporter_test_revision = None
 
-        build = yield self.insert_build_finished(SUCCESS)
+        build = await self.insert_build_finished(SUCCESS)
 
         self.setUpLogging()
         # we don't expect any request
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         self.assertLogged("Unable to get the commit hash")
         build['complete'] = True
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = FAILURE
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
 
 class TestBitbucketServerCoreAPIStatusPush(
     ConfigErrorsMixin, TestReactorMixin, ReporterTestMixin, LoggingMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setupReporter(self, token: str | None = None, **kwargs: Any) -> InlineCallbacksType[None]:
+    async def setupReporter(self, token: str | None = None, **kwargs: Any) -> None:
         self.setup_test_reactor()
         self.setup_reporter_test()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
         def setup_properties(props: Properties) -> defer.Deferred[None]:
             props.setProperty("buildername", "Builder0", "Builder")
@@ -242,30 +234,34 @@ class TestBitbucketServerCoreAPIStatusPush(
         http_headers = {} if token is None else {'Authorization': 'Bearer tokentoken'}
         http_auth = ('username', 'passwd') if token is None else None
 
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
-            self.master, self, 'serv', auth=http_auth, headers=http_headers, debug=None, verify=None
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
+            self.master,
+            self,
+            'serv',
+            auth=http_auth,
+            headers=http_headers,
+            debug=None,
+            verify=None,
         )
 
         auth = (Interpolate("username"), Interpolate("passwd")) if token is None else None
 
         self.sp = BitbucketServerCoreAPIStatusPush("serv", token=token, auth=auth, **kwargs)
-        yield self.sp.setServiceParent(self.master)
-        yield self.master.startService()
+        await self.sp.setServiceParent(self.master)
+        await self.master.startService()
 
-        @defer.inlineCallbacks
-        def cleanup() -> InlineCallbacksType[None]:
+        async def cleanup() -> None:
             if self.master.running:
-                yield self.master.stopService()
+                await self.master.stopService()
 
         self.addCleanup(cleanup)
 
     def setUp(self) -> None:
         self.master = None
 
-    @defer.inlineCallbacks
-    def _check_start_and_finish_build(
+    async def _check_start_and_finish_build(
         self, build: dict[str, Any], parentPlan: bool = False, epoch: bool = False
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         _name = "Builder_parent #1 \u00bb Builder0 #0" if parentPlan else "Builder0 #0"
         _parent = "Builder_parent" if parentPlan else "Builder0"
 
@@ -325,20 +321,19 @@ class TestBitbucketServerCoreAPIStatusPush(
         else:
             build['started_at'] = datetime.datetime(2019, 4, 1, 23, 38, 33, 154354, tzinfo=tzutc())
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         if epoch:
             build["complete_at"] = 1554161923
         else:
             build["complete_at"] = datetime.datetime(2019, 4, 1, 23, 38, 43, 154354, tzinfo=tzutc())
         build['complete'] = True
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         build['results'] = FAILURE
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_buildrequest(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        buildrequest = yield self.insert_buildrequest_new()
+    async def test_buildrequest(self) -> None:
+        await self.setupReporter()
+        buildrequest = await self.insert_buildrequest_new()
 
         _name = "Builder0 #(build request)"
         _parent = "Builder0"
@@ -377,8 +372,8 @@ class TestBitbucketServerCoreAPIStatusPush(
             code=HTTP_PROCESSED,
         )
 
-        yield self.sp._got_event(('buildrequests', 11, 'new'), buildrequest)  # type: ignore[arg-type]
-        yield self.sp._got_event(('buildrequests', 11, 'cancel'), buildrequest)  # type: ignore[arg-type]
+        await self.sp._got_event(('buildrequests', 11, 'new'), buildrequest)  # type: ignore[arg-type]
+        await self.sp._got_event(('buildrequests', 11, 'cancel'), buildrequest)  # type: ignore[arg-type]
 
     def test_config_no_base_url(self) -> None:
         with self.assertRaisesConfigError("Parameter base_url has to be given"):
@@ -390,48 +385,42 @@ class TestBitbucketServerCoreAPIStatusPush(
         ):
             BitbucketServerCoreAPIStatusPush("serv", token="x", auth=("username", "passwd"))
 
-    @defer.inlineCallbacks
-    def test_basic(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        build = yield self.insert_build_finished(SUCCESS)
-        yield self._check_start_and_finish_build(build)
+    async def test_basic(self) -> None:
+        await self.setupReporter()
+        build = await self.insert_build_finished(SUCCESS)
+        await self._check_start_and_finish_build(build)
 
-    @defer.inlineCallbacks
-    def test_basic_epoch(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        build = yield self.insert_build_finished(SUCCESS)
-        yield self._check_start_and_finish_build(build, epoch=True)
+    async def test_basic_epoch(self) -> None:
+        await self.setupReporter()
+        build = await self.insert_build_finished(SUCCESS)
+        await self._check_start_and_finish_build(build, epoch=True)
 
-    @defer.inlineCallbacks
-    def test_with_parent(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        build = yield self.insert_build_finished(SUCCESS, parent_plan=True)
-        yield self._check_start_and_finish_build(build, parentPlan=True)
+    async def test_with_parent(self) -> None:
+        await self.setupReporter()
+        build = await self.insert_build_finished(SUCCESS, parent_plan=True)
+        await self._check_start_and_finish_build(build, parentPlan=True)
 
-    @defer.inlineCallbacks
-    def test_with_token(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter(token='tokentoken')
-        build = yield self.insert_build_finished(SUCCESS)
-        yield self._check_start_and_finish_build(build)
+    async def test_with_token(self) -> None:
+        await self.setupReporter(token='tokentoken')
+        build = await self.insert_build_finished(SUCCESS)
+        await self._check_start_and_finish_build(build)
 
-    @defer.inlineCallbacks
-    def test_error_setup_status(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
+    async def test_error_setup_status(self) -> None:
+        await self.setupReporter()
 
-        @defer.inlineCallbacks
-        def raise_deferred_exception(**kwargs: Any) -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def raise_deferred_exception(**kwargs: Any) -> None:
             raise TestException()
 
         self.sp.createStatus = Mock(side_effect=raise_deferred_exception)  # type: ignore[method-assign]
-        build = yield self.insert_build_finished(SUCCESS)
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        build = await self.insert_build_finished(SUCCESS)
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
 
         self.assertEqual(len(self.flushLoggedErrors(TestException)), 1)
 
-    @defer.inlineCallbacks
-    def test_error(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        build = yield self.insert_build_finished(SUCCESS)
+    async def test_error(self) -> None:
+        await self.setupReporter()
+        build = await self.insert_build_finished(SUCCESS)
         self.setUpLogging()
         self._http.expect(
             'post',
@@ -451,23 +440,21 @@ class TestBitbucketServerCoreAPIStatusPush(
             code=HTTP_NOT_FOUND,
         )
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         self.assertLogged('404: Unable to send Bitbucket Server status')
 
-    @defer.inlineCallbacks
-    def test_with_full_ref(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
+    async def test_with_full_ref(self) -> None:
+        await self.setupReporter()
         self.reporter_test_branch = "refs/heads/master"
-        build = yield self.insert_build_finished(SUCCESS)
+        build = await self.insert_build_finished(SUCCESS)
 
-        yield self._check_start_and_finish_build(build)
+        await self._check_start_and_finish_build(build)
 
-    @defer.inlineCallbacks
-    def test_with_no_ref(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
+    async def test_with_no_ref(self) -> None:
+        await self.setupReporter()
 
         self.reporter_test_branch = None
-        build = yield self.insert_build_finished(SUCCESS)
+        build = await self.insert_build_finished(SUCCESS)
 
         self.setUpLogging()
         self._http.expect(
@@ -488,37 +475,34 @@ class TestBitbucketServerCoreAPIStatusPush(
             code=HTTP_PROCESSED,
         )
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         self.assertLogged("WARNING: Unable to resolve ref for SSID: 234.")
 
-    @defer.inlineCallbacks
-    def test_with_no_revision(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
+    async def test_with_no_revision(self) -> None:
+        await self.setupReporter()
 
         self.reporter_test_revision = None
-        build = yield self.insert_build_finished(SUCCESS)
+        build = await self.insert_build_finished(SUCCESS)
 
         self.setUpLogging()
         # we don't expect any request
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         self.assertLogged("Unable to get the commit hash for SSID: 234")
 
-    @defer.inlineCallbacks
-    def test_with_no_repo(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
+    async def test_with_no_repo(self) -> None:
+        await self.setupReporter()
 
         self.reporter_test_repo = ''
-        build = yield self.insert_build_finished(SUCCESS)
+        build = await self.insert_build_finished(SUCCESS)
 
         self.setUpLogging()
         # we don't expect any request
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         self.assertLogged("Unable to parse repository info from '' for SSID: 234")
 
-    @defer.inlineCallbacks
-    def test_with_renderers(self) -> InlineCallbacksType[None]:
+    async def test_with_renderers(self) -> None:
         @util.renderer
         def r_testresults(props: Any) -> Any:
             return {
@@ -531,7 +515,7 @@ class TestBitbucketServerCoreAPIStatusPush(
         def r_duration(props: Any) -> Any:
             return props.getProperty("unittests_runtime")
 
-        yield self.setupReporter(
+        await self.setupReporter(
             statusName=Interpolate("%(prop:plan_name)s"),
             statusSuffix=Interpolate(" [%(prop:unittests_os)s]"),
             buildNumber=Interpolate('100'),
@@ -548,7 +532,7 @@ class TestBitbucketServerCoreAPIStatusPush(
         self.reporter_test_props['unittests_os'] = "win10"
         self.reporter_test_props['plan_name'] = "Unittests"
         self.reporter_test_props['master_plan'] = "Unittests-master"
-        build = yield self.insert_build_finished(SUCCESS)
+        build = await self.insert_build_finished(SUCCESS)
 
         self._http.expect(
             'post',
@@ -568,15 +552,14 @@ class TestBitbucketServerCoreAPIStatusPush(
             code=HTTP_PROCESSED,
         )
         build['complete'] = True
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_with_test_results(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
+    async def test_with_test_results(self) -> None:
+        await self.setupReporter()
 
         self.reporter_test_props['tests_skipped'] = 2
         self.reporter_test_props['tests_successful'] = 3
-        build = yield self.insert_build_finished(SUCCESS)
+        build = await self.insert_build_finished(SUCCESS)
 
         self._http.expect(
             'post',
@@ -598,12 +581,11 @@ class TestBitbucketServerCoreAPIStatusPush(
         build['started_at'] = datetime.datetime(2019, 4, 1, 23, 38, 33, 154354, tzinfo=tzutc())
         build["complete_at"] = datetime.datetime(2019, 4, 1, 23, 38, 43, 154354, tzinfo=tzutc())
         build['complete'] = True
-        yield self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_verbose(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter(verbose=True)
-        build = yield self.insert_build_finished(SUCCESS)
+    async def test_verbose(self) -> None:
+        await self.setupReporter(verbose=True)
+        build = await self.insert_build_finished(SUCCESS)
         self.setUpLogging()
         self._http.expect(
             'post',
@@ -623,7 +605,7 @@ class TestBitbucketServerCoreAPIStatusPush(
             code=HTTP_PROCESSED,
         )
         build['complete'] = False
-        yield self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.sp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         self.assertLogged('Sending payload:')
         self.assertLogged('Status "INPROGRESS" sent for example.org/repo d34db33fd43db33f')
 
@@ -636,22 +618,20 @@ PR_URL = "http://example.com/projects/PRO/repos/myrepo/pull-requests/20"
 class TestBitbucketServerPRCommentPush(
     TestReactorMixin, ReporterTestMixin, LoggingMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_reporter_test()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
-        yield self.master.startService()
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def setupReporter(
+    async def setupReporter(
         self,
         verbose: bool = True,
         generator_class: type[BuildStatusGeneratorMixin] = BuildStatusGenerator,
         **kwargs: Any,
-    ) -> InlineCallbacksType[None]:
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+    ) -> None:
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master, self, 'serv', auth=('username', 'passwd'), debug=None, verify=None
         )
 
@@ -677,61 +657,53 @@ class TestBitbucketServerPRCommentPush(
             generators=[generator],
             **kwargs,
         )
-        yield self.cp.setServiceParent(self.master)
+        await self.cp.setServiceParent(self.master)
 
-    @defer.inlineCallbacks
-    def setupBuildResults(
-        self, buildResults: int | None, set_pr: bool = True
-    ) -> InlineCallbacksType[Any]:
-        yield super().insert_test_data([buildResults], buildResults)
-        build = yield self.master.data.get(('builds', 20))
+    async def setupBuildResults(self, buildResults: int | None, set_pr: bool = True) -> Any:
+        await super().insert_test_data([buildResults], buildResults)
+        build = await self.master.data.get(('builds', 20))
         if set_pr:
-            yield self.master.db.builds.setBuildProperty(20, "pullrequesturl", PR_URL, "test")
+            await self.master.db.builds.setBuildProperty(20, "pullrequesturl", PR_URL, "test")
         return build
 
-    @defer.inlineCallbacks
-    def test_reporter_basic(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        build = yield self.setupBuildResults(SUCCESS)
+    async def test_reporter_basic(self) -> None:
+        await self.setupReporter()
+        build = await self.setupBuildResults(SUCCESS)
         self._http.expect("post", EXPECTED_API, json={"text": UNICODE_BODY}, code=HTTP_CREATED)
         build["complete"] = True
         self.setUpLogging()
-        yield self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         self.assertLogged(f'Comment sent to {PR_URL}')
 
-    @defer.inlineCallbacks
-    def test_reporter_basic_without_logging(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter(verbose=False)
-        build = yield self.setupBuildResults(SUCCESS)
+    async def test_reporter_basic_without_logging(self) -> None:
+        await self.setupReporter(verbose=False)
+        build = await self.setupBuildResults(SUCCESS)
         self._http.expect("post", EXPECTED_API, json={"text": UNICODE_BODY}, code=HTTP_CREATED)
         build["complete"] = True
         self.setUpLogging()
-        yield self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
         self.assertNotLogged(f'Comment sent to {PR_URL}')
 
-    @defer.inlineCallbacks
-    def test_reporter_without_pullrequest(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        build = yield self.setupBuildResults(SUCCESS, set_pr=False)
+    async def test_reporter_without_pullrequest(self) -> None:
+        await self.setupReporter()
+        build = await self.setupBuildResults(SUCCESS, set_pr=False)
         build["complete"] = True
         # we don't expect any request
-        yield self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_reporter_with_buildset(self) -> InlineCallbacksType[None]:
-        yield self.setupReporter(generator_class=BuildSetStatusGenerator)
-        yield self.setupBuildResults(SUCCESS)
-        buildset = yield self.get_inserted_buildset()
+    async def test_reporter_with_buildset(self) -> None:
+        await self.setupReporter(generator_class=BuildSetStatusGenerator)
+        await self.setupBuildResults(SUCCESS)
+        buildset = await self.get_inserted_buildset()
         self._http.expect("post", EXPECTED_API, json={"text": UNICODE_BODY}, code=HTTP_CREATED)
-        yield self.cp._got_event(("buildsets", 98, "complete"), buildset)  # type: ignore[arg-type]
+        await self.cp._got_event(("buildsets", 98, "complete"), buildset)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_reporter_logs_error_code_and_content_on_invalid_return_code(
+    async def test_reporter_logs_error_code_and_content_on_invalid_return_code(
         self,
-    ) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        build = yield self.setupBuildResults(SUCCESS)
+    ) -> None:
+        await self.setupReporter()
+        build = await self.setupBuildResults(SUCCESS)
 
         http_error_code = 500
         error_body = {"errors": [{"message": "A dataXXXbase error has occurred."}]}
@@ -745,33 +717,31 @@ class TestBitbucketServerPRCommentPush(
         )
         self.setUpLogging()
         build['complete'] = True
-        yield self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
         self.assertLogged(f"^{http_error_code}: Unable to send a comment: ")
         self.assertLogged("A dataXXXbase error has occurred")
 
-    @defer.inlineCallbacks
-    def test_reporter_logs_error_code_without_content_on_invalid_return_code(
+    async def test_reporter_logs_error_code_without_content_on_invalid_return_code(
         self,
-    ) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        build = yield self.setupBuildResults(SUCCESS)
+    ) -> None:
+        await self.setupReporter()
+        build = await self.setupBuildResults(SUCCESS)
         http_error_code = 503
         self._http.expect("post", EXPECTED_API, json={"text": UNICODE_BODY}, code=http_error_code)
         self.setUpLogging()
         build['complete'] = True
-        yield self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         self.assertLogged(f"^{http_error_code}: Unable to send a comment: ")
 
-    @defer.inlineCallbacks
-    def test_reporter_does_not_log_return_code_on_valid_return_code(
+    async def test_reporter_does_not_log_return_code_on_valid_return_code(
         self,
-    ) -> InlineCallbacksType[None]:
-        yield self.setupReporter()
-        build = yield self.setupBuildResults(SUCCESS)
+    ) -> None:
+        await self.setupReporter()
+        build = await self.setupBuildResults(SUCCESS)
         http_code = 201
         self._http.expect("post", EXPECTED_API, json={"text": UNICODE_BODY}, code=http_code)
         self.setUpLogging()
         build['complete'] = True
-        yield self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.cp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         self.assertNotLogged(f"^{http_code}:")

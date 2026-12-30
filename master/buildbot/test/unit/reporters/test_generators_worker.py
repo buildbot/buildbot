@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.reporters.generators.worker import WorkerMissingGenerator
@@ -29,14 +28,12 @@ from buildbot.test.util.config import ConfigErrorsMixin
 
 if TYPE_CHECKING:
     from buildbot.data.workers import MissingWorkerData
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestWorkerMissingGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
     def _get_worker_dict(self, worker_name: str) -> MissingWorkerData:
         return {
@@ -56,25 +53,28 @@ class TestWorkerMissingGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.T
         (['myworker'],),
         ('all',),
     ])
-    @defer.inlineCallbacks
-    def test_report_matched_worker(
-        self, worker_filter: str | list[str]
-    ) -> InlineCallbacksType[None]:
+    async def test_report_matched_worker(self, worker_filter: str | list[str]) -> None:
         g = WorkerMissingGenerator(workers=worker_filter)
 
-        report = yield g.generate(
-            self.master, Mock(), ('workers', '98', 'missing'), self._get_worker_dict('myworker')
+        report = await g.generate(
+            self.master,  # type: ignore[arg-type]
+            Mock(),
+            ('workers', '98', 'missing'),
+            self._get_worker_dict('myworker'),
         )
 
+        assert report is not None
         self.assertEqual(report['users'], ['workeradmin@example.org'])
         self.assertIn(b"worker named myworker went away", report['body'])
 
-    @defer.inlineCallbacks
-    def test_report_not_matched_worker(self) -> InlineCallbacksType[None]:
+    async def test_report_not_matched_worker(self) -> None:
         g = WorkerMissingGenerator(workers=['other'])
 
-        report = yield g.generate(
-            self.master, Mock(), ('workers', '98', 'missing'), self._get_worker_dict('myworker')
+        report = await g.generate(
+            self.master,  # type: ignore[arg-type]
+            Mock(),
+            ('workers', '98', 'missing'),
+            self._get_worker_dict('myworker'),
         )
 
         self.assertIsNone(report)

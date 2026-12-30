@@ -34,15 +34,15 @@ from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import logging
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from buildbot.db.changes import ChangeModel
-    from buildbot.util.twisted import InlineCallbacksType
 
 
-def sort_builds(builds: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def sort_builds(builds: list[utils.ReportBuild]) -> list[utils.ReportBuild]:
     return sorted(builds, key=lambda key: key['buildid'])
 
 
@@ -51,14 +51,12 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         line zero
         line 1""")
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
-    @defer.inlineCallbacks
-    def setupDb(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def setupDb(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.Master(id=92),
             fakedb.Worker(id=13, name='wrk'),
             fakedb.Buildset(id=97, results=SUCCESS, reason="testReason0"),
@@ -144,29 +142,38 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
             fakedb.SourceStamp(id=235, patchid=99),
         ])
         for _id in (20, 21):
-            yield self.master.db.insert_test_data([
+            await self.master.db.insert_test_data([
                 fakedb.BuildProperty(buildid=_id, name="workername", value="wrk"),
                 fakedb.BuildProperty(buildid=_id, name="reason", value="because"),
                 fakedb.BuildProperty(buildid=_id, name="owner", value="him"),
                 fakedb.Step(id=100 + _id, number=29, buildid=_id, name="step1"),
                 fakedb.Step(id=200 + _id, number=30, buildid=_id, name="step2"),
                 fakedb.Log(
-                    id=60 + _id, stepid=100 + _id, name='stdio', slug='stdio', type='s', num_lines=2
+                    id=60 + _id,
+                    stepid=100 + _id,
+                    name='stdio',
+                    slug='stdio',
+                    type='s',
+                    num_lines=2,
                 ),
                 fakedb.LogChunk(
-                    logid=60 + _id, first_line=0, last_line=1, compressed=0, content=self.LOGCONTENT
+                    logid=60 + _id,
+                    first_line=0,
+                    last_line=1,
+                    compressed=0,
+                    content=self.LOGCONTENT,
                 ),
             ])
 
-        @defer.inlineCallbacks
-        def getChangesForBuild(buildid: int) -> InlineCallbacksType[list[ChangeModel]]:
+        @async_to_deferred
+        async def getChangesForBuild(buildid: int) -> list[ChangeModel]:
             assert buildid == 20
-            ch = yield self.master.db.changes.getChange(13)
+            ch = await self.master.db.changes.getChange(13)
             if ch is None:
                 return []
             return [ch]
 
-        self.master.db.changes.getChangesForBuild = getChangesForBuild
+        self.master.db.changes.getChangesForBuild = getChangesForBuild  # type: ignore[method-assign]
 
     @parameterized.expand([
         ('disabled', 'log', 'step', False, False),
@@ -216,11 +223,14 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
             utils._resolve_want_log_content(add_logs, formatter_want_logs_content), expected
         )
 
-    @defer.inlineCallbacks
-    def test_getDetailsForBuildset(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        res = yield utils.getDetailsForBuildset(
-            self.master, 98, want_properties=True, want_steps=True, want_previous_build=True
+    async def test_getDetailsForBuildset(self) -> None:
+        await self.setupDb()
+        res = await utils.getDetailsForBuildset(
+            self.master,  # type: ignore[arg-type]
+            98,
+            want_properties=True,
+            want_steps=True,
+            want_previous_build=True,
         )
         self.assertEqual(len(res['builds']), 2)
 
@@ -243,8 +253,8 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         self.assertEqual(buildset['bsid'], 98)
 
         # make sure prev_build was computed
-        self.assertEqual(build1['prev_build']['buildid'], 18)
-        self.assertEqual(build2['prev_build']['buildid'], 20)
+        self.assertEqual(build1['prev_build']['buildid'], 18)  # type: ignore[index]
+        self.assertEqual(build2['prev_build']['buildid'], 20)  # type: ignore[index]
 
     def record_data_queries(self) -> list[tuple[tuple[Any, ...], list[tuple[str, str, Any]]]]:
         data_get = self.master.data.get
@@ -262,7 +272,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         await self.setupDb()
         queries = self.record_data_queries()
 
-        res = await utils.getDetailsForBuildset(self.master, 98)
+        res = await utils.getDetailsForBuildset(self.master, 98)  # type: ignore[arg-type]
 
         self.assertEqual(
             [query for query in queries if 'builds' in query[0]],
@@ -276,19 +286,18 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         builds = [await self.master.data.get(('builds', _id)) for _id in (18, 19, 22)]
         queries = self.record_data_queries()
 
-        await utils.getDetailsForBuilds(self.master, buildset, builds)
+        await utils.getDetailsForBuilds(self.master, buildset, builds)  # type: ignore[arg-type]
 
         self.assertEqual(queries, [(('builders',), [('builderid', 'eq', [80, 81])])])
         self.assertEqual(
             [build['builder']['name'] for build in builds], ['Builder1', 'Builder1', 'Builder2']
         )
 
-    @defer.inlineCallbacks
-    def test_getDetailsForBuild(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        build = yield self.master.data.get(("builds", 21))
-        yield utils.getDetailsForBuild(
-            self.master,
+    async def test_getDetailsForBuild(self) -> None:
+        await self.setupDb()
+        build = await self.master.data.get(("builds", 21))
+        await utils.getDetailsForBuild(
+            self.master,  # type: ignore[arg-type]
             build,
             want_properties=False,
             want_steps=False,
@@ -299,12 +308,11 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         self.assertEqual(build['parentbuild'], None)
         self.assertEqual(build['parentbuilder'], None)
 
-    @defer.inlineCallbacks
-    def test_getDetailsForBuildWithParent(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        build = yield self.master.data.get(("builds", 22))
-        yield utils.getDetailsForBuild(
-            self.master,
+    async def test_getDetailsForBuildWithParent(self) -> None:
+        await self.setupDb()
+        build = await self.master.data.get(("builds", 22))
+        await utils.getDetailsForBuild(
+            self.master,  # type: ignore[arg-type]
             build,
             want_properties=False,
             want_steps=False,
@@ -315,11 +323,10 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         self.assertEqual(build['parentbuild']['buildid'], 21)
         self.assertEqual(build['parentbuilder']['name'], "Builder1")
 
-    @defer.inlineCallbacks
-    def test_getDetailsForBuildsetWithLogs(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        res = yield utils.getDetailsForBuildset(
-            self.master,
+    async def test_getDetailsForBuildsetWithLogs(self) -> None:
+        await self.setupDb()
+        res = await utils.getDetailsForBuildset(
+            self.master,  # type: ignore[arg-type]
             98,
             want_properties=True,
             want_steps=True,
@@ -344,7 +351,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         builds[2]['builder'] = {'builderid': 81, 'name': 'prefetched'}
 
         with patch.object(self.master.data, 'get', wraps=self.master.data.get) as data_get:
-            await utils.getDetailsForBuilds(self.master, buildset, builds)
+            await utils.getDetailsForBuilds(self.master, buildset, builds)  # type: ignore[arg-type]
 
         self.assertEqual(
             [
@@ -377,7 +384,10 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         with patch.object(self.master.data, 'get', side_effect=failing_get):
             with self.assertRaises(RuntimeError):
                 await utils.getDetailsForBuildset(
-                    self.master, 98, want_properties=True, want_logs_content=True
+                    self.master,  # type: ignore[arg-type]
+                    98,
+                    want_properties=True,
+                    want_logs_content=True,
                 )
 
     async def test_get_details_for_buildset_limits_parallel_fetches(self) -> None:
@@ -390,7 +400,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         def queued_get(path: tuple[Any, ...], *args: Any, **kwargs: Any) -> defer.Deferred[Any]:
             d: defer.Deferred[Any] = defer.Deferred()
             if path in unlimited_paths:
-                data_get(path, *args, **kwargs).chainDeferred(d)
+                data_get(path, *args, **kwargs).chainDeferred(d)  # type: ignore[unused-awaitable]
             else:
                 queued.append((d, lambda: data_get(path, *args, **kwargs)))
             return d
@@ -398,7 +408,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         with patch.object(utils, 'REPORT_DETAIL_FETCH_CONCURRENCY', 1):
             with patch.object(self.master.data, 'get', side_effect=queued_get):
                 details = utils.getDetailsForBuildset(
-                    self.master,
+                    self.master,  # type: ignore[arg-type]
                     98,
                     want_properties=True,
                     want_previous_build=True,
@@ -424,7 +434,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         def queued_get(path: tuple[Any, ...], *args: Any, **kwargs: Any) -> defer.Deferred[Any]:
             d: defer.Deferred[Any] = defer.Deferred()
             if path in unlimited_paths:
-                data_get(path, *args, **kwargs).chainDeferred(d)
+                data_get(path, *args, **kwargs).chainDeferred(d)  # type: ignore[unused-awaitable]
             else:
                 queued.append((d, lambda: data_get(path, *args, **kwargs)))
             return d
@@ -432,7 +442,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         with patch.object(utils, 'REPORT_DETAIL_FETCH_CONCURRENCY', 1):
             with patch.object(self.master.data, 'get', side_effect=queued_get):
                 details = [
-                    utils.getDetailsForBuildset(self.master, 98, want_logs_content=True)
+                    utils.getDetailsForBuildset(self.master, 98, want_logs_content=True)  # type: ignore[arg-type]
                     for _ in range(2)
                 ]
                 # one held fetch per call: a call doesn't wait for another call's slots
@@ -442,12 +452,11 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
                     _ = get().chainDeferred(d)
                 await defer.gatherResults(details, consumeErrors=True)
 
-    @defer.inlineCallbacks
-    def test_get_details_for_buildset_all(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
+    async def test_get_details_for_buildset_all(self) -> None:
+        await self.setupDb()
         self.maxDiff = None
-        res = yield utils.getDetailsForBuildset(
-            self.master,
+        res = await utils.getDetailsForBuildset(
+            self.master,  # type: ignore[arg-type]
             98,
             want_properties=True,
             want_steps=True,
@@ -742,61 +751,56 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_getResponsibleUsers(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        res = yield utils.getResponsibleUsersForSourceStamp(self.master, 234)
+    async def test_getResponsibleUsers(self) -> None:
+        await self.setupDb()
+        res = await utils.getResponsibleUsersForSourceStamp(self.master, 234)  # type: ignore[arg-type]
         self.assertEqual(res, ["me@foo"])
 
-    @defer.inlineCallbacks
-    def test_getResponsibleUsersFromPatch(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        res = yield utils.getResponsibleUsersForSourceStamp(self.master, 235)
+    async def test_getResponsibleUsersFromPatch(self) -> None:
+        await self.setupDb()
+        res = await utils.getResponsibleUsersForSourceStamp(self.master, 235)  # type: ignore[arg-type]
         self.assertEqual(res, ["him@foo"])
 
-    @defer.inlineCallbacks
-    def test_getResponsibleUsersForBuild(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        res = yield utils.getResponsibleUsersForBuild(self.master, 20)
+    async def test_getResponsibleUsersForBuild(self) -> None:
+        await self.setupDb()
+        res = await utils.getResponsibleUsersForBuild(self.master, 20)  # type: ignore[arg-type]
         self.assertEqual(sorted(res), sorted(["me@foo", "him"]))
 
-    @defer.inlineCallbacks
-    def test_getResponsibleUsersForBuildWithBadOwner(self) -> InlineCallbacksType[None]:
+    async def test_getResponsibleUsersForBuildWithBadOwner(self) -> None:
         self.setUpLogging()
-        yield self.setupDb()
-        yield self.master.db.insert_test_data([
+        await self.setupDb()
+        await self.master.db.insert_test_data([
             fakedb.BuildProperty(buildid=20, name="owner", value=["him"]),
         ])
-        res = yield utils.getResponsibleUsersForBuild(self.master, 20)
+        res = await utils.getResponsibleUsersForBuild(self.master, 20)  # type: ignore[arg-type]
         self.assertLogged("Please report a bug")
         self.assertEqual(sorted(res), sorted(["me@foo", "him"]))
 
-    @defer.inlineCallbacks
-    def test_getResponsibleUsersForBuildWithOwners(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        yield self.master.db.insert_test_data([
+    async def test_getResponsibleUsersForBuildWithOwners(self) -> None:
+        await self.setupDb()
+        await self.master.db.insert_test_data([
             fakedb.BuildProperty(buildid=20, name="owners", value=["him", "her"]),
         ])
-        res = yield utils.getResponsibleUsersForBuild(self.master, 20)
+        res = await utils.getResponsibleUsersForBuild(self.master, 20)  # type: ignore[arg-type]
         self.assertEqual(sorted(res), sorted(["me@foo", "him", "her"]))
 
-    @defer.inlineCallbacks
-    def test_get_responsible_users_for_buildset_with_owner(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
+    async def test_get_responsible_users_for_buildset_with_owner(self) -> None:
+        await self.setupDb()
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.BuildsetProperty(
-                buildsetid=98, property_name="owner", property_value='["buildset_owner", "fakedb"]'
+                buildsetid=98,
+                property_name="owner",
+                property_value='["buildset_owner", "fakedb"]',
             ),
         ])
 
-        res = yield utils.get_responsible_users_for_buildset(self.master, 98)
+        res = await utils.get_responsible_users_for_buildset(self.master, 98)  # type: ignore[arg-type]
         self.assertEqual(sorted(res), sorted(["buildset_owner"]))
 
-    @defer.inlineCallbacks
-    def test_get_responsible_users_for_buildset_no_owner(self) -> InlineCallbacksType[None]:
-        yield self.setupDb()
-        res = yield utils.get_responsible_users_for_buildset(self.master, 99)
+    async def test_get_responsible_users_for_buildset_no_owner(self) -> None:
+        await self.setupDb()
+        res = await utils.get_responsible_users_for_buildset(self.master, 99)  # type: ignore[arg-type]
         self.assertEqual(sorted(res), sorted([]))
 
     async def insert_previous_build_candidates(self, builds: list[tuple[int, int | None]]) -> None:
@@ -846,7 +850,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
         await self.insert_previous_build_candidates(builds)
         build = await self.master.data.get(("builds", 103))
 
-        prev_build = await utils.getPreviousBuild(self.master, build)
+        prev_build = await utils.getPreviousBuild(self.master, build)  # type: ignore[arg-type]
 
         self.assertEqual(
             prev_build and (prev_build['builderid'], prev_build['number']),
@@ -855,12 +859,12 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
 
 
 class TestURLUtils(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
+        self.master = await fakemaster.make_master(self)
 
     def test_UrlForBuild(self) -> None:
         self.assertEqual(
-            utils.getURLForBuild(self.master, 1, 3), 'http://localhost:8080/#/builders/1/builds/3'
+            utils.getURLForBuild(self.master, 1, 3),  # type: ignore[arg-type]
+            'http://localhost:8080/#/builders/1/builds/3',
         )
