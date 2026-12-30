@@ -15,8 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from twisted.internet import defer
 from twisted.trial import unittest
 
@@ -24,16 +22,12 @@ from buildbot import util
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util import misc
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class deferredLocked(unittest.TestCase):
     def test_name(self) -> None:
         self.assertEqual(util.deferredLocked, misc.deferredLocked)
 
-    @defer.inlineCallbacks
-    def test_fn(self) -> InlineCallbacksType[None]:
+    async def test_fn(self) -> None:
         lock = defer.DeferredLock()
 
         @util.deferredLocked(lock)
@@ -41,12 +35,11 @@ class deferredLocked(unittest.TestCase):
             self.assertEqual([lock.locked, arg1, arg2], [True, 1, 2])
             return defer.succeed(None)
 
-        yield check_locked(1, 2)
+        await check_locked(1, 2)
 
         self.assertFalse(lock.locked)
 
-    @defer.inlineCallbacks
-    def test_fn_fails(self) -> InlineCallbacksType[None]:
+    async def test_fn_fails(self) -> None:
         lock = defer.DeferredLock()
 
         @util.deferredLocked(lock)
@@ -54,13 +47,12 @@ class deferredLocked(unittest.TestCase):
             return defer.fail(RuntimeError("oh noes"))
 
         try:
-            yield do_fail()
+            await do_fail()
             self.fail("didn't errback")
         except Exception:
             self.assertFalse(lock.locked)
 
-    @defer.inlineCallbacks
-    def test_fn_exception(self) -> InlineCallbacksType[None]:
+    async def test_fn_exception(self) -> None:
         lock = defer.DeferredLock()
 
         @util.deferredLocked(lock)  # type: ignore[arg-type]
@@ -69,13 +61,12 @@ class deferredLocked(unittest.TestCase):
 
         # using decorators confuses pylint and gives a false positive below
         try:
-            yield do_fail()  # pylint: disable=assignment-from-no-return
+            await do_fail()  # pylint: disable=assignment-from-no-return
             self.fail("didn't errback")
         except Exception:
             self.assertFalse(lock.locked)
 
-    @defer.inlineCallbacks
-    def test_method(self) -> InlineCallbacksType[None]:
+    async def test_method(self) -> None:
         testcase = self
 
         class C:
@@ -86,7 +77,7 @@ class deferredLocked(unittest.TestCase):
 
         obj = C()
         obj.aLock = defer.DeferredLock()  # type: ignore[attr-defined]
-        yield obj.check_locked(1, 2)
+        await obj.check_locked(1, 2)
 
         self.assertFalse(obj.aLock.locked)  # type: ignore[attr-defined]
 
@@ -108,34 +99,31 @@ class TestCancelAfter(TestReactorMixin, unittest.TestCase):
         self.d.callback("result")
         self.assertTrue(d.called)
 
-    @defer.inlineCallbacks
-    def test_fails(self) -> InlineCallbacksType[None]:
+    async def test_fails(self) -> None:
         d = misc.cancelAfter(10, self.d, self.reactor)
         self.assertFalse(d.called)
         self.d.errback(RuntimeError("oh noes"))
         self.assertTrue(d.called)
         with self.assertRaises(RuntimeError):
-            yield d
+            await d
 
-    @defer.inlineCallbacks
-    def test_timeout_succeeds(self) -> InlineCallbacksType[None]:
+    async def test_timeout_succeeds(self) -> None:
         d = misc.cancelAfter(10, self.d, self.reactor)
         self.assertFalse(d.called)
         self.reactor.advance(11)
         d.callback("result")  # ignored
         self.assertTrue(d.called)
         with self.assertRaises(defer.CancelledError):
-            yield d
+            await d
 
-    @defer.inlineCallbacks
-    def test_timeout_fails(self) -> InlineCallbacksType[None]:
+    async def test_timeout_fails(self) -> None:
         d = misc.cancelAfter(10, self.d, self.reactor)
         self.assertFalse(d.called)
         self.reactor.advance(11)
         self.d.errback(RuntimeError("oh noes"))  # ignored
         self.assertTrue(d.called)
         with self.assertRaises(defer.CancelledError):
-            yield d
+            await d
 
 
 class TestChunkifyList(unittest.TestCase):

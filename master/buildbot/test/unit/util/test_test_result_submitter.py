@@ -15,10 +15,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test import fakedb
@@ -26,19 +24,15 @@ from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util.test_result_submitter import TestResultSubmitter
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True)
-        yield self.master.startService()
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True)
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Buildset(id=20),
             fakedb.Builder(id=88, name='b1'),
@@ -50,13 +44,12 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
             fakedb.Step(id=131, number=132, name='step132', buildid=30),
         ])
 
-    @defer.inlineCallbacks
-    def test_complete_empty(self) -> InlineCallbacksType[None]:
+    async def test_complete_empty(self) -> None:
         sub = TestResultSubmitter()
-        yield sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'cat', 'unit')
+        await sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'cat', 'unit')  # type: ignore[arg-type]
 
         setid = sub.get_test_result_set_id()
-        sets = yield self.master.data.get(('builds', 30, 'test_result_sets'))
+        sets = await self.master.data.get(('builds', 30, 'test_result_sets'))
         self.assertEqual(
             list(sets),
             [
@@ -75,9 +68,9 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-        yield sub.finish()
+        await sub.finish()
 
-        sets = yield self.master.data.get(('builds', 30, 'test_result_sets'))
+        sets = await self.master.data.get(('builds', 30, 'test_result_sets'))
         self.assertEqual(
             list(sets),
             [
@@ -96,16 +89,15 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_submit_result(self) -> InlineCallbacksType[None]:
+    async def test_submit_result(self) -> None:
         sub = TestResultSubmitter(batch_n=3)
-        yield sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'cat', 'unit')
+        await sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'cat', 'unit')  # type: ignore[arg-type]
         sub.add_test_result('1', 'name1')
-        yield sub.finish()
+        await sub.finish()
 
         setid = sub.get_test_result_set_id()
 
-        sets = yield self.master.data.get(('builds', 30, 'test_result_sets'))
+        sets = await self.master.data.get(('builds', 30, 'test_result_sets'))
         self.assertEqual(
             list(sets),
             [
@@ -124,7 +116,7 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-        results = yield self.master.data.get(('test_result_sets', setid, 'results'))
+        results = await self.master.data.get(('test_result_sets', setid, 'results'))
         self.assertEqual(
             list(results),
             [
@@ -144,10 +136,9 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
     def filter_results_value_name(self, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [{'test_name': r['test_name'], 'value': r['value']} for r in results]
 
-    @defer.inlineCallbacks
-    def test_submit_result_wrong_argument_types(self) -> InlineCallbacksType[None]:
+    async def test_submit_result_wrong_argument_types(self) -> None:
         sub = TestResultSubmitter()
-        yield sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'cat', 'unit')
+        await sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'cat', 'unit')  # type: ignore[arg-type]
 
         with self.assertRaises(TypeError):
             sub.add_test_result(1, 'name1')  # type: ignore[arg-type]
@@ -160,21 +151,20 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
         with self.assertRaises(TypeError):
             sub.add_test_result('1', 'name1', duration_ns='123')  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_batchs_last_batch_full(self) -> InlineCallbacksType[None]:
+    async def test_batchs_last_batch_full(self) -> None:
         sub = TestResultSubmitter(batch_n=3)
-        yield sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'cat', 'unit')
+        await sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'cat', 'unit')  # type: ignore[arg-type]
         sub.add_test_result('1', 'name1')
         sub.add_test_result('2', 'name2')
         sub.add_test_result('3', 'name3')
         sub.add_test_result('4', 'name4')
         sub.add_test_result('5', 'name5')
         sub.add_test_result('6', 'name6')
-        yield sub.finish()
+        await sub.finish()
 
         setid = sub.get_test_result_set_id()
 
-        results = yield self.master.data.get(('test_result_sets', setid, 'results'))
+        results = await self.master.data.get(('test_result_sets', setid, 'results'))
         results = self.filter_results_value_name(results)
         self.assertEqual(
             results,
@@ -188,20 +178,19 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_batchs_last_batch_not_full(self) -> InlineCallbacksType[None]:
+    async def test_batchs_last_batch_not_full(self) -> None:
         sub = TestResultSubmitter(batch_n=3)
-        yield sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'cat', 'unit')
+        await sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'cat', 'unit')  # type: ignore[arg-type]
         sub.add_test_result('1', 'name1')
         sub.add_test_result('2', 'name2')
         sub.add_test_result('3', 'name3')
         sub.add_test_result('4', 'name4')
         sub.add_test_result('5', 'name5')
-        yield sub.finish()
+        await sub.finish()
 
         setid = sub.get_test_result_set_id()
 
-        results = yield self.master.data.get(('test_result_sets', setid, 'results'))
+        results = await self.master.data.get(('test_result_sets', setid, 'results'))
         results = self.filter_results_value_name(results)
         self.assertEqual(
             results,
@@ -214,19 +203,18 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_counts_pass_fail(self) -> InlineCallbacksType[None]:
+    async def test_counts_pass_fail(self) -> None:
         sub = TestResultSubmitter(batch_n=3)
-        yield sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'pass_fail', 'boolean')
+        await sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'pass_fail', 'boolean')  # type: ignore[arg-type]
         sub.add_test_result('0', 'name1')
         sub.add_test_result('0', 'name2')
         sub.add_test_result('1', 'name3')
         sub.add_test_result('1', 'name4')
         sub.add_test_result('0', 'name5')
-        yield sub.finish()
+        await sub.finish()
 
         setid = sub.get_test_result_set_id()
-        sets = yield self.master.data.get(('builds', 30, 'test_result_sets'))
+        sets = await self.master.data.get(('builds', 30, 'test_result_sets'))
         self.assertEqual(
             list(sets),
             [
@@ -245,19 +233,18 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_counts_pass_fail_invalid_values(self) -> InlineCallbacksType[None]:
+    async def test_counts_pass_fail_invalid_values(self) -> None:
         sub = TestResultSubmitter(batch_n=3)
-        yield sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'pass_fail', 'boolean')
+        await sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'pass_fail', 'boolean')  # type: ignore[arg-type]
         sub.add_test_result('0', 'name1')
         sub.add_test_result('0', 'name2')
         sub.add_test_result('1', 'name3')
         sub.add_test_result('1', 'name4')
         sub.add_test_result('invalid', 'name5')
-        yield sub.finish()
+        await sub.finish()
 
         setid = sub.get_test_result_set_id()
-        sets = yield self.master.data.get(('builds', 30, 'test_result_sets'))
+        sets = await self.master.data.get(('builds', 30, 'test_result_sets'))
         self.assertEqual(
             list(sets),
             [
@@ -277,7 +264,7 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
         )
 
         # also check whether we preserve the "invalid" values in the database.
-        results = yield self.master.data.get(('test_result_sets', setid, 'results'))
+        results = await self.master.data.get(('test_result_sets', setid, 'results'))
         results = self.filter_results_value_name(results)
         self.assertEqual(
             results,
@@ -292,19 +279,18 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
 
         self.flushLoggedErrors(ValueError)
 
-    @defer.inlineCallbacks
-    def test_counts_pass_only(self) -> InlineCallbacksType[None]:
+    async def test_counts_pass_only(self) -> None:
         sub = TestResultSubmitter(batch_n=3)
-        yield sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'pass_only', 'some_unit')
+        await sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'pass_only', 'some_unit')  # type: ignore[arg-type]
         sub.add_test_result('string1', 'name1')
         sub.add_test_result('string2', 'name2')
         sub.add_test_result('string3', 'name3')
         sub.add_test_result('string4', 'name4')
         sub.add_test_result('string5', 'name5')
-        yield sub.finish()
+        await sub.finish()
 
         setid = sub.get_test_result_set_id()
-        sets = yield self.master.data.get(('builds', 30, 'test_result_sets'))
+        sets = await self.master.data.get(('builds', 30, 'test_result_sets'))
         self.assertEqual(
             list(sets),
             [
@@ -323,7 +309,7 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-        results = yield self.master.data.get(('test_result_sets', setid, 'results'))
+        results = await self.master.data.get(('test_result_sets', setid, 'results'))
         results = self.filter_results_value_name(results)
         self.assertEqual(
             results,
@@ -338,19 +324,18 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
 
         self.flushLoggedErrors(ValueError)
 
-    @defer.inlineCallbacks
-    def test_counts_fail_only(self) -> InlineCallbacksType[None]:
+    async def test_counts_fail_only(self) -> None:
         sub = TestResultSubmitter(batch_n=3)
-        yield sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'fail_only', 'some_unit')
+        await sub.setup_by_ids(self.master, 88, 30, 131, 'desc', 'fail_only', 'some_unit')  # type: ignore[arg-type]
         sub.add_test_result('string1', 'name1')
         sub.add_test_result('string2', 'name2')
         sub.add_test_result('string3', 'name3')
         sub.add_test_result('string4', 'name4')
         sub.add_test_result('string5', 'name5')
-        yield sub.finish()
+        await sub.finish()
 
         setid = sub.get_test_result_set_id()
-        sets = yield self.master.data.get(('builds', 30, 'test_result_sets'))
+        sets = await self.master.data.get(('builds', 30, 'test_result_sets'))
         self.assertEqual(
             list(sets),
             [
@@ -369,7 +354,7 @@ class TestTestResultSubmitter(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-        results = yield self.master.data.get(('test_result_sets', setid, 'results'))
+        results = await self.master.data.get(('test_result_sets', setid, 'results'))
         results = self.filter_results_value_name(results)
         self.assertEqual(
             results,

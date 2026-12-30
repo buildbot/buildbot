@@ -21,7 +21,6 @@ from typing import Any
 from unittest import mock
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.internet.error import ProcessDone
 from twisted.python import runtime
 from twisted.python.failure import Failure
@@ -32,9 +31,9 @@ from buildbot.test.util.logging import LoggingMixin
 from buildbot.util.runprocess import RunProcess
 
 if TYPE_CHECKING:
+    from twisted.internet import defer
     from twisted.internet.protocol import ProcessProtocol
 
-    from buildbot.util.twisted import InlineCallbacksType
 
 # windows returns rc 1, because exit status cannot indicate "signalled";
 # posix returns rc -1 for "signalled"
@@ -89,8 +88,7 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         reason.value.exitCode = rc
         self.pp.processEnded(reason)
 
-    @defer.inlineCallbacks
-    def test_no_output(self) -> InlineCallbacksType[None]:
+    async def test_no_output(self) -> None:
         d = self.run_process(['cmd'], collect_stdout=True, collect_stderr=False)
         self.assertEqual(
             self.process_spawned_args,
@@ -102,11 +100,10 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         self.end_process()
         self.assertTrue(d.called)
 
-        res = yield d
+        res = await d
         self.assertEqual(res, (0, b''))
 
-    @defer.inlineCallbacks
-    def test_env_new_kv(self) -> InlineCallbacksType[None]:
+    async def test_env_new_kv(self) -> None:
         d = self.run_process(
             ['cmd'], collect_stdout=False, collect_stderr=False, env={'custom': 'custom-value'}
         )
@@ -123,11 +120,10 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         self.pp.connectionMade()
         self.end_process()
 
-        res = yield d
+        res = await d
         self.assertEqual(res, 0)
 
-    @defer.inlineCallbacks
-    def test_env_overwrite_os_kv(self) -> InlineCallbacksType[None]:
+    async def test_env_overwrite_os_kv(self) -> None:
         d = self.run_process(
             ['cmd'], collect_stdout=True, collect_stderr=False, env={'OS_ENV': 'custom-value'}
         )
@@ -144,11 +140,10 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         self.pp.connectionMade()
         self.end_process()
 
-        res = yield d
+        res = await d
         self.assertEqual(res, (0, b''))
 
-    @defer.inlineCallbacks
-    def test_env_remove_os_kv(self) -> InlineCallbacksType[None]:
+    async def test_env_remove_os_kv(self) -> None:
         d = self.run_process(
             ['cmd'], collect_stdout=True, collect_stderr=False, env={'OS_ENV': None}
         )
@@ -160,11 +155,10 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         self.pp.connectionMade()
         self.end_process()
 
-        res = yield d
+        res = await d
         self.assertEqual(res, (0, b''))
 
-    @defer.inlineCallbacks
-    def test_collect_nothing(self) -> InlineCallbacksType[None]:
+    async def test_collect_nothing(self) -> None:
         d = self.run_process(['cmd'], collect_stdout=False, collect_stderr=False)
 
         self.pp.connectionMade()
@@ -178,11 +172,10 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         self.end_process()
         self.assertTrue(d.called)
 
-        res = yield d
+        res = await d
         self.assertEqual(res, 0)
 
-    @defer.inlineCallbacks
-    def test_collect_stdout_no_stderr(self) -> InlineCallbacksType[None]:
+    async def test_collect_stdout_no_stderr(self) -> None:
         d = self.run_process(['cmd'], collect_stdout=True, collect_stderr=False)
 
         self.pp.connectionMade()
@@ -196,11 +189,10 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         self.end_process()
         self.assertTrue(d.called)
 
-        res = yield d
+        res = await d
         self.assertEqual(res, (0, b'stdout_data'))
 
-    @defer.inlineCallbacks
-    def test_collect_stdout_with_stdin(self) -> InlineCallbacksType[None]:
+    async def test_collect_stdout_with_stdin(self) -> None:
         d = self.run_process(
             ['cmd'], collect_stdout=True, collect_stderr=False, initial_stdin=b'stdin'
         )
@@ -213,11 +205,10 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         self.pp.errReceived(b'stderr_data')
         self.end_process()
 
-        res = yield d
+        res = await d
         self.assertEqual(res, (0, b'stdout_data'))
 
-    @defer.inlineCallbacks
-    def test_collect_stdout_and_stderr(self) -> InlineCallbacksType[None]:
+    async def test_collect_stdout_and_stderr(self) -> None:
         d = self.run_process(['cmd'], collect_stdout=True, collect_stderr=True)
 
         self.pp.connectionMade()
@@ -228,11 +219,10 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         self.pp.errReceived(b'stderr_data')
         self.end_process()
 
-        res = yield d
+        res = await d
         self.assertEqual(res, (0, b'stdout_data', b'stderr_data'))
 
-    @defer.inlineCallbacks
-    def test_process_failed_with_rc(self) -> InlineCallbacksType[None]:
+    async def test_process_failed_with_rc(self) -> None:
         d = self.run_process(['cmd'], collect_stdout=True, collect_stderr=True)
 
         self.pp.connectionMade()
@@ -240,11 +230,10 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         self.pp.errReceived(b'stderr_data')
         self.end_process(rc=1)
 
-        res = yield d
+        res = await d
         self.assertEqual(res, (1, b'stdout_data', b'stderr_data'))
 
-    @defer.inlineCallbacks
-    def test_process_failed_with_signal(self) -> InlineCallbacksType[None]:
+    async def test_process_failed_with_signal(self) -> None:
         d = self.run_process(['cmd'], collect_stdout=True, collect_stderr=True)
 
         self.pp.connectionMade()
@@ -252,7 +241,7 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         self.pp.errReceived(b'stderr_data')
         self.end_process(signal='SIGILL')
 
-        res = yield d
+        res = await d
         self.assertEqual(res, (-1, b'stdout_data', b'stderr_data'))
 
     @parameterized.expand([
@@ -264,8 +253,7 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         ('stderr_prevented_timeout', 1.0, 4.9, False, False, True),
         ('timed_out_after_extra_output', 1.0, 5.1, True, True, True),
     ])
-    @defer.inlineCallbacks
-    def test_io_timeout(
+    async def test_io_timeout(
         self,
         name: str,
         wait1: float,
@@ -273,7 +261,7 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         timed_out: bool,
         had_stdout: bool,
         had_stderr: bool,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         d = self.run_process(['cmd'], collect_stdout=True, collect_stderr=True, io_timeout=5)
 
         self.pp.connectionMade()
@@ -293,7 +281,7 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         else:
             self.run_process_obj.send_signal.assert_not_called()  # type: ignore[attr-defined]
 
-        res = yield d
+        res = await d
         self.assertEqual(
             res,
             (
@@ -307,10 +295,7 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         ('too_short_time', 4.9, False),
         ('timed_out', 5.1, True),
     ])
-    @defer.inlineCallbacks
-    def test_runtime_timeout(
-        self, name: str, wait: float, timed_out: bool
-    ) -> InlineCallbacksType[None]:
+    async def test_runtime_timeout(self, name: str, wait: float, timed_out: bool) -> None:
         d = self.run_process(['cmd'], collect_stdout=True, collect_stderr=True, runtime_timeout=5)
 
         self.pp.connectionMade()
@@ -325,11 +310,10 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         else:
             self.run_process_obj.send_signal.assert_not_called()  # type: ignore[attr-defined]
 
-        res = yield d
+        res = await d
         self.assertEqual(res, (FATAL_RC if timed_out else 0, b'', b''))
 
-    @defer.inlineCallbacks
-    def test_runtime_timeout_failing_to_kill(self) -> InlineCallbacksType[None]:
+    async def test_runtime_timeout_failing_to_kill(self) -> None:
         d = self.run_process(
             ['cmd'],
             collect_stdout=True,
@@ -350,6 +334,6 @@ class TestRunProcess(TestReactorMixin, LoggingMixin, unittest.TestCase):
         self.end_process()
 
         with self.assertRaises(RuntimeError):
-            yield d
+            await d
 
         self.assertLogged("attempted to kill process, but it wouldn't die")

@@ -25,11 +25,10 @@ from twisted.python import failure
 from twisted.trial import unittest
 
 from buildbot.util import subscription
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from twisted.internet.defer import Deferred
-
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestException(Exception):
@@ -85,9 +84,9 @@ class subscriptions(unittest.TestCase):
     def test_deferred_exception(self) -> None:
         d: Deferred[None] = defer.Deferred()
 
-        @defer.inlineCallbacks
-        def cb_deferred(*args: Any, **kwargs: Any) -> InlineCallbacksType[NoReturn]:
-            yield d
+        @async_to_deferred
+        async def cb_deferred(*args: Any, **kwargs: Any) -> NoReturn:
+            await d
             raise RuntimeError('msg')
 
         self.subpt.subscribe(cb_deferred)
@@ -107,9 +106,9 @@ class subscriptions(unittest.TestCase):
         # pop_exceptions.
         d: Deferred[None] = defer.Deferred()
 
-        @defer.inlineCallbacks
-        def cb_deferred(*args: Any, **kwargs: Any) -> InlineCallbacksType[NoReturn]:
-            yield d
+        @async_to_deferred
+        async def cb_deferred(*args: Any, **kwargs: Any) -> NoReturn:
+            await d
             raise TestException('msg')
 
         self.subpt.subscribe(cb_deferred)
@@ -126,9 +125,9 @@ class subscriptions(unittest.TestCase):
     def test_multiple_exceptions(self) -> None:
         d: Deferred[None] = defer.Deferred()
 
-        @defer.inlineCallbacks
-        def cb_deferred(*args: Any, **kwargs: Any) -> InlineCallbacksType[NoReturn]:
-            yield d
+        @async_to_deferred
+        async def cb_deferred(*args: Any, **kwargs: Any) -> NoReturn:
+            await d
             raise RuntimeError('msg')
 
         def cb(*args: Any, **kwargs: Any) -> NoReturn:
