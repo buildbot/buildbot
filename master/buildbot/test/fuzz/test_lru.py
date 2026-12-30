@@ -29,7 +29,6 @@ from buildbot.util import lru
 if TYPE_CHECKING:
     from twisted.python.failure import Failure
 
-    from buildbot.util.twisted import InlineCallbacksType
 
 _T = TypeVar('_T')
 
@@ -65,8 +64,7 @@ class LRUCacheFuzzer(fuzz.FuzzTestCase):
 
     # tests
 
-    @defer.inlineCallbacks
-    def do_fuzz(self, endTime: float) -> InlineCallbacksType[None]:
+    async def do_fuzz(self, endTime: float) -> None:
         lru.inv_failed = False
 
         def delayed_miss_fn(key: int) -> defer.Deferred[set[int]]:
@@ -100,14 +98,14 @@ class LRUCacheFuzzer(fuzz.FuzzTestCase):
 
             # give the reactor some time to process pending events
             if random.uniform(0, 1.0) < 0.5:
-                yield deferUntilLater(0)
+                await deferUntilLater(0)
 
         # now wait until all of the pending calls have cleared, noting that
         # this method will be counted as one delayed call, in the current
         # implementation
         while len(reactor.getDelayedCalls()) > 1:  # type: ignore[attr-defined]
             # give the reactor some time to process pending events
-            yield deferUntilLater(0.001)
+            await deferUntilLater(0.001)
 
         self.assertFalse(lru.inv_failed, "invariant failed; see logs")
         log.msg(f"hits: {self.lru.hits}; misses: {self.lru.misses}; refhits: {self.lru.refhits}")
