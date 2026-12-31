@@ -658,4 +658,5 @@ class PerlModuleTest(Test):
         rc = self.observer.rc
         if rc == SUCCESS and self.observer.warnings:
             rc = WARNINGS
-        return rc
+        # the command can fail without reporting any failed test, e.g. when it cannot be started
+        return worst_status(rc, cmd.results())
