@@ -13,6 +13,22 @@ permissions:
   contents: read
 
 jobs:
+  prettier:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: "actions/checkout@v7"
+      - uses: "actions/setup-node@v7"
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: '**/package-lock.json'
+
+      - name: "prettier"
+        run: |
+          make frontend_npm_install
+          make prettier-check
+
   js_unit:
     runs-on: ubuntu-latest
 

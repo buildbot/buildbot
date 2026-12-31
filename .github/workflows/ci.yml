@@ -43,22 +43,12 @@ jobs:
           - python-version: "3.13"
             tests: mypy
             ubuntu-version: "ubuntu-latest"
-          - python-version: "3.13"
-            tests: prettier
-            ubuntu-version: "ubuntu-latest"
 
     name: ${{ matrix.tests }} / python ${{ matrix.python-version }}
     runs-on: "${{ matrix.ubuntu-version }}"
 
     steps:
       - uses: "actions/checkout@v7"
-
-      - uses: "actions/setup-node@v7"
-        if: ${{ matrix.tests == 'prettier' }}
-        with:
-          node-version: 24
-          cache: 'npm'
-          cache-dependency-path: '**/package-lock.json'
 
       - name: "Install enchant (docs spell checker)"
         if: ${{ matrix.tests == 'docs' }}
@@ -67,7 +57,14 @@ jobs:
       - uses: "./.github/actions/setup-python-deps"
         with:
           python-version: "${{ matrix.python-version }}"
-          sync-args: "${{ matrix.tests == 'docs' && '--group docs' || '--no-group docs' }}"
+          # linting doesn't need the www packages, which are slow to build
+          sync-args: >-
+            ${{ matrix.tests == 'docs' && '--group docs' || '--no-group docs' }}
+            --no-install-package buildbot-www
+            --no-install-package buildbot-console-view
+            --no-install-package buildbot-grid-view
+            --no-install-package buildbot-waterfall-view
+            --no-install-package buildbot-wsgi-dashboards
 
       - name: "ruff"
         if: ${{ matrix.tests == 'ruff' }}
@@ -92,12 +89,6 @@ jobs:
       - name: "docs spelling"
         if: ${{ matrix.tests == 'docs' }}
         run: make docs-release-spelling
-
-      - name: "prettier"
-        if: ${{ matrix.tests == 'prettier' }}
-        run: |
-          make frontend_npm_install
-          make prettier-check
 
   ci-backward-compat:
     needs:
