@@ -16,24 +16,19 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.internet import reactor
 from twisted.internet import task
 
 from buildbot.test.util.integration import RunMasterBase
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import async_to_deferred
 
 
 # This integration test helps reproduce http://trac.buildbot.net/ticket/3024
 # we make sure that we can reconfigure the master while build is running
 class SetPropertyFromCommand(RunMasterBase):
-    @defer.inlineCallbacks
-    def setup_config(self) -> InlineCallbacksType[None]:
+    async def setup_config(self) -> None:
         c = {}
         from buildbot.plugins import schedulers  # noqa: PLC0415
         from buildbot.plugins import steps  # noqa: PLC0415
@@ -45,24 +40,23 @@ class SetPropertyFromCommand(RunMasterBase):
         f.addStep(steps.SetPropertyFromCommand(property="test", command=["echo", "foo"]))
         c['builders'] = [util.BuilderConfig(name="testy", workernames=["local1"], factory=f)]
 
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def test_setProp(self) -> InlineCallbacksType[None]:
-        yield self.setup_config()
+    async def test_setProp(self) -> None:
+        await self.setup_config()
         oldNewLog = self.master.data.updates.addLog
 
-        @defer.inlineCallbacks
-        def newLog(*arg: Any, **kw: Any) -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def newLog(*arg: Any, **kw: Any) -> None:
             # Simulate db delay. We usually don't test race conditions
             # with delays, but in integrations test, that would be pretty
             # tricky
-            yield task.deferLater(reactor, 0.1, lambda: None)  # type: ignore[arg-type]
-            res = yield oldNewLog(*arg, **kw)
+            await task.deferLater(reactor, 0.1, lambda: None)  # type: ignore[arg-type]
+            res = await oldNewLog(*arg, **kw)
             return res
 
         self.master.data.updates.addLog = newLog  # type: ignore[attr-defined]
-        build = yield self.doForceBuild(wantProperties=True)
+        build = await self.doForceBuild(wantProperties=True)
 
         self.assertEqual(build['properties']['test'], ('foo', 'SetPropertyFromCommand Step'))
 

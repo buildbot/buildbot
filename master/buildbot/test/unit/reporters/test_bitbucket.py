@@ -15,9 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process.properties import Interpolate
@@ -36,23 +33,19 @@ from buildbot.test.util.logging import LoggingMixin
 from buildbot.test.util.reporter import ReporterTestMixin
 from buildbot.util import httpclientservice
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestBitbucketStatusPush(
     TestReactorMixin, ConfigErrorsMixin, ReporterTestMixin, LoggingMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
         self.setup_reporter_test()
         self.reporter_test_repo = 'https://example.org/user/repo'
 
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(self.master, self, "")
+        self._http = await fakehttpclientservice.HTTPClientService.getService(self.master, self, "")
         self.httpsession = httpclientservice.HTTPSession(
             None,  # type: ignore[arg-type]
             _BASE_URL,
@@ -71,13 +64,12 @@ class TestBitbucketStatusPush(
         )
 
         self.bsp = BitbucketStatusPush(Interpolate('key'), Interpolate('secret'))
-        yield self.bsp.setServiceParent(self.master)
-        yield self.bsp.startService()
+        await self.bsp.setServiceParent(self.master)
+        await self.bsp.startService()
         self.addCleanup(self.bsp.stopService)
 
-    @defer.inlineCallbacks
-    def test_basic(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_new()
+    async def test_basic(self) -> None:
+        build = await self.insert_build_new()
 
         self._http.expect(
             'post',
@@ -142,18 +134,17 @@ class TestBitbucketStatusPush(
             code=201,
         )
 
-        yield self.bsp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.bsp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
 
         build['complete'] = True
         build['results'] = SUCCESS
-        yield self.bsp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.bsp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
         build['results'] = FAILURE
-        yield self.bsp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.bsp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_success_return_codes(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished(SUCCESS)
+    async def test_success_return_codes(self) -> None:
+        build = await self.insert_build_finished(SUCCESS)
 
         # make sure a 201 return code does not trigger an error
         self._http.expect(
@@ -178,7 +169,7 @@ class TestBitbucketStatusPush(
         )
 
         self.setUpLogging()
-        yield self.bsp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.bsp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         self.assertNotLogged('201: unable to upload Bitbucket status')
 
         # make sure a 200 return code does not trigger an error
@@ -204,12 +195,11 @@ class TestBitbucketStatusPush(
         )
 
         self.setUpLogging()
-        yield self.bsp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.bsp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
         self.assertNotLogged('200: unable to upload Bitbucket status')
 
-    @defer.inlineCallbacks
-    def test_unable_to_authenticate(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_new()
+    async def test_unable_to_authenticate(self) -> None:
+        build = await self.insert_build_new()
 
         self._http.expect(
             'post',
@@ -223,12 +213,11 @@ class TestBitbucketStatusPush(
             code=400,
         )
         self.setUpLogging()
-        yield self.bsp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.bsp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         self.assertLogged('400: unable to authenticate to Bitbucket')
 
-    @defer.inlineCallbacks
-    def test_unable_to_send_status(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_new()
+    async def test_unable_to_send_status(self) -> None:
+        build = await self.insert_build_new()
 
         self._http.expect(
             'post',
@@ -255,15 +244,14 @@ class TestBitbucketStatusPush(
             },
         )
         self.setUpLogging()
-        yield self.bsp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.bsp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         self.assertLogged('404: unable to upload Bitbucket status')
         self.assertLogged('This commit is unknown to us')
         self.assertLogged('invalid_commit')
 
-    @defer.inlineCallbacks
-    def test_empty_repository(self) -> InlineCallbacksType[None]:
+    async def test_empty_repository(self) -> None:
         self.reporter_test_repo = ''
-        build = yield self.insert_build_new()
+        build = await self.insert_build_new()
 
         self._http.expect(
             'post',
@@ -274,23 +262,22 @@ class TestBitbucketStatusPush(
         )
 
         self.setUpLogging()
-        yield self.bsp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.bsp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
         self.assertLogged('Empty repository URL for Bitbucket status')
 
 
 class TestBitbucketStatusPushProperties(
     TestReactorMixin, ConfigErrorsMixin, ReporterTestMixin, LoggingMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
         self.setup_reporter_test()
         self.reporter_test_repo = 'https://example.org/user/repo'
 
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             "",
@@ -324,13 +311,12 @@ class TestBitbucketStatusPushProperties(
                 )
             ],
         )
-        yield self.bsp.setServiceParent(self.master)
-        yield self.bsp.startService()
+        await self.bsp.setServiceParent(self.master)
+        await self.bsp.startService()
         self.addCleanup(self.bsp.stopService)
 
-    @defer.inlineCallbacks
-    def test_properties(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_new()
+    async def test_properties(self) -> None:
+        build = await self.insert_build_new()
 
         self._http.expect(
             'post',
@@ -374,11 +360,11 @@ class TestBitbucketStatusPushProperties(
             code=201,
         )
 
-        yield self.bsp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
+        await self.bsp._got_event(('builds', 20, 'new'), build)  # type: ignore[arg-type]
 
         build['complete'] = True
         build['results'] = SUCCESS
-        yield self.bsp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
+        await self.bsp._got_event(('builds', 20, 'finished'), build)  # type: ignore[arg-type]
 
 
 class TestBitbucketStatusPushConfig(ConfigErrorsMixin, unittest.TestCase):
@@ -390,14 +376,13 @@ class TestBitbucketStatusPushConfig(ConfigErrorsMixin, unittest.TestCase):
 
 
 class TestBitbucketStatusPushRepoParsing(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
         self.bsp = BitbucketStatusPush(Interpolate('key'), Interpolate('secret'))
-        yield self.bsp.setServiceParent(self.master)
-        yield self.bsp.startService()
+        await self.bsp.setServiceParent(self.master)
+        await self.bsp.startService()
         self.addCleanup(self.bsp.stopService)
 
     def parse(self, repourl: str) -> tuple[str, ...]:

@@ -37,7 +37,12 @@ log = Logger()
 
 @implementer(IHttpResponse)
 class ResponseWrapper:
-    def __init__(self, code: int, content: str | None = None, url: str | None = None) -> None:
+    def __init__(
+        self,
+        code: int,
+        content: str | bytes | None = None,
+        url: str | None = None,
+    ) -> None:
         self._content = content
         self._code = code
         self._url = url
@@ -129,7 +134,7 @@ class HTTPClientService(service.SharedService):
         data: Any = None,
         json: Any = None,
         code: int = 200,
-        content: str | None = None,
+        content: str | bytes | None = None,
         content_json: Any = None,
         files: Any = None,
         verify: Any = None,

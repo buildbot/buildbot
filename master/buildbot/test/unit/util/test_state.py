@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.fake import fakemaster
@@ -27,7 +26,6 @@ from buildbot.util import state
 
 if TYPE_CHECKING:
     from buildbot.test.fake.fakemaster import FakeMaster
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeObject(state.StateMixin):
@@ -40,41 +38,35 @@ class FakeObject(state.StateMixin):
 class TestStateMixin(TestReactorMixin, StateTestMixin, unittest.TestCase):
     OBJECTID = 19
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.object = FakeObject(self.master)
 
-    @defer.inlineCallbacks
-    def test_getState(self) -> InlineCallbacksType[None]:
-        yield self.set_fake_state(self.object, 'fav_color', ['red', 'purple'])
-        res = yield self.object.getState('fav_color')
+    async def test_getState(self) -> None:
+        await self.set_fake_state(self.object, 'fav_color', ['red', 'purple'])
+        res = await self.object.getState('fav_color')
 
         self.assertEqual(res, ['red', 'purple'])
 
-    @defer.inlineCallbacks
-    def test_getState_default(self) -> InlineCallbacksType[None]:
-        res = yield self.object.getState('fav_color', 'black')
+    async def test_getState_default(self) -> None:
+        res = await self.object.getState('fav_color', 'black')
 
         self.assertEqual(res, 'black')
 
-    @defer.inlineCallbacks
-    def test_getState_KeyError(self) -> InlineCallbacksType[None]:
-        yield self.set_fake_state(self.object, 'fav_color', ['red', 'purple'])
+    async def test_getState_KeyError(self) -> None:
+        await self.set_fake_state(self.object, 'fav_color', ['red', 'purple'])
         with self.assertRaises(KeyError):
-            yield self.object.getState('fav_book')
+            await self.object.getState('fav_book')
         self.flushLoggedErrors(KeyError)
 
-    @defer.inlineCallbacks
-    def test_setState(self) -> InlineCallbacksType[None]:
-        yield self.object.setState('y', 14)
+    async def test_setState(self) -> None:
+        await self.object.setState('y', 14)
 
-        yield self.assert_state_by_class('fake-name', 'FakeObject', y=14)
+        await self.assert_state_by_class('fake-name', 'FakeObject', y=14)
 
-    @defer.inlineCallbacks
-    def test_setState_existing(self) -> InlineCallbacksType[None]:
-        yield self.set_fake_state(self.object, 'x', 13)
-        yield self.object.setState('x', 14)
+    async def test_setState_existing(self) -> None:
+        await self.set_fake_state(self.object, 'x', 13)
+        await self.object.setState('x', 14)
 
-        yield self.assert_state_by_class('fake-name', 'FakeObject', x=14)
+        await self.assert_state_by_class('fake-name', 'FakeObject', x=14)

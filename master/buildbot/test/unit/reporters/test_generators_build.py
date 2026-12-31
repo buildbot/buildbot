@@ -22,7 +22,6 @@ from unittest.mock import Mock
 from unittest.mock import patch
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process.results import SUCCESS
@@ -39,26 +38,23 @@ from buildbot.warnings import DeprecatedApiWarning
 if TYPE_CHECKING:
     from buildbot.data.buildsets import BuildSetData
     from buildbot.reporters.utils import ReportBuild
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, ReporterTestMixin):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_reporter_test()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
-    @defer.inlineCallbacks
-    def insert_build_finished_get_props(
+    async def insert_build_finished_get_props(
         self,
         results: int | None,
         add_logs: list[str] | bool | None = None,
         want_logs_content: bool | list[str] = False,
         **kwargs: Any,
-    ) -> InlineCallbacksType[dict[str, Any]]:
-        build = yield self.insert_build_finished(results, **kwargs)
-        yield utils.getDetailsForBuild(
+    ) -> ReportBuild:
+        build = await self.insert_build_finished(results, **kwargs)
+        await utils.getDetailsForBuild(
             self.master,
             build,
             want_properties=True,
@@ -67,8 +63,7 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
         )
         return build
 
-    @defer.inlineCallbacks
-    def setup_generator(
+    async def setup_generator(
         self,
         results: int | None = SUCCESS,
         message: dict[str, Any] | None = None,
@@ -76,7 +71,7 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
         add_logs: list[str] | bool | None = None,
         want_logs_content: bool | list[str] = False,
         **kwargs: Any,
-    ) -> InlineCallbacksType[tuple[BuildStatusGenerator, ReportBuild, BuildSetData]]:
+    ) -> tuple[BuildStatusGenerator, ReportBuild, BuildSetData]:
         if message is None:
             message = {
                 "body": "body",
@@ -87,10 +82,10 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
         if db_args is None:
             db_args = {}
 
-        build = yield self.insert_build_finished_get_props(
+        build = await self.insert_build_finished_get_props(
             results, want_logs_content=want_logs_content, add_logs=add_logs, **db_args
         )
-        buildset = yield self.get_inserted_buildset()
+        buildset = await self.get_inserted_buildset()
 
         g = BuildStatusGenerator(add_logs=add_logs, **kwargs)
 
@@ -100,32 +95,29 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
 
         return g, build, buildset
 
-    @defer.inlineCallbacks
-    def build_message(
+    async def build_message(
         self, g: BuildStatusGenerator, build: ReportBuild, results: int | None = SUCCESS
-    ) -> InlineCallbacksType[Any]:
+    ) -> Any:
         reporter = Mock()
         reporter.getResponsibleUsersForBuild.return_value = []
 
-        report = yield g.build_message(g.formatter, self.master, reporter, build)
+        report = await g.build_message(g.formatter, self.master, reporter, build)
         return report
 
-    @defer.inlineCallbacks
-    def generate(
+    async def generate(
         self, g: BuildStatusGenerator, key: tuple[str, ...], build: ReportBuild
-    ) -> InlineCallbacksType[Any]:
+    ) -> Any:
         reporter = Mock()
         reporter.getResponsibleUsersForBuild.return_value = []
 
-        report = yield g.generate(self.master, reporter, key, build)
+        report = await g.generate(self.master, reporter, key, build)
         return report
 
-    @defer.inlineCallbacks
-    def test_build_message_nominal(self) -> InlineCallbacksType[None]:
-        g, build, buildset = yield self.setup_generator(mode=("change",))
-        report = yield self.build_message(g, build)
+    async def test_build_message_nominal(self) -> None:
+        g, build, buildset = await self.setup_generator(mode=("change",))
+        report = await self.build_message(g, build)
 
-        g.formatter.format_message_for_build.assert_called_with(
+        g.formatter.format_message_for_build.assert_called_with(  # type: ignore[attr-defined]
             self.master, build, is_buildset=False, mode=('change',), users=[]
         )
 
@@ -145,12 +137,11 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
             },
         )
 
-    @defer.inlineCallbacks
-    def test_build_message_no_result(self) -> InlineCallbacksType[None]:
-        g, build, buildset = yield self.setup_generator(results=None, mode=("change",))
-        report = yield self.build_message(g, build, results=None)
+    async def test_build_message_no_result(self) -> None:
+        g, build, buildset = await self.setup_generator(results=None, mode=("change",))
+        report = await self.build_message(g, build, results=None)
 
-        g.formatter.format_message_for_build.assert_called_with(
+        g.formatter.format_message_for_build.assert_called_with(  # type: ignore[attr-defined]
             self.master, build, is_buildset=False, mode=('change',), users=[]
         )
 
@@ -170,8 +161,7 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
             },
         )
 
-    @defer.inlineCallbacks
-    def test_build_message_no_result_formatter_no_subject(self) -> InlineCallbacksType[None]:
+    async def test_build_message_no_result_formatter_no_subject(self) -> None:
         message = {
             "body": "body",
             "type": "text",
@@ -179,12 +169,12 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
             "extra_info": None,
         }
 
-        g, build, buildset = yield self.setup_generator(
+        g, build, buildset = await self.setup_generator(
             results=None, message=message, mode=("change",)
         )
-        report = yield self.build_message(g, build, results=None)
+        report = await self.build_message(g, build, results=None)
 
-        g.formatter.format_message_for_build.assert_called_with(
+        g.formatter.format_message_for_build.assert_called_with(  # type: ignore[attr-defined]
             self.master, build, is_buildset=False, mode=('change',), users=[]
         )
 
@@ -204,32 +194,29 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
             },
         )
 
-    @defer.inlineCallbacks
-    def test_build_message_addLogs(self) -> InlineCallbacksType[None]:
+    async def test_build_message_addLogs(self) -> None:
         with assertProducesWarnings(
             DeprecatedApiWarning,
             message_pattern=".*argument add_logs have been deprecated.*",
         ):
-            g, build, _ = yield self.setup_generator(mode=("change",), add_logs=True)
-        report = yield self.build_message(g, build)
+            g, build, _ = await self.setup_generator(mode=("change",), add_logs=True)
+        report = await self.build_message(g, build)
 
         self.assertEqual(report['logs'][0]['logid'], 60)
         self.assertIn("log with", report['logs'][0]['content']['content'])
 
-    @defer.inlineCallbacks
-    def test_build_message_want_logs_content(self) -> InlineCallbacksType[None]:
-        g, build, _ = yield self.setup_generator(mode=("change",), want_logs_content=True)
-        report = yield self.build_message(g, build)
+    async def test_build_message_want_logs_content(self) -> None:
+        g, build, _ = await self.setup_generator(mode=("change",), want_logs_content=True)
+        report = await self.build_message(g, build)
 
         self.assertEqual(report['logs'][0]['logid'], 60)
         self.assertIn("log with", report['logs'][0]['content']['content'])
 
-    @defer.inlineCallbacks
-    def test_build_message_add_patch(self) -> InlineCallbacksType[None]:
-        g, build, _ = yield self.setup_generator(
+    async def test_build_message_add_patch(self) -> None:
+        g, build, _ = await self.setup_generator(
             mode=("change",), add_patch=True, db_args={"insert_patch": True}
         )
-        report = yield self.build_message(g, build)
+        report = await self.build_message(g, build)
 
         patch_dict = {
             'author': 'him@foo',
@@ -241,18 +228,16 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
         }
         self.assertEqual(report['patches'], [patch_dict])
 
-    @defer.inlineCallbacks
-    def test_build_message_add_patch_no_patch(self) -> InlineCallbacksType[None]:
-        g, build, _ = yield self.setup_generator(
+    async def test_build_message_add_patch_no_patch(self) -> None:
+        g, build, _ = await self.setup_generator(
             mode=("change",), add_patch=True, db_args={'insert_patch': False}
         )
-        report = yield self.build_message(g, build)
+        report = await self.build_message(g, build)
         self.assertEqual(report['patches'], [])
 
-    @defer.inlineCallbacks
-    def test_generate_finished(self) -> InlineCallbacksType[None]:
-        g, build, buildset = yield self.setup_generator()
-        report = yield self.generate(g, ('builds', '123', 'finished'), build)
+    async def test_generate_finished(self) -> None:
+        g, build, buildset = await self.setup_generator()
+        report = await self.generate(g, ('builds', '123', 'finished'), build)
 
         self.assertEqual(
             report,
@@ -282,17 +267,15 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
         self.assertIsNotNone(report)
         self.assertEqual(build['properties']['scheduler'][0], 'checkin')
 
-    @defer.inlineCallbacks
-    def test_generate_finished_non_matching_builder(self) -> InlineCallbacksType[None]:
-        g, build, _ = yield self.setup_generator(builders=['non-matched'])
-        report = yield self.generate(g, ('builds', '123', 'finished'), build)
+    async def test_generate_finished_non_matching_builder(self) -> None:
+        g, build, _ = await self.setup_generator(builders=['non-matched'])
+        report = await self.generate(g, ('builds', '123', 'finished'), build)
 
         self.assertIsNone(report)
 
-    @defer.inlineCallbacks
-    def test_generate_finished_non_matching_result(self) -> InlineCallbacksType[None]:
-        g, build, _ = yield self.setup_generator(mode=('failing',))
-        report = yield self.generate(g, ('builds', '123', 'finished'), build)
+    async def test_generate_finished_non_matching_result(self) -> None:
+        g, build, _ = await self.setup_generator(mode=('failing',))
+        report = await self.generate(g, ('builds', '123', 'finished'), build)
 
         self.assertIsNone(report)
 
@@ -313,12 +296,11 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
         self.assertIsNone(report)
         self.assertEqual([c.args[0] for c in data_get.call_args_list], filter_paths)
 
-    @defer.inlineCallbacks
-    def test_generate_new(self) -> InlineCallbacksType[None]:
-        g, build, buildset = yield self.setup_generator(
+    async def test_generate_new(self) -> None:
+        g, build, buildset = await self.setup_generator(
             results=None, mode=("failing",), report_new=True
         )
-        report = yield self.generate(g, ('builds', '123', 'new'), build)
+        report = await self.generate(g, ('builds', '123', 'new'), build)
 
         self.assertEqual(
             report,
@@ -342,22 +324,20 @@ class TestBuildStartEndGenerator(
 ):
     all_messages = ('failing', 'passing', 'warnings', 'exception', 'cancelled')
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_reporter_test()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
-    @defer.inlineCallbacks
-    def insert_build_finished_get_props(
+    async def insert_build_finished_get_props(
         self,
         results: int | None,
         add_logs: list[str] | bool | None = None,
         want_logs_content: bool | list[str] = False,
         **kwargs: Any,
-    ) -> InlineCallbacksType[ReportBuild]:
-        build = yield self.insert_build_finished(results, **kwargs)
-        yield utils.getDetailsForBuild(
+    ) -> ReportBuild:
+        build = await self.insert_build_finished(results, **kwargs)
+        await utils.getDetailsForBuild(
             self.master,
             build,
             want_properties=True,
@@ -417,37 +397,34 @@ class TestBuildStartEndGenerator(
 
         return g
 
-    @defer.inlineCallbacks
-    def build_message(
+    async def build_message(
         self,
         g: BuildStartEndStatusGenerator,
         build: ReportBuild,
         results: int | None = SUCCESS,
-    ) -> InlineCallbacksType[Any]:
+    ) -> Any:
         reporter = Mock()
         reporter.getResponsibleUsersForBuild.return_value = []
 
-        report = yield g.build_message(g.start_formatter, self.master, reporter, build)
+        report = await g.build_message(g.start_formatter, self.master, reporter, build)
         return report
 
-    @defer.inlineCallbacks
-    def generate(
+    async def generate(
         self, g: BuildStartEndStatusGenerator, key: tuple[str, ...], build: ReportBuild
-    ) -> InlineCallbacksType[Any]:
+    ) -> Any:
         reporter = Mock()
         reporter.getResponsibleUsersForBuild.return_value = []
 
-        report = yield g.generate(self.master, reporter, key, build)
+        report = await g.generate(self.master, reporter, key, build)
         return report
 
-    @defer.inlineCallbacks
-    def test_build_message_start(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator()
-        build = yield self.insert_build_finished_get_props(SUCCESS)
-        buildset = yield self.get_inserted_buildset()
-        report = yield self.build_message(g, build)
+    async def test_build_message_start(self) -> None:
+        g = self.setup_generator()
+        build = await self.insert_build_finished_get_props(SUCCESS)
+        buildset = await self.get_inserted_buildset()
+        report = await self.build_message(g, build)
 
-        g.start_formatter.format_message_for_build.assert_called_with(
+        g.start_formatter.format_message_for_build.assert_called_with(  # type: ignore[attr-defined]
             self.master, build, is_buildset=False, mode=self.all_messages, users=[]
         )
 
@@ -467,15 +444,14 @@ class TestBuildStartEndGenerator(
             },
         )
 
-    @defer.inlineCallbacks
-    def test_build_message_start_no_result(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator(results=None)
-        build = yield self.insert_build_new()
-        buildset = yield self.get_inserted_buildset()
+    async def test_build_message_start_no_result(self) -> None:
+        g = self.setup_generator(results=None)
+        build = await self.insert_build_new()
+        buildset = await self.get_inserted_buildset()
         build["buildset"] = buildset
-        report = yield self.build_message(g, build, results=None)
+        report = await self.build_message(g, build, results=None)
 
-        g.start_formatter.format_message_for_build.assert_called_with(
+        g.start_formatter.format_message_for_build.assert_called_with(  # type: ignore[attr-defined]
             self.master, build, is_buildset=False, mode=self.all_messages, users=[]
         )
 
@@ -505,51 +481,46 @@ class TestBuildStartEndGenerator(
         self.assertIsNone(report)
         self.assertEqual([c.args[0] for c in data_get.call_args_list], [('builders', 79)])
 
-    @defer.inlineCallbacks
-    def test_is_message_needed_ignores_unspecified_tags(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(SUCCESS)
+    async def test_is_message_needed_ignores_unspecified_tags(self) -> None:
+        build = await self.insert_build_finished_get_props(SUCCESS)
 
         # force tags
         build['builder']['tags'] = ['tag']
         g = BuildStartEndStatusGenerator(tags=['not_existing_tag'])
         self.assertFalse(g.is_message_needed_by_props(build))
 
-    @defer.inlineCallbacks
-    def test_is_message_needed_tags(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(SUCCESS)
+    async def test_is_message_needed_tags(self) -> None:
+        build = await self.insert_build_finished_get_props(SUCCESS)
 
         # force tags
         build['builder']['tags'] = ['tag']
         g = BuildStartEndStatusGenerator(tags=['tag'])
         self.assertTrue(g.is_message_needed_by_props(build))
 
-    @defer.inlineCallbacks
-    def test_build_message_add_logs(self) -> InlineCallbacksType[None]:
+    async def test_build_message_add_logs(self) -> None:
         with assertProducesWarnings(
             DeprecatedApiWarning,
             message_pattern=".*argument add_logs have been deprecated.*",
         ):
-            g = yield self.setup_generator(add_logs=True)
-        build = yield self.insert_build_finished_get_props(SUCCESS, add_logs=True)
-        report = yield self.build_message(g, build)
+            g = self.setup_generator(add_logs=True)
+        build = await self.insert_build_finished_get_props(SUCCESS, add_logs=True)
+        report = await self.build_message(g, build)
 
         self.assertEqual(report['logs'][0]['logid'], 60)
         self.assertIn("log with", report['logs'][0]['content']['content'])
 
-    @defer.inlineCallbacks
-    def test_build_message_want_logs_content(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator(want_logs_content=True)
-        build = yield self.insert_build_finished_get_props(SUCCESS, want_logs_content=True)
-        report = yield self.build_message(g, build)
+    async def test_build_message_want_logs_content(self) -> None:
+        g = self.setup_generator(want_logs_content=True)
+        build = await self.insert_build_finished_get_props(SUCCESS, want_logs_content=True)
+        report = await self.build_message(g, build)
 
         self.assertEqual(report['logs'][0]['logid'], 60)
         self.assertIn("log with", report['logs'][0]['content']['content'])
 
-    @defer.inlineCallbacks
-    def test_build_message_add_patch(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator(add_patch=True)
-        build = yield self.insert_build_finished_get_props(SUCCESS, insert_patch=True)
-        report = yield self.build_message(g, build)
+    async def test_build_message_add_patch(self) -> None:
+        g = self.setup_generator(add_patch=True)
+        build = await self.insert_build_finished_get_props(SUCCESS, insert_patch=True)
+        report = await self.build_message(g, build)
 
         patch_dict = {
             'author': 'him@foo',
@@ -561,19 +532,17 @@ class TestBuildStartEndGenerator(
         }
         self.assertEqual(report['patches'], [patch_dict])
 
-    @defer.inlineCallbacks
-    def test_build_message_add_patch_no_patch(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator(add_patch=True)
-        build = yield self.insert_build_finished_get_props(SUCCESS, insert_patch=False)
-        report = yield self.build_message(g, build)
+    async def test_build_message_add_patch_no_patch(self) -> None:
+        g = self.setup_generator(add_patch=True)
+        build = await self.insert_build_finished_get_props(SUCCESS, insert_patch=False)
+        report = await self.build_message(g, build)
         self.assertEqual(report['patches'], [])
 
-    @defer.inlineCallbacks
-    def test_generate_new(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator()
-        build = yield self.insert_build_new()
-        buildset = yield self.get_inserted_buildset()
-        report = yield self.generate(g, ('builds', '123', 'new'), build)
+    async def test_generate_new(self) -> None:
+        g = self.setup_generator()
+        build = await self.insert_build_new()
+        buildset = await self.get_inserted_buildset()
+        report = await self.generate(g, ('builds', '123', 'new'), build)
 
         self.assertEqual(
             report,
@@ -591,12 +560,11 @@ class TestBuildStartEndGenerator(
             },
         )
 
-    @defer.inlineCallbacks
-    def test_generate_finished(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator()
-        build = yield self.insert_build_finished_get_props(SUCCESS)
-        buildset = yield self.get_inserted_buildset()
-        report = yield self.generate(g, ('builds', '123', 'finished'), build)
+    async def test_generate_finished(self) -> None:
+        g = self.setup_generator()
+        build = await self.insert_build_finished_get_props(SUCCESS)
+        buildset = await self.get_inserted_buildset()
+        report = await self.generate(g, ('builds', '123', 'finished'), build)
 
         self.assertEqual(
             report,
@@ -614,11 +582,10 @@ class TestBuildStartEndGenerator(
             },
         )
 
-    @defer.inlineCallbacks
-    def test_generate_none(self) -> InlineCallbacksType[None]:
-        g = yield self.setup_generator(builders=['other builder'])
-        build = yield self.insert_build_new()
-        build["buildset"] = yield self.get_inserted_buildset()
-        report = yield self.generate(g, ('builds', '123', 'new'), build)
+    async def test_generate_none(self) -> None:
+        g = self.setup_generator(builders=['other builder'])
+        build = await self.insert_build_new()
+        build["buildset"] = await self.get_inserted_buildset()
+        report = await self.generate(g, ('builds', '123', 'new'), build)
 
         self.assertIsNone(report, None)

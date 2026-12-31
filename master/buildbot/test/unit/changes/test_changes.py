@@ -18,18 +18,13 @@ from __future__ import annotations
 import pprint
 import re
 import textwrap
-from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.changes import changes
 from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class Change(TestReactorMixin, unittest.TestCase):
@@ -58,10 +53,9 @@ class Change(TestReactorMixin, unittest.TestCase):
         fakedb.ChangeUser(changeid=23, uid=27),
     ]
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.change23 = changes.Change(**{  # type: ignore[arg-type]
             "category": 'devel',
             "repository": 'git://warner',
@@ -113,14 +107,13 @@ class Change(TestReactorMixin, unittest.TestCase):
         })
         self.change25.number = 25
 
-    @defer.inlineCallbacks
-    def test_fromChdict(self) -> InlineCallbacksType[None]:
+    async def test_fromChdict(self) -> None:
         # get a real honest-to-goodness chdict from the fake db
-        yield self.master.db.insert_test_data(self.change23_rows)
-        chdict = yield self.master.db.changes.getChange(23)
+        await self.master.db.insert_test_data(self.change23_rows)
+        chdict = await self.master.db.changes.getChange(23)
 
         exp = self.change23
-        got = yield changes.Change.fromChdict(self.master, chdict)
+        got = await changes.Change.fromChdict(self.master, chdict)
 
         # compare
         ok = True

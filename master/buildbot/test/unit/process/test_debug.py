@@ -16,10 +16,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from unittest import mock
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.config.master import MasterConfig
@@ -27,9 +25,6 @@ from buildbot.process import debug
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util import service
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeManhole(service.AsyncService):
@@ -42,36 +37,35 @@ class TestDebugServices(TestReactorMixin, unittest.TestCase):
         self.master = mock.Mock(name='master')
         self.config = MasterConfig()
 
-    @defer.inlineCallbacks
-    def test_reconfigService_manhole(self) -> InlineCallbacksType[None]:
-        master = yield fakemaster.make_master(self)
+    async def test_reconfigService_manhole(self) -> None:
+        master = await fakemaster.make_master(self)
         ds = debug.DebugServices()
-        yield ds.setServiceParent(master)
-        yield master.startService()
+        await ds.setServiceParent(master)
+        await master.startService()
 
         # start off with no manhole
-        yield ds.reconfigServiceWithBuildbotConfig(self.config)
+        await ds.reconfigServiceWithBuildbotConfig(self.config)
 
         # set a manhole, fire it up
         self.config.manhole = manhole = FakeManhole()  # type: ignore[assignment]
-        yield ds.reconfigServiceWithBuildbotConfig(self.config)
+        await ds.reconfigServiceWithBuildbotConfig(self.config)
 
         self.assertTrue(manhole.running)
         self.assertIdentical(manhole.master, master)
 
         # unset it, see it stop
         self.config.manhole = None
-        yield ds.reconfigServiceWithBuildbotConfig(self.config)
+        await ds.reconfigServiceWithBuildbotConfig(self.config)
 
         self.assertFalse(manhole.running)
         self.assertIdentical(manhole.master, None)
 
         # re-start to test stopService
         self.config.manhole = manhole  # type: ignore[assignment]
-        yield ds.reconfigServiceWithBuildbotConfig(self.config)
+        await ds.reconfigServiceWithBuildbotConfig(self.config)
 
         # disown the service, and see that it unregisters
-        yield ds.disownServiceParent()
+        await ds.disownServiceParent()
 
         self.assertFalse(manhole.running)
         self.assertIdentical(manhole.master, None)

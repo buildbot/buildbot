@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from unittest import mock
 
 from twisted.internet import defer
@@ -24,9 +23,6 @@ from twisted.spread import pb
 from twisted.trial import unittest
 
 from buildbot.clients import usersclient
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestUsersClient(unittest.TestCase):
@@ -87,10 +83,9 @@ class TestUsersClient(unittest.TestCase):
             [host, port, called_with], [self.conn_host, self.conn_port, self.called_with]
         )
 
-    @defer.inlineCallbacks
-    def test_usersclient_info(self) -> InlineCallbacksType[None]:
+    async def test_usersclient_info(self) -> None:
         uc = usersclient.UsersClient('localhost', "user", "userpw", 1234)
-        yield uc.send(
+        await uc.send(
             'update', 'bb_user', 'hashed_bb_pass', None, [{'identifier': 'x', 'svn': 'x'}]
         )
 
@@ -106,10 +101,9 @@ class TestUsersClient(unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_usersclient_ids(self) -> InlineCallbacksType[None]:
+    async def test_usersclient_ids(self) -> None:
         uc = usersclient.UsersClient('localhost', "user", "userpw", 1234)
-        yield uc.send('remove', None, None, ['x'], None)
+        await uc.send('remove', None, None, ['x'], None)
 
         self.assertProcess(
             'localhost',

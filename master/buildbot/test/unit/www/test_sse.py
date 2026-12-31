@@ -17,10 +17,8 @@ from __future__ import annotations
 
 import datetime
 import json
-from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.reactor import TestReactorMixin
@@ -31,16 +29,12 @@ from buildbot.util import datetime2epoch
 from buildbot.util import unicode2bytes
 from buildbot.www import sse
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class EventResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = master = yield self.make_master(url=b'h:/a/b/')  # type: ignore[arg-type]
-        self.sse = sse.EventResource(master)
+        self.master = master = await self.make_master(url=b'h:/a/b/')  # type: ignore[arg-type]
+        self.sse = sse.EventResource(master)  # type: ignore[arg-type]
 
     def test_simpleapi(self) -> None:
         _ = self.render_resource(self.sse, b'/changes/*/*')

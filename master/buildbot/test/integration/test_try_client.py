@@ -38,17 +38,14 @@ if TYPE_CHECKING:
 
     from twisted.internet import protocol
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 # wait for some asynchronous result
-@defer.inlineCallbacks
-def waitFor(fn: Callable[[], bool | None]) -> InlineCallbacksType[None]:
+async def waitFor(fn: Callable[[], bool | None]) -> bool:
     while True:
-        res = yield fn()
+        res = fn()
         if res:
             return res
-        yield util.asyncSleep(0.01)
+        await util.asyncSleep(0.01)
 
 
 class Schedulers(RunMasterBase, www.RequiresWwwMixin):
@@ -111,8 +108,7 @@ class Schedulers(RunMasterBase, www.RequiresWwwMixin):
             jobdir.child(sub).createDirectory()
         return self.jobdir
 
-    @defer.inlineCallbacks
-    def setup_config(self, extra_config: dict[str, Any]) -> InlineCallbacksType[None]:
+    async def setup_config(self, extra_config: dict[str, Any]) -> None:
         c: dict[str, Any] = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.process import results  # noqa: PLC0415
@@ -138,19 +134,18 @@ class Schedulers(RunMasterBase, www.RequiresWwwMixin):
         # test wants to influence the config, but we still return a new config
         # each time
         c.update(extra_config)
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def startMaster(self, sch: trysched.TryBase) -> InlineCallbacksType[None]:
+    async def startMaster(self, sch: trysched.TryBase) -> None:
         extra_config = {
             'schedulers': [sch],
         }
         self.sch = sch
 
-        yield self.setup_config(extra_config)
+        await self.setup_config(extra_config)
 
         # wait until the scheduler is active
-        yield waitFor(lambda: self.sch.active)  # type: ignore[union-attr]
+        await waitFor(lambda: self.sch.active)  # type: ignore[union-attr]
 
         # and, for Try_Userpass, until it's registered its port
         if isinstance(self.sch, trysched.Try_Userpass):
@@ -162,18 +157,17 @@ class Schedulers(RunMasterBase, www.RequiresWwwMixin):
                 log.msg(f"Scheduler registered at port {self.serverPort}")
                 return True
 
-            yield waitFor(getSchedulerPort)
+            await waitFor(getSchedulerPort)
 
     def runClient(self, config: dict[str, Any]) -> defer.Deferred[Any]:
         self.clt = tryclient.Try(config)
         return self.clt.run_impl()
 
-    @defer.inlineCallbacks
-    def test_userpass_no_wait(self) -> InlineCallbacksType[None]:
-        yield self.startMaster(
+    async def test_userpass_no_wait(self) -> None:
+        await self.startMaster(
             trysched.Try_Userpass(name='try', builderNames=['a'], port=0, userpass=[('u', b'p')])  # type: ignore[arg-type, list-item]
         )
-        yield self.runClient({
+        await self.runClient({
             'connect': 'pb',
             'master': f'127.0.0.1:{self.serverPort}',
             'username': 'u',
@@ -189,15 +183,14 @@ class Schedulers(RunMasterBase, www.RequiresWwwMixin):
                 'not waiting for builds to finish',
             ],
         )
-        buildsets = yield self.master.db.buildsets.getBuildsets()
+        buildsets = await self.master.db.buildsets.getBuildsets()
         self.assertEqual(len(buildsets), 1)
 
-    @defer.inlineCallbacks
-    def test_userpass_wait(self) -> InlineCallbacksType[None]:
-        yield self.startMaster(
+    async def test_userpass_wait(self) -> None:
+        await self.startMaster(
             trysched.Try_Userpass(name='try', builderNames=['a'], port=0, userpass=[('u', b'p')])  # type: ignore[arg-type, list-item]
         )
-        yield self.runClient({
+        await self.runClient({
             'connect': 'pb',
             'master': f'127.0.0.1:{self.serverPort}',
             'username': 'u',
@@ -215,17 +208,16 @@ class Schedulers(RunMasterBase, www.RequiresWwwMixin):
                 'a: success (build successful)',
             ],
         )
-        buildsets = yield self.master.db.buildsets.getBuildsets()
+        buildsets = await self.master.db.buildsets.getBuildsets()
         self.assertEqual(len(buildsets), 1)
 
-    @defer.inlineCallbacks
-    def test_userpass_wait_bytes(self) -> InlineCallbacksType[None]:
+    async def test_userpass_wait_bytes(self) -> None:
         self.sourcestamp = tryclient.SourceStamp(branch=b'br', revision=b'rr', patch=(0, b'++--'))  # type: ignore[arg-type]
 
-        yield self.startMaster(
+        await self.startMaster(
             trysched.Try_Userpass(name='try', builderNames=['a'], port=0, userpass=[('u', b'p')])  # type: ignore[arg-type, list-item]
         )
-        yield self.runClient({
+        await self.runClient({
             'connect': 'pb',
             'master': f'127.0.0.1:{self.serverPort}',
             'username': 'u',
@@ -243,15 +235,14 @@ class Schedulers(RunMasterBase, www.RequiresWwwMixin):
                 'a: success (build successful)',
             ],
         )
-        buildsets = yield self.master.db.buildsets.getBuildsets()
+        buildsets = await self.master.db.buildsets.getBuildsets()
         self.assertEqual(len(buildsets), 1)
 
-    @defer.inlineCallbacks
-    def test_userpass_wait_dryrun(self) -> InlineCallbacksType[None]:
-        yield self.startMaster(
+    async def test_userpass_wait_dryrun(self) -> None:
+        await self.startMaster(
             trysched.Try_Userpass(name='try', builderNames=['a'], port=0, userpass=[('u', b'p')])  # type: ignore[arg-type, list-item]
         )
-        yield self.runClient({
+        await self.runClient({
             'connect': 'pb',
             'master': f'127.0.0.1:{self.serverPort}',
             'username': 'u',
@@ -275,15 +266,14 @@ class Schedulers(RunMasterBase, www.RequiresWwwMixin):
                 'All Builds Complete',
             ],
         )
-        buildsets = yield self.master.db.buildsets.getBuildsets()
+        buildsets = await self.master.db.buildsets.getBuildsets()
         self.assertEqual(len(buildsets), 0)
 
-    @defer.inlineCallbacks
-    def test_userpass_list_builders(self) -> InlineCallbacksType[None]:
-        yield self.startMaster(
+    async def test_userpass_list_builders(self) -> None:
+        await self.startMaster(
             trysched.Try_Userpass(name='try', builderNames=['a'], port=0, userpass=[('u', b'p')])  # type: ignore[arg-type, list-item]
         )
-        yield self.runClient({
+        await self.runClient({
             'connect': 'pb',
             'get-builder-names': True,
             'master': f'127.0.0.1:{self.serverPort}',
@@ -298,14 +288,13 @@ class Schedulers(RunMasterBase, www.RequiresWwwMixin):
                 'a',
             ],
         )
-        buildsets = yield self.master.db.buildsets.getBuildsets()
+        buildsets = await self.master.db.buildsets.getBuildsets()
         self.assertEqual(len(buildsets), 0)
 
-    @defer.inlineCallbacks
-    def test_jobdir_no_wait(self) -> InlineCallbacksType[None]:
+    async def test_jobdir_no_wait(self) -> None:
         jobdir = self.setupJobdir()
-        yield self.startMaster(trysched.Try_Jobdir(name='try', builderNames=['a'], jobdir=jobdir))
-        yield self.runClient({
+        await self.startMaster(trysched.Try_Jobdir(name='try', builderNames=['a'], jobdir=jobdir))
+        await self.runClient({
             'connect': 'ssh',
             'master': '127.0.0.1',
             'username': 'u',
@@ -321,14 +310,13 @@ class Schedulers(RunMasterBase, www.RequiresWwwMixin):
                 'not waiting for builds to finish',
             ],
         )
-        buildsets = yield self.master.db.buildsets.getBuildsets()
+        buildsets = await self.master.db.buildsets.getBuildsets()
         self.assertEqual(len(buildsets), 1)
 
-    @defer.inlineCallbacks
-    def test_jobdir_wait(self) -> InlineCallbacksType[None]:
+    async def test_jobdir_wait(self) -> None:
         jobdir = self.setupJobdir()
-        yield self.startMaster(trysched.Try_Jobdir(name='try', builderNames=['a'], jobdir=jobdir))
-        yield self.runClient({
+        await self.startMaster(trysched.Try_Jobdir(name='try', builderNames=['a'], jobdir=jobdir))
+        await self.runClient({
             'connect': 'ssh',
             'wait': True,
             'host': '127.0.0.1',
@@ -345,5 +333,5 @@ class Schedulers(RunMasterBase, www.RequiresWwwMixin):
                 'waiting for builds with ssh is not supported',
             ],
         )
-        buildsets = yield self.master.db.buildsets.getBuildsets()
+        buildsets = await self.master.db.buildsets.getBuildsets()
         self.assertEqual(len(buildsets), 1)

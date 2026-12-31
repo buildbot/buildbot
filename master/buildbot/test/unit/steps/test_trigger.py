@@ -40,10 +40,9 @@ from buildbot.test import fakedb
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.steps import TestBuildStepMixin
 from buildbot.test.util.interfaces import InterfaceTests
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
     _TriggeredWith = tuple[bool, Optional[list[dict[str, Any]]], dict[str, tuple[Any, str]]]
 
 
@@ -150,19 +149,19 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.setup_test_reactor()
         return self.setup_test_build_step()
 
-    @defer.inlineCallbacks
-    def setup_step(  # type: ignore[override]
+    @async_to_deferred
+    async def setup_step(  # type: ignore[override]
         self,
         step: trigger.Trigger,
         sourcestampsInBuild: list[FakeSourceStamp] | None = None,
         gotRevisionsInBuild: dict[str, int] | None = None,
         *args: Any,
         **kwargs: Any,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         sourcestamps = sourcestampsInBuild or []
         got_revisions = gotRevisionsInBuild or {}
 
-        yield super().setup_step(step, *args, **kwargs)
+        super().setup_step(step, *args, **kwargs)
 
         # This step reaches deeply into a number of parts of Buildbot.  That
         # should be fixed!
@@ -172,12 +171,12 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.build.builder.botmaster = m.botmaster
         self.build.conn = object()  # type: ignore[attr-defined]
         m.config.buildbotURL = "baseurl/"
-        m.scheduler_manager = FakeSchedulerManager()
+        m.scheduler_manager = FakeSchedulerManager()  # type: ignore[attr-defined]
 
         self.scheduler_a = a = FakeTriggerable(name='a')
         self.scheduler_b = b = FakeTriggerable(name='b')
         self.scheduler_c = c = FakeTriggerable(name='c')
-        m.scheduler_manager.namedServices = {"a": a, "b": b, "c": c}
+        m.scheduler_manager.namedServices = {"a": a, "b": b, "c": c}  # type: ignore[attr-defined]
         a.master = b.master = c.master = m
 
         a.brids = {77: 11}
@@ -197,7 +196,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
                 builderid=builderid,
             )
 
-        yield m.db.insert_test_data([
+        await m.db.insert_test_data([
             fakedb.Builder(id=77, name='A'),
             fakedb.Builder(id=78, name='B'),
             fakedb.Builder(id=79, name='C1'),
@@ -234,13 +233,13 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.exp_c_trigger: _TriggeredWith | None = None
         self.exp_added_urls: list[tuple[str, str]] = []
 
-    @defer.inlineCallbacks
-    def run_step(self, results_dict: dict[int, int] | None = None) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def run_step(self, results_dict: dict[int, int] | None = None) -> None:
         if results_dict is None:
             results_dict = {}
         if self.get_nth_step(0).waitForFinish:  # type: ignore[attr-defined]
             for i in [11, 22, 33, 44]:
-                yield self.master.db.builds.finishBuild(
+                await self.master.db.builds.finishBuild(
                     BRID_TO_BID(i), results_dict.get(i, SUCCESS)
                 )
         d = super().run_step()
@@ -251,20 +250,20 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         else:
             self.assertTrue(d.called)
 
-        yield d
+        await d
         self.assertEqual(self.scheduler_a.triggered_with, self.exp_a_trigger)
         self.assertEqual(self.scheduler_b.triggered_with, self.exp_b_trigger)
         self.assertEqual(self.scheduler_c.triggered_with, self.exp_c_trigger)
 
         # check the URLs
-        step_data = yield self.master.data.get(('steps', self.get_nth_step(0).stepid))
+        step_data = await self.master.data.get(('steps', self.get_nth_step(0).stepid))  # type: ignore[arg-type]
         step_urls = [(url['name'], url['url']) for url in step_data['urls']]
         self.assertEqual(step_urls, sorted(self.exp_added_urls))
 
         # pause run_step's completion until after any other callLater's are done
         d = defer.Deferred()
         reactor.callLater(0, d.callback, None)  # type: ignore[attr-defined]
-        yield d
+        await d
 
     def expectTriggeredWith(
         self,
@@ -340,45 +339,40 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
                 schedulerNames=['c'], sourceStamps=[{"x": 1}, {"x": 2}], alwaysUseLatest=True
             )
 
-    @defer.inlineCallbacks
-    def test_simple(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['a'], sourceStamp={}))
+    async def test_simple(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], sourceStamp={}))
         self.expect_outcome(result=SUCCESS, state_string='triggered a')
         self.expectTriggeredWith(a=(False, [], {}))
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_simple_failure(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['a']))
+    async def test_simple_failure(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a']))
         self.scheduler_a.result = FAILURE
         # not waitForFinish, so trigger step succeeds even though the build
         # didn't fail
         self.expect_outcome(result=SUCCESS, state_string='triggered a')
         self.expectTriggeredWith(a=(False, [], {}))
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_simple_exception(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['a']))
+    async def test_simple_exception(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a']))
         self.scheduler_a.exception = True
         self.expect_outcome(result=SUCCESS, state_string='triggered a')
         self.expectTriggeredWith(a=(False, [], {}))
-        yield self.run_step()
+        await self.run_step()
 
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
 
-    @defer.inlineCallbacks
-    def test_bogus_scheduler(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['a', 'x']))
+    async def test_bogus_scheduler(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a', 'x']))
         # bogus scheduler is an exception, not a failure (don't blame the patch)
         self.expect_outcome(result=EXCEPTION)
         self.expectTriggeredWith(a=None)  # a is not triggered!
-        yield self.run_step()
+        await self.run_step()
         self.flushLoggedErrors(ValueError)
 
-    @defer.inlineCallbacks
-    def test_updateSourceStamp(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_updateSourceStamp(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['a'], updateSourceStamp=True),
             sourcestampsInBuild=[FakeSourceStamp(codebase='', repository='x', revision=11111)],
             gotRevisionsInBuild={'': 23456},
@@ -387,11 +381,10 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expectTriggeredWith(
             a=(False, [{'codebase': '', 'repository': 'x', 'revision': 23456}], {})
         )
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_updateSourceStamp_no_got_revision(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_updateSourceStamp_no_got_revision(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['a'], updateSourceStamp=True),
             sourcestampsInBuild=[FakeSourceStamp(codebase='', repository='x', revision=11111)],
         )
@@ -404,11 +397,10 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
                 {},
             )
         )
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_not_updateSourceStamp(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_not_updateSourceStamp(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['a'], updateSourceStamp=False),
             sourcestampsInBuild=[FakeSourceStamp(codebase='', repository='x', revision=11111)],
             gotRevisionsInBuild={'': 23456},
@@ -417,11 +409,10 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expectTriggeredWith(
             a=(False, [{'codebase': '', 'repository': 'x', 'revision': 11111}], {})
         )
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_updateSourceStamp_multiple_repositories(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_updateSourceStamp_multiple_repositories(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['a'], updateSourceStamp=True),
             sourcestampsInBuild=[
                 FakeSourceStamp(codebase='cb1', revision='12345'),
@@ -437,11 +428,10 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
                 {},
             )
         )
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_updateSourceStamp_prop_false(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_updateSourceStamp_prop_false(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['a'], updateSourceStamp=properties.Property('usess')),
             sourcestampsInBuild=[FakeSourceStamp(codebase='', repository='x', revision=11111)],
             gotRevisionsInBuild={'': 23456},
@@ -452,11 +442,10 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expectTriggeredWith(
             a=(False, [{'codebase': '', 'repository': 'x', 'revision': 11111}], {})
         )
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_updateSourceStamp_prop_true(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_updateSourceStamp_prop_true(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['a'], updateSourceStamp=properties.Property('usess')),
             sourcestampsInBuild=[FakeSourceStamp(codebase='', repository='x', revision=11111)],
             gotRevisionsInBuild={'': 23456},
@@ -467,22 +456,20 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expectTriggeredWith(
             a=(False, [{'codebase': '', 'repository': 'x', 'revision': 23456}], {})
         )
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_alwaysUseLatest(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_alwaysUseLatest(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['b'], alwaysUseLatest=True),
             sourcestampsInBuild=[FakeSourceStamp(codebase='', repository='x', revision=11111)],
         )
         self.expect_outcome(result=SUCCESS)
         # Do not pass setid
         self.expectTriggeredWith(b=(False, [], {}))
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_alwaysUseLatest_prop_false(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_alwaysUseLatest_prop_false(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['b'], alwaysUseLatest=properties.Property('aul')),
             sourcestampsInBuild=[FakeSourceStamp(codebase='', repository='x', revision=11111)],
         )
@@ -492,11 +479,10 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expectTriggeredWith(
             b=(False, [{'codebase': '', 'repository': 'x', 'revision': 11111}], {})
         )
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_alwaysUseLatest_prop_true(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_alwaysUseLatest_prop_true(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['b'], alwaysUseLatest=properties.Property('aul')),
             sourcestampsInBuild=[FakeSourceStamp(codebase='', repository='x', revision=11111)],
         )
@@ -504,24 +490,22 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expect_outcome(result=SUCCESS)
         # didn't use latest
         self.expectTriggeredWith(b=(False, [], {}))
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_sourceStamp(self) -> InlineCallbacksType[None]:
+    async def test_sourceStamp(self) -> None:
         ss = {"revision": 9876, "branch": 'dev'}
-        yield self.setup_step(trigger.Trigger(schedulerNames=['b'], sourceStamp=ss))
+        await self.setup_step(trigger.Trigger(schedulerNames=['b'], sourceStamp=ss))
         self.expect_outcome(result=SUCCESS)
         self.expectTriggeredWith(b=(False, [ss], {}))
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_set_of_sourceStamps(self) -> InlineCallbacksType[None]:
+    async def test_set_of_sourceStamps(self) -> None:
         ss1 = {"codebase": 'cb1', "repository": 'r1', "revision": 9876, "branch": 'dev'}
         ss2 = {"codebase": 'cb2', "repository": 'r2', "revision": 5432, "branch": 'dev'}
-        yield self.setup_step(trigger.Trigger(schedulerNames=['b'], sourceStamps=[ss1, ss2]))
+        await self.setup_step(trigger.Trigger(schedulerNames=['b'], sourceStamps=[ss1, ss2]))
         self.expect_outcome(result=SUCCESS)
         self.expectTriggeredWith(b=(False, [ss1, ss2], {}))
-        yield self.run_step()
+        await self.run_step()
 
     async def test_sourceStamps_sorted_by_codebase(self) -> None:
         ss1, ss2, ss3 = ({'codebase': f'cb{i}', 'revision': i} for i in (1, 2, 3))
@@ -554,29 +538,27 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         await self.run_step()
         self.assertEqual(len(self.flushLoggedErrors(AssertionError)), 1)
 
-    @defer.inlineCallbacks
-    def test_set_of_sourceStamps_override_build(self) -> InlineCallbacksType[None]:
+    async def test_set_of_sourceStamps_override_build(self) -> None:
         ss1 = {"codebase": 'cb1', "repository": 'r1', "revision": 9876, "branch": 'dev'}
         ss2 = {"codebase": 'cb2', "repository": 'r2', "revision": 5432, "branch": 'dev'}
         ss3 = FakeSourceStamp(codebase='cb3', repository='r3', revision=1234, branch='dev')
         ss4 = FakeSourceStamp(codebase='cb4', repository='r4', revision=2345, branch='dev')
-        yield self.setup_step(
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['b'], sourceStamps=[ss1, ss2]),
             sourcestampsInBuild=[ss3, ss4],
         )
         self.expect_outcome(result=SUCCESS)
         self.expectTriggeredWith(b=(False, [ss1, ss2], {}))
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_sourceStamp_prop(self) -> InlineCallbacksType[None]:
+    async def test_sourceStamp_prop(self) -> None:
         ss = {"revision": properties.Property('rev'), "branch": 'dev'}
-        yield self.setup_step(trigger.Trigger(schedulerNames=['b'], sourceStamp=ss))
+        await self.setup_step(trigger.Trigger(schedulerNames=['b'], sourceStamp=ss))
         self.build.setProperty('rev', 602, 'me')
         expected_ss = {"revision": 602, "branch": 'dev'}
         self.expect_outcome(result=SUCCESS)
         self.expectTriggeredWith(b=(False, [expected_ss], {}))
-        yield self.run_step()
+        await self.run_step()
 
     async def test_waitForFinish_false_trigger_exception(self) -> None:
         await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b']))
@@ -602,7 +584,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         await self.master.mq.wait_consumed()
         self.reactor.advance(1)
 
-        step_data = await self.master.data.get(('steps', self.get_nth_step(0).stepid))
+        step_data = await self.master.data.get(('steps', self.get_nth_step(0).stepid))  # type: ignore[arg-type]
         step_urls = [(url['name'], url['url']) for url in step_data['urls']]
         self.assertIn(
             ('success: A #4011', 'baseurl/#/builders/77/builds/4011'),
@@ -610,13 +592,12 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         )
         self.assertEqual(step_data['state_string'], 'triggered a')
 
-    @defer.inlineCallbacks
-    def test_waitForFinish(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
+    async def test_waitForFinish(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
         self.expect_outcome(result=SUCCESS, state_string='triggered a, b, 2 successes')
         self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
         self.expectTriggeredLinks('a', 'b')
-        yield self.run_step()
+        await self.run_step()
 
     async def test_waitForFinish_waits_for_build_urls(self) -> None:
         # the buildset results may fire before the buildrequest 'complete' events are
@@ -629,34 +610,31 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expectTriggeredLinks('a', 'b')
         await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_waitForFinish_failure(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
+    async def test_waitForFinish_failure(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
         self.scheduler_a.result = FAILURE
         self.expect_outcome(result=FAILURE)
         self.expectTriggeredWith(a=(True, [], {}))
         self.expectTriggeredLinks('afailed')
-        yield self.run_step(results_dict={11: FAILURE})
+        await self.run_step(results_dict={11: FAILURE})
 
-    @defer.inlineCallbacks
-    def test_waitForFinish_split_failure(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
+    async def test_waitForFinish_split_failure(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
         self.scheduler_a.result = FAILURE
         self.scheduler_b.result = SUCCESS
         self.expect_outcome(result=FAILURE, state_string='triggered a, b, 1 success, 1 failure')
         self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
         self.expectTriggeredLinks('afailed', 'b')
-        yield self.run_step(results_dict={11: FAILURE})
+        await self.run_step(results_dict={11: FAILURE})
 
-    @defer.inlineCallbacks
-    def test_waitForFinish_exception(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
+    async def test_waitForFinish_exception(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
         self.get_nth_step(0).addCompleteLog = Mock()  # type: ignore[method-assign]
         self.scheduler_b.exception = True
         self.expect_outcome(result=EXCEPTION, state_string='triggered a, b, 1 success')
         self.expectTriggeredWith(a=(True, [], {}), b=(True, [], {}))
         self.expectTriggeredLinks('a')  # b doesn't return a brid
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(len(self.get_nth_step(0).addCompleteLog.call_args_list), 1)  # type: ignore[attr-defined]
 
     async def test_waitForFinish_trigger_exception(self) -> None:
@@ -683,26 +661,23 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         step.addLogWithFailure.assert_called_once()
         self.assertIs(step.addLogWithFailure.call_args.args[0].value, error)
 
-    @defer.inlineCallbacks
-    def test_virtual_builder(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['c'], waitForFinish=True))
+    async def test_virtual_builder(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['c'], waitForFinish=True))
         self.expect_outcome(result=SUCCESS, state_string='triggered c, 2 successes')
         self.expectTriggeredWith(c=(True, [], {}))
         self.expectTriggeredLinks('c')
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_set_properties(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_set_properties(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['a'], set_properties={"x": 1, "y": 2})
         )
         self.expect_outcome(result=SUCCESS)
         self.expectTriggeredWith(a=(False, [], {"x": (1, 'Trigger'), "y": (2, 'Trigger')}))
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_set_properties_prop(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_set_properties_prop(self) -> None:
+        await self.setup_step(
             trigger.Trigger(
                 schedulerNames=['a'], set_properties={"x": properties.Property('X'), "y": 2}
             )
@@ -710,21 +685,19 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.build.setProperty('X', 'xxx', 'here')
         self.expect_outcome(result=SUCCESS)
         self.expectTriggeredWith(a=(False, [], {"x": ('xxx', 'Trigger'), "y": (2, 'Trigger')}))
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_copy_properties(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['a'], copy_properties=['a', 'b']))
+    async def test_copy_properties(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], copy_properties=['a', 'b']))
         self.build.setProperty('a', 'A', 'AA')
         self.build.setProperty('b', 'B', 'BB')
         self.build.setProperty('c', 'C', 'CC')
         self.expect_outcome(result=SUCCESS)
         self.expectTriggeredWith(a=(False, [], {"a": ('A', 'Trigger'), "b": ('B', 'Trigger')}))
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_waitForFinish_interrupt(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
+    async def test_waitForFinish_interrupt(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
 
         self.expect_outcome(result=CANCELLED, state_string='interrupted')
         self.expectTriggeredWith(a=(True, [], {}))
@@ -736,11 +709,10 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         # schedulers completes
         _ = self.get_nth_step(0).interrupt(failure.Failure(RuntimeError('oh noes')))
 
-        yield d
+        await d
 
-    @defer.inlineCallbacks
-    def test_waitForFinish_interrupt_no_connection(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
+    async def test_waitForFinish_interrupt_no_connection(self) -> None:
+        await self.setup_step(trigger.Trigger(schedulerNames=['a'], waitForFinish=True))
 
         self.expect_outcome(result=CANCELLED, state_string='interrupted')
         self.expectTriggeredWith(a=(True, [], {}))
@@ -752,7 +724,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.build.conn = None  # type: ignore[attr-defined]
         _ = self.get_nth_step(0).interrupt(failure.Failure(RuntimeError('oh noes')))
 
-        yield d
+        await d
 
     async def test_waitForFinish_no_connection_cancels_all_schedulers(self) -> None:
         await self.setup_step(trigger.Trigger(schedulerNames=['a', 'b'], waitForFinish=True))
@@ -794,7 +766,7 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
 
         await send_complete_events([11])
         self.reactor.advance(1)
-        step_data = await self.master.data.get(('steps', self.get_nth_step(0).stepid))
+        step_data = await self.master.data.get(('steps', self.get_nth_step(0).stepid))  # type: ignore[arg-type]
         self.assertIn(
             ('success: A #4011', 'baseurl/#/builders/77/builds/4011'),
             [(url['name'], url['url']) for url in step_data['urls']],
@@ -921,25 +893,24 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
 
         await self.scheduler_c._send_complete_events([33])
         self.reactor.advance(1)
-        step_data = await self.master.data.get(('steps', self.get_nth_step(0).stepid))
+        step_data = await self.master.data.get(('steps', self.get_nth_step(0).stepid))  # type: ignore[arg-type]
         self.assertEqual(step_data['state_string'], 'triggered c, 1 success')
 
         self.build.conn = None  # type: ignore[attr-defined]
         _ = self.get_nth_step(0).interrupt(failure.Failure(error.ConnectionLost()))
         await d
 
-    @defer.inlineCallbacks
-    def test_getSchedulersAndProperties_back_comp(self) -> InlineCallbacksType[None]:
+    async def test_getSchedulersAndProperties_back_comp(self) -> None:
         class DynamicTrigger(trigger.Trigger):
             def getSchedulersAndProperties(self) -> Any:
                 return [("a", {}, False), ("b", {}, True)]
 
-        yield self.setup_step(DynamicTrigger(schedulerNames=['a', 'b']))
+        await self.setup_step(DynamicTrigger(schedulerNames=['a', 'b']))
         self.scheduler_a.result = SUCCESS
         self.scheduler_b.result = FAILURE
         self.expect_outcome(result=SUCCESS, state_string='triggered a, b')
         self.expectTriggeredWith(a=(False, [], {}), b=(False, [], {}))
-        yield self.run_step()
+        await self.run_step()
 
     async def test_getSchedulersAndProperties_unimportant_is_optional(self) -> None:
         class DynamicTrigger(trigger.Trigger):
@@ -953,16 +924,15 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expectTriggeredLinks('afailed')
         await self.run_step(results_dict={11: FAILURE})
 
-    @defer.inlineCallbacks
-    def test_unimportantSchedulerNames(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_unimportantSchedulerNames(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['a', 'b'], unimportantSchedulerNames=['b'])
         )
         self.scheduler_a.result = SUCCESS
         self.scheduler_b.result = FAILURE
         self.expect_outcome(result=SUCCESS, state_string='triggered a, b')
         self.expectTriggeredWith(a=(False, [], {}), b=(False, [], {}))
-        yield self.run_step()
+        await self.run_step()
 
     async def test_waitForFinish_results_without_brids(self) -> None:
         # NightlyTriggerable triggers no buildrequest and only gives a result
@@ -1047,13 +1017,12 @@ class TestTrigger(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         await self.run_step()
         self.assertIn('err.text', self.get_nth_step(0).logs)
 
-    @defer.inlineCallbacks
-    def test_unimportantSchedulerNames_with_more_brids_for_bsid(self) -> InlineCallbacksType[None]:
-        yield self.setup_step(
+    async def test_unimportantSchedulerNames_with_more_brids_for_bsid(self) -> None:
+        await self.setup_step(
             trigger.Trigger(schedulerNames=['a', 'c'], unimportantSchedulerNames=['c'])
         )
         self.scheduler_a.result = SUCCESS
         self.scheduler_c.result = FAILURE
         self.expect_outcome(result=SUCCESS, state_string='triggered a, c')
         self.expectTriggeredWith(a=(False, [], {}), c=(False, [], {}))
-        yield self.run_step()
+        await self.run_step()

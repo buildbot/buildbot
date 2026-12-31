@@ -30,11 +30,10 @@ from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import interfaces
 from buildbot.test.util import tuplematching
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from collections.abc import Generator
-
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class Tests(interfaces.InterfaceTests):
@@ -59,9 +58,8 @@ class Tests(interfaces.InterfaceTests):
         ) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_signature_stopConsuming(self) -> InlineCallbacksType[None]:
-        cons = yield self.mq.startConsuming(lambda: None, ('a',))
+    async def test_signature_stopConsuming(self) -> None:
+        cons = await self.mq.startConsuming(lambda: None, ('a',))
 
         @self.assertArgSpecMatches(cons.stopConsuming)
         def stopConsuming(self: Any) -> None:
@@ -78,30 +76,28 @@ class RealTests(tuplematching.TupleMatchingMixin, Tests):
 
     # called by the TupleMatchingMixin methods
 
-    @defer.inlineCallbacks
-    def do_test_match(  # type: ignore[override]
+    @async_to_deferred
+    async def do_test_match(  # type: ignore[override]
         self, routingKey: tuple[str | None, ...], shouldMatch: bool, filter: tuple[str | None, ...]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         cb = mock.Mock()
-        yield self.mq.startConsuming(cb, filter)
+        await self.mq.startConsuming(cb, filter)
         self.mq.produce(routingKey, 'x')  # type: ignore[arg-type]
         self.assertEqual(shouldMatch, cb.call_count == 1)
         if shouldMatch:
             cb.assert_called_once_with(routingKey, 'x')
 
-    @defer.inlineCallbacks
-    def test_stopConsuming(self) -> InlineCallbacksType[None]:
+    async def test_stopConsuming(self) -> None:
         cb = mock.Mock()
-        qref = yield self.mq.startConsuming(cb, ('abc',))
+        qref = await self.mq.startConsuming(cb, ('abc',))
         self.mq.produce(('abc',), {"x": 1})
         qref.stopConsuming()
         self.mq.produce(('abc',), {"x": 1})
         cb.assert_called_once_with(('abc',), {"x": 1})
 
-    @defer.inlineCallbacks
-    def test_stopConsuming_twice(self) -> InlineCallbacksType[None]:
+    async def test_stopConsuming_twice(self) -> None:
         cb = mock.Mock()
-        qref = yield self.mq.startConsuming(cb, ('abc',))
+        qref = await self.mq.startConsuming(cb, ('abc',))
         qref.stopConsuming()
         qref.stopConsuming()
         # ..nothing bad happens
@@ -130,45 +126,42 @@ class RealTests(tuplematching.TupleMatchingMixin, Tests):
 
         cb.assert_not_called()
 
-    @defer.inlineCallbacks
-    def test_non_persistent(self) -> InlineCallbacksType[None]:
+    async def test_non_persistent(self) -> None:
         cb = mock.Mock()
-        qref = yield self.mq.startConsuming(cb, ('abc',))
+        qref = await self.mq.startConsuming(cb, ('abc',))
 
         cb2 = mock.Mock()
-        qref2 = yield self.mq.startConsuming(cb2, ('abc',))
+        qref2 = await self.mq.startConsuming(cb2, ('abc',))
 
         qref.stopConsuming()
         self.mq.produce(('abc',), '{}')  # type: ignore[arg-type]
 
-        qref = yield self.mq.startConsuming(cb, ('abc',))
+        qref = await self.mq.startConsuming(cb, ('abc',))
         qref.stopConsuming()
         qref2.stopConsuming()
 
         self.assertTrue(cb2.called)
         self.assertFalse(cb.called)
 
-    @defer.inlineCallbacks
-    def test_persistent(self) -> InlineCallbacksType[None]:
+    async def test_persistent(self) -> None:
         cb = mock.Mock()
 
-        qref = yield self.mq.startConsuming(cb, ('abc',), persistent_name='ABC')
+        qref = await self.mq.startConsuming(cb, ('abc',), persistent_name='ABC')
         qref.stopConsuming()
 
         self.mq.produce(('abc',), '{}')  # type: ignore[arg-type]
 
-        qref = yield self.mq.startConsuming(cb, ('abc',), persistent_name='ABC')
+        qref = await self.mq.startConsuming(cb, ('abc',), persistent_name='ABC')
         qref.stopConsuming()
 
         self.assertTrue(cb.called)
 
-    @defer.inlineCallbacks
-    def test_waitUntilEvent_check_false(self) -> InlineCallbacksType[None]:
+    async def test_waitUntilEvent_check_false(self) -> None:
         d = self.mq.waitUntilEvent(('abc',), lambda: False)
         self.assertEqual(d.called, False)
         self.mq.produce(('abc',), {"x": 1})
         self.assertEqual(d.called, True)
-        res = yield d
+        res = await d
         self.assertEqual(res, (('abc',), {"x": 1}))
 
     async def test_waitUntilEvent_check_custom_awaitable_false(self) -> None:
@@ -226,12 +219,11 @@ class RealTests(tuplematching.TupleMatchingMixin, Tests):
 
 
 class TestFakeMQ(TestReactorMixin, Tests, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantMq=True)
         self.mq = self.master.mq
-        self.mq.verifyMessages = False  # type: ignore[attr-defined]
+        self.mq.verifyMessages = False
 
     async def test_callConsumer_stopConsuming_in_callback(self) -> None:
         def stop_first(key: tuple[str, ...], data: Any) -> None:
@@ -259,9 +251,8 @@ class TestFakeMQ(TestReactorMixin, Tests, unittest.TestCase):
 
 
 class TestSimpleMQ(TestReactorMixin, RealTests, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
+        self.master = await fakemaster.make_master(self)
         self.mq = simple.SimpleMQ()
-        yield self.mq.setServiceParent(self.master)
+        await self.mq.setServiceParent(self.master)

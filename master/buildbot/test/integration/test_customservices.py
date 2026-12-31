@@ -16,15 +16,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
 from twisted.internet import defer
 
 from buildbot.test.util.integration import RunFakeMasterTestCase
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 # This integration test creates a master and worker environment,
 # with one builder and a custom step
@@ -78,14 +74,13 @@ class CustomServiceMaster(RunFakeMasterTestCase):
             )
         return config_dict
 
-    @defer.inlineCallbacks
-    def test_custom_service(self) -> InlineCallbacksType[None]:
-        yield self.setup_master(self.create_master_config())
+    async def test_custom_service(self) -> None:
+        await self.setup_master(self.create_master_config())
 
-        yield self.do_test_build_by_name('builder')
+        await self.do_test_build_by_name('builder')
 
-        yield self.assertStepStateString(1, 'worker worker1 ready')
-        yield self.assertStepStateString(2, 'num reconfig: 1')
+        await self.assertStepStateString(1, 'worker worker1 ready')
+        await self.assertStepStateString(2, 'num reconfig: 1')
 
         myService = self.master.service_manager.namedServices['myService']
         self.assertEqual(myService.num_reconfig, 1)
@@ -93,15 +88,15 @@ class CustomServiceMaster(RunFakeMasterTestCase):
 
         # We do several reconfig, and make sure the service
         # are reconfigured as expected
-        yield self.reconfig_master(self.create_master_config())
+        await self.reconfig_master(self.create_master_config())
 
-        yield self.do_test_build_by_name('builder')
+        await self.do_test_build_by_name('builder')
 
         self.assertEqual(myService.num_reconfig, 2)
-        yield self.assertStepStateString(1, 'worker worker1 ready')
-        yield self.assertStepStateString(2, 'num reconfig: 1')
+        await self.assertStepStateString(1, 'worker worker1 ready')
+        await self.assertStepStateString(2, 'num reconfig: 1')
 
-        yield self.reconfig_master(self.create_master_config())
+        await self.reconfig_master(self.create_master_config())
 
         myService2 = self.master.service_manager.namedServices['myService2']
 
@@ -109,7 +104,7 @@ class CustomServiceMaster(RunFakeMasterTestCase):
         self.assertEqual(myService2.num_reconfig, 3)
         self.assertEqual(myService.num_reconfig, 3)
 
-        yield self.reconfig_master(self.create_master_config())
+        await self.reconfig_master(self.create_master_config())
 
         # second service removed
         self.assertNotIn('myService2', self.master.service_manager.namedServices)

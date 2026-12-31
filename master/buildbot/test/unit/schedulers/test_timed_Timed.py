@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
 from twisted.internet import defer
@@ -25,17 +24,13 @@ from buildbot.schedulers import timed
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import scheduler
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class Timed(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
     OBJECTID = 928754
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
 
     class Subclass(timed.Timed):
         def getNextBuildTime(self, lastActuation: float | None) -> defer.Deferred[float | None]:
@@ -46,11 +41,8 @@ class Timed(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
             self.started_build = True
             return defer.succeed(None)
 
-    @defer.inlineCallbacks
-    def makeScheduler(
-        self, firstBuildDuration: int = 0, **kwargs: Any
-    ) -> InlineCallbacksType[Subclass]:
-        sched = yield self.attachScheduler(self.Subclass(**kwargs), self.OBJECTID)  # type: ignore[call-arg]
+    async def makeScheduler(self, firstBuildDuration: int = 0, **kwargs: Any) -> Subclass:
+        sched = await self.attachScheduler(self.Subclass(**kwargs), self.OBJECTID)  # type: ignore[call-arg]
         return sched
 
     # tests

@@ -16,10 +16,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.data import test_results
@@ -30,18 +28,14 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import endpoint
 from buildbot.test.util import interfaces
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestResultsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = test_results.TestResultsEndpoint
     resourceTypeClass = test_results.TestResult
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Buildset(id=20),
             fakedb.Builder(id=88, name='b1'),
@@ -87,26 +81,23 @@ class TestResultsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             ),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_existing_results(self) -> InlineCallbacksType[None]:
-        results = yield self.callGet(('test_result_sets', 13, 'results'))
+    async def test_get_existing_results(self) -> None:
+        results = await self.callGet(('test_result_sets', 13, 'results'))
         for result in results:
             self.validateData(result)
         self.assertEqual([r['test_resultid'] for r in results], [101, 102, 103])
 
-    @defer.inlineCallbacks
-    def test_get_missing_results(self) -> InlineCallbacksType[None]:
-        results = yield self.callGet(('test_result_sets', 14, 'results'))
+    async def test_get_missing_results(self) -> None:
+        results = await self.callGet(('test_result_sets', 14, 'results'))
         self.assertEqual(results, [])
 
 
 class TestResult(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
-        self.rtype = test_results.TestResult(self.master)
-        yield self.master.db.insert_test_data([
+        self.master = await fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
+        self.rtype = test_results.TestResult(self.master)  # type: ignore[arg-type]
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Buildset(id=20),
             fakedb.Builder(id=88, name='b1'),
@@ -131,8 +122,7 @@ class TestResult(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase)
         ) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_add_test_results(self) -> InlineCallbacksType[None]:
+    async def test_add_test_results(self) -> None:
         result_values: list[dict[str, Any]] = [
             {'test_name': 'name1', 'value': '1'},
             {'test_name': 'name2', 'duration_ns': 1000, 'value': '1'},
@@ -141,13 +131,13 @@ class TestResult(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase)
             {'test_name': 'name5', 'test_code_path': 'path4', 'line': 4, 'value': '4'},
             {'test_code_path': 'path5', 'line': 5, 'value': '5'},
         ]
-        yield self.rtype.addTestResults(
+        await self.rtype.addTestResults(
             builderid=88, test_result_setid=13, result_values=result_values
         )
 
         self.master.mq.assertProductions([])
 
-        results = yield self.master.db.test_results.getTestResults(
+        results = await self.master.db.test_results.getTestResults(
             builderid=88, test_result_setid=13
         )
         results = sorted(results, key=lambda result: result.id)

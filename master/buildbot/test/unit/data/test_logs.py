@@ -35,17 +35,14 @@ if TYPE_CHECKING:
 
     from twisted.internet.defer import Deferred
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class LogEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = logs.LogEndpoint
     resourceTypeClass = logs.Log
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Builder(id=77, name='builder77'),
             fakedb.Master(id=88),
             fakedb.Worker(id=13, name='wrk'),
@@ -59,9 +56,8 @@ class LogEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             fakedb.Log(id=61, stepid=50, name='errors', slug='errors', type='t'),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_existing(self) -> InlineCallbacksType[None]:
-        log = yield self.callGet(('logs', 60))
+    async def test_get_existing(self) -> None:
+        log = await self.callGet(('logs', 60))
         self.validateData(log)
         self.assertEqual(
             log,
@@ -76,38 +72,32 @@ class LogEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_get_missing(self) -> InlineCallbacksType[None]:
-        log = yield self.callGet(('logs', 62))
+    async def test_get_missing(self) -> None:
+        log = await self.callGet(('logs', 62))
         self.assertEqual(log, None)
 
-    @defer.inlineCallbacks
-    def test_get_by_stepid(self) -> InlineCallbacksType[None]:
-        log = yield self.callGet(('steps', 50, 'logs', 'errors'))
+    async def test_get_by_stepid(self) -> None:
+        log = await self.callGet(('steps', 50, 'logs', 'errors'))
         self.validateData(log)
         self.assertEqual(log['name'], 'errors')
 
-    @defer.inlineCallbacks
-    def test_get_by_buildid(self) -> InlineCallbacksType[None]:
-        log = yield self.callGet(('builds', 13, 'steps', 5, 'logs', 'errors'))
+    async def test_get_by_buildid(self) -> None:
+        log = await self.callGet(('builds', 13, 'steps', 5, 'logs', 'errors'))
         self.validateData(log)
         self.assertEqual(log['name'], 'errors')
 
-    @defer.inlineCallbacks
-    def test_get_by_builder(self) -> InlineCallbacksType[None]:
-        log = yield self.callGet(('builders', '77', 'builds', 3, 'steps', 5, 'logs', 'errors'))
+    async def test_get_by_builder(self) -> None:
+        log = await self.callGet(('builders', '77', 'builds', 3, 'steps', 5, 'logs', 'errors'))
         self.validateData(log)
         self.assertEqual(log['name'], 'errors')
 
-    @defer.inlineCallbacks
-    def test_get_by_builder_step_name(self) -> InlineCallbacksType[None]:
-        log = yield self.callGet(('builders', '77', 'builds', 3, 'steps', 'make', 'logs', 'errors'))
+    async def test_get_by_builder_step_name(self) -> None:
+        log = await self.callGet(('builders', '77', 'builds', 3, 'steps', 'make', 'logs', 'errors'))
         self.validateData(log)
         self.assertEqual(log['name'], 'errors')
 
-    @defer.inlineCallbacks
-    def test_get_by_buildername_step_name(self) -> InlineCallbacksType[None]:
-        log = yield self.callGet((
+    async def test_get_by_buildername_step_name(self) -> None:
+        log = await self.callGet((
             'builders',
             'builder77',
             'builds',
@@ -125,10 +115,9 @@ class LogsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = logs.LogsEndpoint
     resourceTypeClass = logs.Log
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Builder(id=77),
             fakedb.Master(id=88),
             fakedb.Worker(id=13, name='wrk'),
@@ -146,55 +135,48 @@ class LogsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             fakedb.Step(id=52, buildid=13, number=11, name='nothing'),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_stepid(self) -> InlineCallbacksType[None]:
-        logs = yield self.callGet(('steps', 50, 'logs'))
+    async def test_get_stepid(self) -> None:
+        logs = await self.callGet(('steps', 50, 'logs'))
 
         for log in logs:
             self.validateData(log)
 
         self.assertEqual(sorted([b['name'] for b in logs]), ['errors', 'stdio'])
 
-    @defer.inlineCallbacks
-    def test_get_stepid_empty(self) -> InlineCallbacksType[None]:
-        logs = yield self.callGet(('steps', 52, 'logs'))
+    async def test_get_stepid_empty(self) -> None:
+        logs = await self.callGet(('steps', 52, 'logs'))
         self.assertEqual(logs, [])
 
-    @defer.inlineCallbacks
-    def test_get_stepid_missing(self) -> InlineCallbacksType[None]:
-        logs = yield self.callGet(('steps', 99, 'logs'))
+    async def test_get_stepid_missing(self) -> None:
+        logs = await self.callGet(('steps', 99, 'logs'))
         self.assertEqual(logs, [])
 
-    @defer.inlineCallbacks
-    def test_get_buildid_step_name(self) -> InlineCallbacksType[None]:
-        logs = yield self.callGet(('builds', 13, 'steps', 'make_install', 'logs'))
+    async def test_get_buildid_step_name(self) -> None:
+        logs = await self.callGet(('builds', 13, 'steps', 'make_install', 'logs'))
 
         for log in logs:
             self.validateData(log)
 
         self.assertEqual(sorted([b['name'] for b in logs]), ['results_html', 'stdio'])
 
-    @defer.inlineCallbacks
-    def test_get_buildid_step_number(self) -> InlineCallbacksType[None]:
-        logs = yield self.callGet(('builds', 13, 'steps', 10, 'logs'))
+    async def test_get_buildid_step_number(self) -> None:
+        logs = await self.callGet(('builds', 13, 'steps', 10, 'logs'))
 
         for log in logs:
             self.validateData(log)
 
         self.assertEqual(sorted([b['name'] for b in logs]), ['results_html', 'stdio'])
 
-    @defer.inlineCallbacks
-    def test_get_builder_build_number_step_name(self) -> InlineCallbacksType[None]:
-        logs = yield self.callGet(('builders', 77, 'builds', 3, 'steps', 'make', 'logs'))
+    async def test_get_builder_build_number_step_name(self) -> None:
+        logs = await self.callGet(('builders', 77, 'builds', 3, 'steps', 'make', 'logs'))
 
         for log in logs:
             self.validateData(log)
 
         self.assertEqual(sorted([b['name'] for b in logs]), ['errors', 'stdio'])
 
-    @defer.inlineCallbacks
-    def test_get_builder_build_number_step_number(self) -> InlineCallbacksType[None]:
-        logs = yield self.callGet(('builders', 77, 'builds', 3, 'steps', 10, 'logs'))
+    async def test_get_builder_build_number_step_number(self) -> None:
+        logs = await self.callGet(('builders', 77, 'builds', 3, 'steps', 10, 'logs'))
 
         for log in logs:
             self.validateData(log)
@@ -203,14 +185,12 @@ class LogsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
 
 
 class Log(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
-        self.rtype = logs.Log(self.master)
+        self.master = await fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
+        self.rtype = logs.Log(self.master)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def do_test_callthrough(
+    async def do_test_callthrough(
         self,
         dbMethodName: str,
         method: Callable[..., Deferred[Any]],
@@ -218,11 +198,11 @@ class Log(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         exp_kwargs: dict[str, Any] | None = None,
         *args: Any,
         **kwargs: Any,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         rv = (1, 2)
         m = mock.Mock(return_value=defer.succeed(rv))
         setattr(self.master.db.logs, dbMethodName, m)
-        res = yield method(*args, **kwargs)
+        res = await method(*args, **kwargs)
         self.assertIdentical(res, rv)
         m.assert_called_with(*(exp_args or args), **(exp_kwargs or kwargs))
 
@@ -234,8 +214,7 @@ class Log(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         def addLog(self: object, stepid: int, name: str, type: str) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_addLog_uniquify(self) -> InlineCallbacksType[None]:
+    async def test_addLog_uniquify(self) -> None:
         tries = []
 
         @self.assertArgSpecMatches(self.master.db.logs.addLog)
@@ -246,7 +225,7 @@ class Log(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             return defer.succeed(23)
 
         self.patch(self.master.db.logs, 'addLog', addLog)
-        logid = yield self.rtype.addLog(stepid=13, name='foo', type='s')
+        logid = await self.rtype.addLog(stepid=13, name='foo', type='s')
         self.assertEqual(logid, 23)
         self.assertEqual(
             tries,

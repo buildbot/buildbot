@@ -18,11 +18,9 @@ from __future__ import annotations
 
 import datetime
 from datetime import timedelta
-from typing import TYPE_CHECKING
 from unittest import mock
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.configurators import janitor
@@ -39,9 +37,6 @@ from buildbot.test.util import config as configmixin
 from buildbot.test.util import configurators
 from buildbot.util import datetime2epoch
 from buildbot.worker.local import LocalWorker
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class JanitorConfiguratorTests(configurators.ConfiguratorMixin, unittest.SynchronousTestCase):
@@ -72,26 +67,23 @@ class JanitorConfiguratorTests(configurators.ConfiguratorMixin, unittest.Synchro
 class LogChunksJanitorTests(
     TestBuildStepMixin, configmixin.ConfigErrorsMixin, TestReactorMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setup_test_build_step()
+        await self.setup_test_build_step()
         self.patch(janitor, "now", lambda: datetime.datetime(year=2017, month=1, day=1))
 
-    @defer.inlineCallbacks
-    def test_basic(self) -> InlineCallbacksType[None]:
+    async def test_basic(self) -> None:
         self.setup_step(LogChunksJanitor(logHorizon=timedelta(weeks=1)))
-        self.master.db.logs.deleteOldLogChunks = mock.Mock(return_value=3)
+        self.master.db.logs.deleteOldLogChunks = mock.Mock(return_value=3)  # type: ignore[method-assign]
         self.expect_outcome(result=SUCCESS, state_string="deleted 3 logchunks")
-        yield self.run_step()
+        await self.run_step()
         expected_timestamp = datetime2epoch(datetime.datetime(year=2016, month=12, day=25))
         self.master.db.logs.deleteOldLogChunks.assert_called_with(expected_timestamp)
 
-    @defer.inlineCallbacks
-    def test_build_data(self) -> InlineCallbacksType[None]:
+    async def test_build_data(self) -> None:
         self.setup_step(BuildDataJanitor(build_data_horizon=timedelta(weeks=1)))
-        self.master.db.build_data.deleteOldBuildData = mock.Mock(return_value=4)
+        self.master.db.build_data.deleteOldBuildData = mock.Mock(return_value=4)  # type: ignore[method-assign]
         self.expect_outcome(result=SUCCESS, state_string="deleted 4 build data key-value pairs")
-        yield self.run_step()
+        await self.run_step()
         expected_timestamp = datetime2epoch(datetime.datetime(year=2016, month=12, day=25))
         self.master.db.build_data.deleteOldBuildData.assert_called_with(expected_timestamp)

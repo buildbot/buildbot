@@ -15,11 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 from twisted.internet import defer
 from twisted.trial import unittest
 
@@ -43,24 +38,22 @@ class AvatarResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setup_test_reactor()
 
-    @defer.inlineCallbacks
-    def test_default(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(url='http://a/b/', auth=auth.NoAuth(), avatar_methods=[])
-        rsrc = avatar.AvatarResource(master)
+    async def test_default(self) -> None:
+        master = await self.make_master(url='http://a/b/', auth=auth.NoAuth(), avatar_methods=[])
+        rsrc = avatar.AvatarResource(master)  # type: ignore[arg-type]
         rsrc.reconfigResource(master.config)
 
-        res = yield self.render_resource(rsrc, b'/')
+        res = await self.render_resource(rsrc, b'/')
         self.assertEqual(res, {"redirected": avatar.AvatarResource.defaultAvatarUrl})
 
-    @defer.inlineCallbacks
-    def test_gravatar(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(
+    async def test_gravatar(self) -> None:
+        master = await self.make_master(
             url='http://a/b/', auth=auth.NoAuth(), avatar_methods=[avatar.AvatarGravatar()]
         )
-        rsrc = avatar.AvatarResource(master)
+        rsrc = avatar.AvatarResource(master)  # type: ignore[arg-type]
         rsrc.reconfigResource(master.config)
 
-        res = yield self.render_resource(rsrc, b'/?email=foo')
+        res = await self.render_resource(rsrc, b'/?email=foo')
         self.assertEqual(
             res,
             {
@@ -69,41 +62,37 @@ class AvatarResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_avatar_call(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(
+    async def test_avatar_call(self) -> None:
+        master = await self.make_master(
             url='http://a/b/', auth=auth.NoAuth(), avatar_methods=[TestAvatar()]
         )
-        rsrc = avatar.AvatarResource(master)
+        rsrc = avatar.AvatarResource(master)  # type: ignore[arg-type]
         rsrc.reconfigResource(master.config)
 
-        res = yield self.render_resource(rsrc, b'/?email=foo')
+        res = await self.render_resource(rsrc, b'/?email=foo')
         self.assertEqual(res, b"b'foo' 32 'http://a/b/img/nobody.png'")
 
-    @defer.inlineCallbacks
-    def test_custom_size(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(
+    async def test_custom_size(self) -> None:
+        master = await self.make_master(
             url='http://a/b/', auth=auth.NoAuth(), avatar_methods=[TestAvatar()]
         )
-        rsrc = avatar.AvatarResource(master)
+        rsrc = avatar.AvatarResource(master)  # type: ignore[arg-type]
         rsrc.reconfigResource(master.config)
 
-        res = yield self.render_resource(rsrc, b'/?email=foo&size=64')
+        res = await self.render_resource(rsrc, b'/?email=foo&size=64')
         self.assertEqual(res, b"b'foo' 64 'http://a/b/img/nobody.png'")
 
-    @defer.inlineCallbacks
-    def test_invalid_size(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(
+    async def test_invalid_size(self) -> None:
+        master = await self.make_master(
             url='http://a/b/', auth=auth.NoAuth(), avatar_methods=[TestAvatar()]
         )
-        rsrc = avatar.AvatarResource(master)
+        rsrc = avatar.AvatarResource(master)  # type: ignore[arg-type]
         rsrc.reconfigResource(master.config)
 
-        res = yield self.render_resource(rsrc, b'/?email=foo&size=abcd')
+        res = await self.render_resource(rsrc, b'/?email=foo&size=abcd')
         self.assertEqual(res, b"b'foo' 32 'http://a/b/img/nobody.png'")
 
-    @defer.inlineCallbacks
-    def test_custom_not_found(self) -> InlineCallbacksType[None]:
+    async def test_custom_not_found(self) -> None:
         # use gravatar if the custom avatar fail to return a response
         class CustomAvatar(avatar.AvatarBase):
             def getUserAvatar(
@@ -111,15 +100,15 @@ class AvatarResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             ) -> defer.Deferred[tuple[bytes, bytes] | None]:
                 return defer.succeed(None)
 
-        master = yield self.make_master(
+        master = await self.make_master(
             url=b'http://a/b/',  # type: ignore[arg-type]
             auth=auth.NoAuth(),
             avatar_methods=[CustomAvatar(), avatar.AvatarGravatar()],
         )
-        rsrc = avatar.AvatarResource(master)
+        rsrc = avatar.AvatarResource(master)  # type: ignore[arg-type]
         rsrc.reconfigResource(master.config)
 
-        res = yield self.render_resource(rsrc, b'/?email=foo')
+        res = await self.render_resource(rsrc, b'/?email=foo')
         self.assertEqual(
             res,
             {
@@ -531,24 +520,23 @@ github_commit_search_not_found_reply = {"total_count": 0, "incomplete_results": 
 
 
 class GitHubAvatar(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
-        master = yield self.make_master(
+        master = await self.make_master(
             url='http://a/b/',
             auth=auth.NoAuth(),
             avatar_methods=[avatar.AvatarGitHub(token="abcd")],
         )
 
-        self.rsrc = avatar.AvatarResource(master)
+        self.rsrc = avatar.AvatarResource(master)  # type: ignore[arg-type]
         self.rsrc.reconfigResource(master.config)
 
         headers = {
             'User-Agent': 'Buildbot',
             'Authorization': 'token abcd',
         }
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             master,
             self,
             avatar.AvatarGitHub.DEFAULT_GITHUB_API_URL,
@@ -556,11 +544,10 @@ class GitHubAvatar(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             debug=False,
             verify=True,
         )
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def test_username(self) -> InlineCallbacksType[None]:
+    async def test_username(self) -> None:
         username_search_endpoint = '/users/defunkt'
         self._http.expect(
             'get',
@@ -568,13 +555,12 @@ class GitHubAvatar(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             content_json=github_username_search_reply,
             headers={'Accept': 'application/vnd.github.v3+json'},
         )
-        res = yield self.render_resource(self.rsrc, b'/?username=defunkt')
+        res = await self.render_resource(self.rsrc, b'/?username=defunkt')
         self.assertEqual(
             res, {"redirected": b'https://avatars3.githubusercontent.com/u/42424242?v=4&s=32'}
         )
 
-    @defer.inlineCallbacks
-    def test_username_not_found(self) -> InlineCallbacksType[None]:
+    async def test_username_not_found(self) -> None:
         username_search_endpoint = '/users/inexistent'
         self._http.expect(
             'get',
@@ -583,11 +569,10 @@ class GitHubAvatar(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             content_json=github_username_not_found_reply,
             headers={'Accept': 'application/vnd.github.v3+json'},
         )
-        res = yield self.render_resource(self.rsrc, b'/?username=inexistent')
+        res = await self.render_resource(self.rsrc, b'/?username=inexistent')
         self.assertEqual(res, {"redirected": b'img/nobody.png'})
 
-    @defer.inlineCallbacks
-    def test_username_error(self) -> InlineCallbacksType[None]:
+    async def test_username_error(self) -> None:
         username_search_endpoint = '/users/error'
         self._http.expect(
             'get',
@@ -595,11 +580,10 @@ class GitHubAvatar(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             code=500,
             headers={'Accept': 'application/vnd.github.v3+json'},
         )
-        res = yield self.render_resource(self.rsrc, b'/?username=error')
+        res = await self.render_resource(self.rsrc, b'/?username=error')
         self.assertEqual(res, {"redirected": b'img/nobody.png'})
 
-    @defer.inlineCallbacks
-    def test_username_cached(self) -> InlineCallbacksType[None]:
+    async def test_username_cached(self) -> None:
         username_search_endpoint = '/users/defunkt'
         self._http.expect(
             'get',
@@ -607,18 +591,17 @@ class GitHubAvatar(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             content_json=github_username_search_reply,
             headers={'Accept': 'application/vnd.github.v3+json'},
         )
-        res = yield self.render_resource(self.rsrc, b'/?username=defunkt')
+        res = await self.render_resource(self.rsrc, b'/?username=defunkt')
         self.assertEqual(
             res, {"redirected": b'https://avatars3.githubusercontent.com/u/42424242?v=4&s=32'}
         )
         # Second request will give same result but without an HTTP request
-        res = yield self.render_resource(self.rsrc, b'/?username=defunkt')
+        res = await self.render_resource(self.rsrc, b'/?username=defunkt')
         self.assertEqual(
             res, {"redirected": b'https://avatars3.githubusercontent.com/u/42424242?v=4&s=32'}
         )
 
-    @defer.inlineCallbacks
-    def test_email(self) -> InlineCallbacksType[None]:
+    async def test_email(self) -> None:
         email_search_endpoint = '/search/users?q=defunkt%40defunkt.com+in%3Aemail'
         self._http.expect(
             'get',
@@ -626,13 +609,12 @@ class GitHubAvatar(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             content_json=github_email_search_reply,
             headers={'Accept': 'application/vnd.github.v3+json'},
         )
-        res = yield self.render_resource(self.rsrc, b'/?email=defunkt@defunkt.com')
+        res = await self.render_resource(self.rsrc, b'/?email=defunkt@defunkt.com')
         self.assertEqual(
             res, {"redirected": b'https://avatars3.githubusercontent.com/u/42424242?v=4&s=32'}
         )
 
-    @defer.inlineCallbacks
-    def test_email_commit(self) -> InlineCallbacksType[None]:
+    async def test_email_commit(self) -> None:
         email_search_endpoint = '/search/users?q=defunkt%40defunkt.com+in%3Aemail'
         self._http.expect(
             'get',
@@ -651,13 +633,12 @@ class GitHubAvatar(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
                 'Accept': 'application/vnd.github.v3+json,application/vnd.github.cloak-preview'
             },
         )
-        res = yield self.render_resource(self.rsrc, b'/?email=defunkt@defunkt.com')
+        res = await self.render_resource(self.rsrc, b'/?email=defunkt@defunkt.com')
         self.assertEqual(
             res, {"redirected": b'https://avatars3.githubusercontent.com/u/42424242?v=4&s=32'}
         )
 
-    @defer.inlineCallbacks
-    def test_email_commit_no_user(self) -> InlineCallbacksType[None]:
+    async def test_email_commit_no_user(self) -> None:
         email_search_endpoint = '/search/users?q=defunkt%40defunkt.com+in%3Aemail'
         self._http.expect(
             'get',
@@ -676,11 +657,10 @@ class GitHubAvatar(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
                 'Accept': 'application/vnd.github.v3+json,application/vnd.github.cloak-preview'
             },
         )
-        res = yield self.render_resource(self.rsrc, b'/?email=defunkt@defunkt.com')
+        res = await self.render_resource(self.rsrc, b'/?email=defunkt@defunkt.com')
         self.assertEqual(res, {"redirected": b'img/nobody.png'})
 
-    @defer.inlineCallbacks
-    def test_email_not_found(self) -> InlineCallbacksType[None]:
+    async def test_email_not_found(self) -> None:
         email_search_endpoint = '/search/users?q=notfound%40defunkt.com+in%3Aemail'
         self._http.expect(
             'get',
@@ -699,11 +679,10 @@ class GitHubAvatar(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
                 'Accept': 'application/vnd.github.v3+json,application/vnd.github.cloak-preview'
             },
         )
-        res = yield self.render_resource(self.rsrc, b'/?email=notfound@defunkt.com')
+        res = await self.render_resource(self.rsrc, b'/?email=notfound@defunkt.com')
         self.assertEqual(res, {"redirected": b'img/nobody.png'})
 
-    @defer.inlineCallbacks
-    def test_email_error(self) -> InlineCallbacksType[None]:
+    async def test_email_error(self) -> None:
         email_search_endpoint = '/search/users?q=error%40defunkt.com+in%3Aemail'
         self._http.expect(
             'get',
@@ -722,21 +701,20 @@ class GitHubAvatar(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
                 'Accept': 'application/vnd.github.v3+json,application/vnd.github.cloak-preview'
             },
         )
-        res = yield self.render_resource(self.rsrc, b'/?email=error@defunkt.com')
+        res = await self.render_resource(self.rsrc, b'/?email=error@defunkt.com')
         self.assertEqual(res, {"redirected": b'img/nobody.png'})
 
 
 class GitHubAvatarBasicAuth(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
         avatar_method = avatar.AvatarGitHub(client_id="oauth_id", client_secret="oauth_secret")
-        master = yield self.make_master(
+        master = await self.make_master(
             url='http://a/b/', auth=auth.NoAuth(), avatar_methods=[avatar_method]
         )
 
-        self.rsrc = avatar.AvatarResource(master)
+        self.rsrc = avatar.AvatarResource(master)  # type: ignore[arg-type]
         self.rsrc.reconfigResource(master.config)
 
         headers = {
@@ -744,7 +722,7 @@ class GitHubAvatarBasicAuth(TestReactorMixin, www.WwwTestMixin, unittest.TestCas
             # oauth_id:oauth_secret in Base64
             'Authorization': 'basic b2F1dGhfaWQ6b2F1dGhfc2VjcmV0',
         }
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             master,
             self,
             avatar.AvatarGitHub.DEFAULT_GITHUB_API_URL,
@@ -752,7 +730,7 @@ class GitHubAvatarBasicAuth(TestReactorMixin, www.WwwTestMixin, unittest.TestCas
             debug=False,
             verify=True,
         )
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
     def test_incomplete_credentials(self) -> None:
@@ -765,8 +743,7 @@ class GitHubAvatarBasicAuth(TestReactorMixin, www.WwwTestMixin, unittest.TestCas
         with self.assertRaises(config.ConfigErrors):
             avatar.AvatarGitHub(client_id="oauth_id", client_secret="oauth_secret", token="token")
 
-    @defer.inlineCallbacks
-    def test_username(self) -> InlineCallbacksType[None]:
+    async def test_username(self) -> None:
         username_search_endpoint = '/users/defunkt'
         self._http.expect(
             'get',
@@ -774,7 +751,7 @@ class GitHubAvatarBasicAuth(TestReactorMixin, www.WwwTestMixin, unittest.TestCas
             content_json=github_username_search_reply,
             headers={'Accept': 'application/vnd.github.v3+json'},
         )
-        res = yield self.render_resource(self.rsrc, b'/?username=defunkt')
+        res = await self.render_resource(self.rsrc, b'/?username=defunkt')
         self.assertEqual(
             res, {'redirected': b'https://avatars3.githubusercontent.com/u/42424242?v=4&s=32'}
         )

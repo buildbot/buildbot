@@ -37,7 +37,6 @@ from buildbot.test.util.site import SiteWithClose
 if TYPE_CHECKING:
     from twisted.web.server import Request
 
-    from buildbot.util.twisted import InlineCallbacksType
 
 try:
     import txrequests
@@ -198,8 +197,7 @@ OK"""
         self.expect_outcome(result=SUCCESS, state_string="Status code: 200")
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_hidden_header(self) -> InlineCallbacksType[None]:
+    async def test_hidden_header(self) -> None:
         url = self.getURL("header")
         self.setup_step(
             http.GET(
@@ -211,7 +209,7 @@ OK"""
         )
         self.expect_log_file('log', f"URL: {url}\nStatus: 200\n ------ Content ------\nTrue")
         self.expect_outcome(result=SUCCESS, state_string="Status code: 200")
-        yield self.run_step()
+        await self.run_step()
         self.assertIn("X-Test: <HIDDEN>", self.get_nth_step(0).logs['log'].header)  # type: ignore[attr-defined]
         self.assertIn("Content-Length: <HIDDEN>", self.get_nth_step(0).logs['log'].header)  # type: ignore[attr-defined]
 

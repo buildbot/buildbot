@@ -48,8 +48,6 @@ from buildbot.util.twisted import async_to_deferred
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestGitPollerBase(
     MasterRunProcessMixin,
@@ -68,18 +66,17 @@ class TestGitPollerBase(
         # this is overridden in TestGitPollerWithSshPrivateKey
         return gitpoller.GitPoller(self.REPOURL, branches=['master'])
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_master_run_process()
-        yield self.setUpChangeSource()
-        yield self.master.startService()
+        await self.setUpChangeSource()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-        project_id = yield self.master.data.updates.find_project_id(name='project1')
-        yield self.master.data.updates.find_codebase_id(projectid=project_id, name='codebase1')
+        project_id = await self.master.data.updates.find_project_id(name='project1')
+        await self.master.data.updates.find_codebase_id(projectid=project_id, name='codebase1')
 
-        self.poller = yield self.attachChangeSource(self.createPoller())
+        self.poller = await self.attachChangeSource(self.createPoller())
 
     def patch_poller_get_commit_info(
         self, poller: gitpoller.GitPoller, timestamp: int | float
@@ -125,22 +122,22 @@ class TestGitPollerBase(
 class TestGitPoller(TestGitPollerBase):
     dummyRevStr = '12345abcde'
 
-    @defer.inlineCallbacks
-    def _perform_git_output_test(
+    @async_to_deferred
+    async def _perform_git_output_test(
         self,
         methodToTest: Callable[[str], defer.Deferred[str | float | list[str]]],
         args: list[str],
         desiredGoodOutput: bytes,
         desiredGoodResult: str | float | list[str],
         emptyRaisesException: bool = True,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', *args]).workdir(self.POLLER_WORKDIR),
         )
 
         # we should get an Exception with empty output from git
         try:
-            yield methodToTest(self.dummyRevStr)
+            await methodToTest(self.dummyRevStr)
             if emptyRaisesException:
                 self.fail("run_process should have failed on empty output")
         except Exception as error:
@@ -158,7 +155,7 @@ class TestGitPoller(TestGitPollerBase):
         )
 
         try:
-            yield methodToTest(self.dummyRevStr)
+            await methodToTest(self.dummyRevStr)
             self.fail("run_process should have failed on stderr output")
         except Exception:
             pass
@@ -170,7 +167,7 @@ class TestGitPoller(TestGitPollerBase):
             ExpectMasterShell(['git', *args]).workdir(self.POLLER_WORKDIR).stdout(desiredGoodOutput)
         )
 
-        r = yield methodToTest(self.dummyRevStr)
+        r = await methodToTest(self.dummyRevStr)
 
         self.assertEqual(r, desiredGoodResult)
         # check types
@@ -182,20 +179,20 @@ class TestGitPoller(TestGitPollerBase):
 
         self.assert_all_commands_ran()
 
-    def test_get_commit_author(self) -> defer.Deferred[None]:
+    async def test_get_commit_author(self) -> None:
         authorStr = 'Sammy Jankis <email@example.com>'
         authorBytes = unicode2bytes(authorStr)
-        return self._perform_git_output_test(
+        await self._perform_git_output_test(
             self.poller._get_commit_author,
             ['log', '--no-walk', '--format=%aN <%aE>', self.dummyRevStr, '--'],
             authorBytes,
             authorStr,
         )
 
-    def test_get_commit_committer(self) -> defer.Deferred[None]:
+    async def test_get_commit_committer(self) -> None:
         committerStr = 'Sammy Jankis <email@example.com>'
         committerBytes = unicode2bytes(committerStr)
-        return self._perform_git_output_test(
+        await self._perform_git_output_test(
             self.poller._get_commit_committer,
             ['log', '--no-walk', '--format=%cN <%cE>', self.dummyRevStr, '--'],
             committerBytes,
@@ -219,10 +216,10 @@ class TestGitPoller(TestGitPollerBase):
             consumeErrors=True,
         )
 
-    def test_get_commit_files(self) -> defer.Deferred[None]:
+    async def test_get_commit_files(self) -> None:
         filesBytes = b'\n\nfile1\nfile2\n"\146ile_octal"\nfile space'
         filesRes = ['file1', 'file2', 'file_octal', 'file space']
-        return self._perform_git_output_test(
+        await self._perform_git_output_test(
             self.poller._get_commit_files,
             [
                 'log',
@@ -239,10 +236,10 @@ class TestGitPoller(TestGitPollerBase):
             emptyRaisesException=False,
         )
 
-    def test_get_commit_files_with_space_in_changed_files(self) -> defer.Deferred[None]:
+    async def test_get_commit_files_with_space_in_changed_files(self) -> None:
         filesBytes = b'normal_directory/file1\ndirectory with space/file2'
         filesStr = bytes2unicode(filesBytes)
-        return self._perform_git_output_test(
+        await self._perform_git_output_test(
             self.poller._get_commit_files,
             [
                 'log',
@@ -259,10 +256,10 @@ class TestGitPoller(TestGitPollerBase):
             emptyRaisesException=False,
         )
 
-    def test_get_commit_timestamp(self) -> defer.Deferred[None]:
+    async def test_get_commit_timestamp(self) -> None:
         stampBytes = b'1273258009'
         stampStr = bytes2unicode(stampBytes)
-        return self._perform_git_output_test(
+        await self._perform_git_output_test(
             self.poller._get_commit_timestamp,
             ['log', '--no-walk', '--format=%ct', self.dummyRevStr, '--'],
             stampBytes,
@@ -279,29 +276,26 @@ class TestGitPoller(TestGitPollerBase):
         other = gitpoller.GitPoller(self.REPOURL, name="MyName")
         self.assertEqual("MyName", other.name)
 
-    @defer.inlineCallbacks
-    def test_checkGitFeatures_git_not_installed(self) -> InlineCallbacksType[None]:
+    async def test_checkGitFeatures_git_not_installed(self) -> None:
         self.setUpLogging()
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'Command not found'),
         )
 
         with self.assertRaises(EnvironmentError):
-            yield self.poller._checkGitFeatures()
+            await self.poller._checkGitFeatures()
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_checkGitFeatures_git_bad_version(self) -> InlineCallbacksType[None]:
+    async def test_checkGitFeatures_git_bad_version(self) -> None:
         self.setUpLogging()
         self.expect_commands(ExpectMasterShell(['git', '--version']).stdout(b'git '))
 
         with self.assertRaises(EnvironmentError):
-            yield self.poller._checkGitFeatures()
+            await self.poller._checkGitFeatures()
 
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_poll_initial(self) -> InlineCallbacksType[None]:
+    async def test_poll_initial(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -330,13 +324,12 @@ class TestGitPoller(TestGitPollerBase):
         )
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
+        await self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
 
-    @defer.inlineCallbacks
-    def test_poll_initial_poller_not_running(self) -> InlineCallbacksType[None]:
+    async def test_poll_initial_poller_not_running(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -349,13 +342,12 @@ class TestGitPoller(TestGitPollerBase):
         )
 
         self.poller.doPoll.running = False
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev(None)  # type: ignore[arg-type]
+        await self.assert_last_rev(None)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_poll_failInit(self) -> InlineCallbacksType[None]:
+    async def test_poll_failInit(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -370,24 +362,22 @@ class TestGitPoller(TestGitPollerBase):
 
         self.poller.doPoll.running = True
         with self.assertRaises(EnvironmentError):
-            yield self.poller.poll()
+            await self.poller.poll()
 
-        yield self.assert_all_commands_ran()  # type: ignore[func-returns-value]
+        self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_poll_branch_do_not_exist(self) -> InlineCallbacksType[None]:
+    async def test_poll_branch_do_not_exist(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell(['git', 'ls-remote', '--refs', self.REPOURL, 'refs/heads/master']),
         )
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_poll_failRevParse(self) -> InlineCallbacksType[None]:
+    async def test_poll_failRevParse(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -416,11 +406,11 @@ class TestGitPoller(TestGitPollerBase):
         )
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
         self.assertEqual(len(self.flushLoggedErrors()), 1)
-        yield self.assert_last_rev({})
+        await self.assert_last_rev({})
 
     def _expect_fetch(self, remote_revs: dict[str, str]) -> None:
         tracker = f'refs/buildbot/{self.REPOURL_QUOTED}/heads'
@@ -641,8 +631,7 @@ class TestGitPoller(TestGitPollerBase):
         self.assert_all_commands_ran()
         await self.assert_last_rev({'master': second_rev})
 
-    @defer.inlineCallbacks
-    def test_poll_failLog(self) -> InlineCallbacksType[None]:
+    async def test_poll_failLog(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -683,29 +672,27 @@ class TestGitPoller(TestGitPollerBase):
         )
 
         # do the poll
-        yield self.set_last_rev({'master': 'fa3ae8ed68e664d4db24798611b352e3c6509930'})
+        await self.set_last_rev({'master': 'fa3ae8ed68e664d4db24798611b352e3c6509930'})
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
         self.assertEqual(len(self.flushLoggedErrors()), 1)
-        yield self.assert_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
+        await self.assert_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
 
-    @defer.inlineCallbacks
-    def test_poll_GitError(self) -> InlineCallbacksType[None]:
+    async def test_poll_GitError(self) -> None:
         # Raised when git exits with status code 128. See issue 2468
         self.expect_commands(
             ExpectMasterShell(['git', 'init', '--bare', self.POLLER_WORKDIR]).exit(128),
         )
 
         with self.assertRaises(gitpoller.GitError):
-            yield self.poller._dovccmd('init', ['--bare', self.POLLER_WORKDIR])
+            await self.poller._dovccmd('init', ['--bare', self.POLLER_WORKDIR])
 
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_poll_GitError_log(self) -> InlineCallbacksType[None]:
+    async def test_poll_GitError_log(self) -> None:
         self.setUpLogging()
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
@@ -720,13 +707,12 @@ class TestGitPoller(TestGitPollerBase):
         )
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
         self.assertLogged("command.*on repourl.*failed.*exit code 128.*")
 
-    @defer.inlineCallbacks
-    def test_poll_nothingNew(self) -> InlineCallbacksType[None]:
+    async def test_poll_nothingNew(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -768,16 +754,15 @@ class TestGitPoller(TestGitPollerBase):
             .stdout(b''),
         )
 
-        yield self.set_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
+        await self.set_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
+        await self.assert_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
 
-    @defer.inlineCallbacks
-    def test_poll_multipleBranches_initial(self) -> InlineCallbacksType[None]:
+    async def test_poll_multipleBranches_initial(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -823,16 +808,15 @@ class TestGitPoller(TestGitPollerBase):
         # do the poll
         self.poller.branches = ['master', 'release', 'not_on_remote']
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({
+        await self.assert_last_rev({
             'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241',
             'release': '9118f4ab71963d23d02d4bdc54876ac8bf05acf2',
         })
 
-    @defer.inlineCallbacks
-    def test_poll_multipleBranches(self) -> InlineCallbacksType[None]:
+    async def test_poll_multipleBranches(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -909,15 +893,15 @@ class TestGitPoller(TestGitPollerBase):
 
         # do the poll
         self.poller.branches = ['master', 'release']
-        yield self.set_last_rev({
+        await self.set_last_rev({
             'master': 'fa3ae8ed68e664d4db24798611b352e3c6509930',
             'release': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5',
         })
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({
+        await self.assert_last_rev({
             'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241',
             'release': '9118f4ab71963d23d02d4bdc54876ac8bf05acf2',
         })
@@ -976,10 +960,9 @@ class TestGitPoller(TestGitPollerBase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_poll_multipleBranches_buildPushesWithNoCommits_default(
+    async def test_poll_multipleBranches_buildPushesWithNoCommits_default(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -1021,18 +1004,17 @@ class TestGitPoller(TestGitPollerBase):
 
         # do the poll
         self.poller.branches = ['release']
-        yield self.set_last_rev({
+        await self.set_last_rev({
             'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241',
         })
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'release': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
+        await self.assert_last_rev({'release': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
-    @defer.inlineCallbacks
-    def test_poll_multipleBranches_buildPushesWithNoCommits_true(self) -> InlineCallbacksType[None]:
+    async def test_poll_multipleBranches_buildPushesWithNoCommits_true(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -1076,14 +1058,14 @@ class TestGitPoller(TestGitPollerBase):
 
         # do the poll
         self.poller.branches = ['release']
-        yield self.set_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
+        await self.set_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
 
         self.poller.buildPushesWithNoCommits = True
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'release': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
+        await self.assert_last_rev({'release': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
         self.assertEqual(
             self.master.data.updates.changesAdded,
             [
@@ -1106,10 +1088,9 @@ class TestGitPoller(TestGitPollerBase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_poll_multipleBranches_buildPushesWithNoCommits_true_fast_forward(
+    async def test_poll_multipleBranches_buildPushesWithNoCommits_true_fast_forward(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -1154,17 +1135,17 @@ class TestGitPoller(TestGitPollerBase):
 
         # do the poll
         self.poller.branches = ['release']
-        yield self.set_last_rev({
+        await self.set_last_rev({
             'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241',
             'release': '0ba9d553b7217ab4bbad89ad56dc0332c7d57a8c',
         })
 
         self.poller.buildPushesWithNoCommits = True
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'release': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
+        await self.assert_last_rev({'release': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
         self.assertEqual(
             self.master.data.updates.changesAdded,
             [
@@ -1187,10 +1168,9 @@ class TestGitPoller(TestGitPollerBase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_poll_multipleBranches_buildPushesWithNoCommits_true_not_tip(
+    async def test_poll_multipleBranches_buildPushesWithNoCommits_true_not_tip(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -1234,14 +1214,14 @@ class TestGitPoller(TestGitPollerBase):
 
         # do the poll
         self.poller.branches = ['release']
-        yield self.set_last_rev({'master': '0ba9d553b7217ab4bbad89ad56dc0332c7d57a8c'})
+        await self.set_last_rev({'master': '0ba9d553b7217ab4bbad89ad56dc0332c7d57a8c'})
 
         self.poller.buildPushesWithNoCommits = True
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'release': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
+        await self.assert_last_rev({'release': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
         self.assertEqual(
             self.master.data.updates.changesAdded,
             [
@@ -1264,8 +1244,7 @@ class TestGitPoller(TestGitPollerBase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_poll_allBranches_single(self) -> InlineCallbacksType[None]:
+    async def test_poll_allBranches_single(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell(['git', 'ls-remote', '--refs', self.REPOURL, 'refs/heads/*']).stdout(
@@ -1310,14 +1289,14 @@ class TestGitPoller(TestGitPollerBase):
 
         # do the poll
         self.poller.branches = True
-        yield self.set_last_rev({
+        await self.set_last_rev({
             'refs/heads/master': 'fa3ae8ed68e664d4db24798611b352e3c6509930',
         })
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({
+        await self.assert_last_rev({
             'refs/heads/master': '4423cdbcbb89c14e50dd5f4152415afd686c5241',
         })
 
@@ -1339,8 +1318,7 @@ class TestGitPoller(TestGitPollerBase):
         self.assertEqual(added[1]['files'], ['/etc/64a'])
         self.assertEqual(added[1]['src'], 'git')
 
-    @defer.inlineCallbacks
-    def test_poll_noChanges(self) -> InlineCallbacksType[None]:
+    async def test_poll_noChanges(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -1382,15 +1360,14 @@ class TestGitPoller(TestGitPollerBase):
             .stdout(b''),
         )
 
-        yield self.set_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
+        await self.set_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
+        await self.assert_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
 
-    @defer.inlineCallbacks
-    def test_poll_allBranches_multiple(self) -> InlineCallbacksType[None]:
+    async def test_poll_allBranches_multiple(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell(['git', 'ls-remote', '--refs', self.REPOURL, 'refs/heads/*']).stdout(
@@ -1460,15 +1437,15 @@ class TestGitPoller(TestGitPollerBase):
 
         # do the poll
         self.poller.branches = True
-        yield self.set_last_rev({
+        await self.set_last_rev({
             'refs/heads/master': 'fa3ae8ed68e664d4db24798611b352e3c6509930',
             'refs/heads/release': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5',
         })
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({
+        await self.assert_last_rev({
             'refs/heads/master': '4423cdbcbb89c14e50dd5f4152415afd686c5241',
             'refs/heads/release': '9118f4ab71963d23d02d4bdc54876ac8bf05acf2',
         })
@@ -1498,8 +1475,7 @@ class TestGitPoller(TestGitPollerBase):
         self.assertEqual(added[2]['files'], ['/etc/911'])
         self.assertEqual(added[2]['src'], 'git')
 
-    @defer.inlineCallbacks
-    def test_poll_callableFilteredBranches(self) -> InlineCallbacksType[None]:
+    async def test_poll_callableFilteredBranches(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell(['git', 'ls-remote', '--refs', self.REPOURL]).stdout(
@@ -1552,18 +1528,18 @@ class TestGitPoller(TestGitPollerBase):
                 return branch == "refs/heads/master"
 
         self.poller.branches = TestCallable()
-        yield self.set_last_rev({
+        await self.set_last_rev({
             'refs/heads/master': 'fa3ae8ed68e664d4db24798611b352e3c6509930',
             'refs/heads/release': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5',
         })
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
 
         # The release branch id should remain unchanged,
         # because it was ignored.
-        yield self.assert_last_rev({
+        await self.assert_last_rev({
             'refs/heads/master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'
         })
 
@@ -1585,8 +1561,7 @@ class TestGitPoller(TestGitPollerBase):
         self.assertEqual(added[1]['files'], ['/etc/64a'])
         self.assertEqual(added[1]['src'], 'git')
 
-    @defer.inlineCallbacks
-    def test_poll_branchFilter(self) -> InlineCallbacksType[None]:
+    async def test_poll_branchFilter(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell(['git', 'ls-remote', '--refs', self.REPOURL]).stdout(
@@ -1637,15 +1612,15 @@ class TestGitPoller(TestGitPollerBase):
 
         # do the poll
         self.poller.branches = pullFilter
-        yield self.set_last_rev({
+        await self.set_last_rev({
             'master': 'fa3ae8ed68e664d4db24798611b352e3c6509930',
             'refs/pull/410/head': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5',
         })
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({
+        await self.assert_last_rev({
             'refs/pull/410/head': '9118f4ab71963d23d02d4bdc54876ac8bf05acf2'
         })
 
@@ -1659,8 +1634,7 @@ class TestGitPoller(TestGitPollerBase):
         self.assertEqual(added[0]['files'], ['/etc/911'])
         self.assertEqual(added[0]['src'], 'git')
 
-    @defer.inlineCallbacks
-    def test_poll_old(self) -> InlineCallbacksType[None]:
+    async def test_poll_old(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -1709,12 +1683,12 @@ class TestGitPoller(TestGitPollerBase):
 
         self.patch_poller_get_commit_info(self.poller, timestamp=1273258009)
         # do the poll
-        yield self.set_last_rev({'master': 'fa3ae8ed68e664d4db24798611b352e3c6509930'})
+        await self.set_last_rev({'master': 'fa3ae8ed68e664d4db24798611b352e3c6509930'})
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         # check the results
-        yield self.assert_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
+        await self.assert_last_rev({'master': '4423cdbcbb89c14e50dd5f4152415afd686c5241'})
         self.assertEqual(
             self.master.data.updates.changesAdded,
             [
@@ -1754,8 +1728,7 @@ class TestGitPoller(TestGitPollerBase):
         )
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_poll_callableCategory(self) -> InlineCallbacksType[None]:
+    async def test_poll_callableCategory(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell(['git', 'ls-remote', '--refs', self.REPOURL, 'refs/heads/*']).stdout(
@@ -1806,18 +1779,18 @@ class TestGitPoller(TestGitPollerBase):
 
         self.poller.category = callableCategory
 
-        yield self.set_last_rev({
+        await self.set_last_rev({
             'refs/heads/master': 'fa3ae8ed68e664d4db24798611b352e3c6509930',
         })
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({
+        await self.assert_last_rev({
             'refs/heads/master': '4423cdbcbb89c14e50dd5f4152415afd686c5241',
         })
 
-        added = yield self.master.data.get(('changes',))
+        added = await self.master.data.get(('changes',))
         added = sorted(added, key=lambda c: c['changeid'])
         self.assertEqual(len(added), 2)
 
@@ -1841,15 +1814,14 @@ class TestGitPoller(TestGitPollerBase):
         self.assertEqual(self.poller.workdir, self.POLLER_WORKDIR)
         await self.assert_last_rev(None)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_startService_loadLastRev(self) -> InlineCallbacksType[None]:
-        yield self.poller.stopService()
+    async def test_startService_loadLastRev(self) -> None:
+        await self.poller.stopService()
 
-        yield self.set_fake_state(
+        await self.set_fake_state(
             self.poller, 'lastRev', {"master": "fa3ae8ed68e664d4db24798611b352e3c6509930"}
         )
 
-        yield self.poller.startService()
+        await self.poller.startService()
 
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
@@ -1888,11 +1860,11 @@ class TestGitPoller(TestGitPollerBase):
             ]).workdir(self.POLLER_WORKDIR),
         )
 
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
 
-        yield self.assert_last_rev({"master": "fa3ae8ed68e664d4db24798611b352e3c6509930"})
+        await self.assert_last_rev({"master": "fa3ae8ed68e664d4db24798611b352e3c6509930"})
 
 
 class TestGitPollerDefaultBranch(TestGitPollerBase):
@@ -2082,8 +2054,7 @@ class TestGitPollerWithCodebase(TestGitPollerBase):
             self.REPOURL, branches=['master'], codebase=Codebase('codebase1', 'project1')
         )
 
-    @defer.inlineCallbacks
-    def test_poll_initial(self) -> InlineCallbacksType[None]:
+    async def test_poll_initial(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell([
@@ -2112,13 +2083,12 @@ class TestGitPollerWithCodebase(TestGitPollerBase):
         )
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
+        await self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
 
-    @defer.inlineCallbacks
-    def test_poll_allBranches_single(self) -> InlineCallbacksType[None]:
+    async def test_poll_allBranches_single(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
             ExpectMasterShell(['git', 'ls-remote', '--refs', self.REPOURL, 'refs/heads/*']).stdout(
@@ -2174,19 +2144,19 @@ class TestGitPollerWithCodebase(TestGitPollerBase):
 
         # do the poll
         self.poller.branches = True
-        yield self.set_last_rev({
+        await self.set_last_rev({
             'refs/heads/master': 'fa3ae8ed68e664d4db24798611b352e3c6509930',
         })
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({
+        await self.assert_last_rev({
             'refs/heads/master': '4423cdbcbb89c14e50dd5f4152415afd686c5241',
         })
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 3)
-        commits = yield self.master.data.get(('codebases', 1, 'commits'))
+        commits = await self.master.data.get(('codebases', 1, 'commits'))
         commits = [
             {k: v for k, v in c.items() if k in ['commitid', 'revision', 'parent_commitid']}
             for c in commits
@@ -2213,8 +2183,7 @@ class TestGitPollerWithCodebase(TestGitPollerBase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_poll_root_commit_with_codebase(self) -> InlineCallbacksType[None]:
+    async def test_poll_root_commit_with_codebase(self) -> None:
         old_rev = 'fa3ae8ed68e664d4db24798611b352e3c6509930'
         root_rev = '4423cdbcbb89c14e50dd5f4152415afd686c5241'
         self.expect_commands(
@@ -2267,15 +2236,15 @@ class TestGitPollerWithCodebase(TestGitPollerBase):
         )
 
         self.patch_poller_get_commit_info(self.poller, timestamp=1273258009)
-        yield self.set_last_rev({'master': old_rev})
+        await self.set_last_rev({'master': old_rev})
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'master': root_rev})
+        await self.assert_last_rev({'master': root_rev})
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         self.assertEqual(self.master.data.updates.changesAdded[0]['revision'], root_rev)
-        commits = yield self.master.data.get(('codebases', 1, 'commits'))
+        commits = await self.master.data.get(('codebases', 1, 'commits'))
         self.assertEqual(
             [
                 {k: v for k, v in c.items() if k in ['commitid', 'revision', 'parent_commitid']}
@@ -2294,16 +2263,15 @@ class TestGitPollerWithSshPrivateKey(TestGitPollerBase):
         new_callable=MockPrivateTemporaryDirectory,
     )
     @mock.patch('buildbot.util.git.writeLocalFile')
-    @defer.inlineCallbacks
-    def test_check_git_features_ssh_1_7(
+    async def test_check_git_features_ssh_1_7(
         self, write_local_file_mock: mock.Mock, temp_dir_mock: mock.Mock
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.expect_commands(
             ExpectMasterShell(['git', '--version']).stdout(b'git version 1.7.5\n'),
         )
 
         with self.assertRaises(EnvironmentError):
-            yield self.poller._checkGitFeatures()
+            await self.poller._checkGitFeatures()
 
         self.assert_all_commands_ran()
 
@@ -2315,10 +2283,9 @@ class TestGitPollerWithSshPrivateKey(TestGitPollerBase):
         new_callable=MockPrivateTemporaryDirectory,
     )
     @mock.patch('buildbot.util.git.writeLocalFile')
-    @defer.inlineCallbacks
-    def test_poll_initial_2_10(
+    async def test_poll_initial_2_10(
         self, write_local_file_mock: mock.Mock, temp_dir_mock: mock.Mock
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         key_path = os.path.join('basedir', '.buildbot-ssh@@@', 'ssh-key')
 
         self.expect_commands(
@@ -2353,10 +2320,10 @@ class TestGitPollerWithSshPrivateKey(TestGitPollerBase):
         )
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
+        await self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
 
         temp_dir_path = os.path.join('basedir', '.buildbot-ssh@@@')
         self.assertEqual(temp_dir_mock.dirs, [(temp_dir_path, 0o700)])
@@ -2367,10 +2334,9 @@ class TestGitPollerWithSshPrivateKey(TestGitPollerBase):
         new_callable=MockPrivateTemporaryDirectory,
     )
     @mock.patch('buildbot.util.git.writeLocalFile')
-    @defer.inlineCallbacks
-    def test_poll_initial_2_3(
+    async def test_poll_initial_2_3(
         self, write_local_file_mock: mock.Mock, temp_dir_mock: mock.Mock
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         key_path = os.path.join('basedir', '.buildbot-ssh@@@', 'ssh-key')
 
         self.expect_commands(
@@ -2403,10 +2369,10 @@ class TestGitPollerWithSshPrivateKey(TestGitPollerBase):
         )
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
+        await self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
 
         temp_dir_path = os.path.join('basedir', '.buildbot-ssh@@@')
         self.assertEqual(temp_dir_mock.dirs, [(temp_dir_path, 0o700)])
@@ -2417,10 +2383,9 @@ class TestGitPollerWithSshPrivateKey(TestGitPollerBase):
         new_callable=MockPrivateTemporaryDirectory,
     )
     @mock.patch('buildbot.util.git.writeLocalFile')
-    @defer.inlineCallbacks
-    def test_poll_failFetch_git_2_10(
+    async def test_poll_failFetch_git_2_10(
         self, write_local_file_mock: mock.Mock, temp_dir_mock: mock.Mock
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         key_path = os.path.join('basedir', '.buildbot-ssh@@@', 'ssh-key')
 
         # make sure we cleanup the private key when fetch fails
@@ -2452,7 +2417,7 @@ class TestGitPollerWithSshPrivateKey(TestGitPollerBase):
 
         self.poller.doPoll.running = True
         with self.assertRaises(EnvironmentError):
-            yield self.poller.poll()
+            await self.poller.poll()
 
         self.assert_all_commands_ran()
 
@@ -2472,10 +2437,9 @@ class TestGitPollerWithSshHostKey(TestGitPollerBase):
         new_callable=MockPrivateTemporaryDirectory,
     )
     @mock.patch('buildbot.util.git.writeLocalFile')
-    @defer.inlineCallbacks
-    def test_poll_initial_2_10(
+    async def test_poll_initial_2_10(
         self, write_local_file_mock: mock.Mock, temp_dir_mock: mock.Mock
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         key_path = os.path.join('basedir', '.buildbot-ssh@@@', 'ssh-key')
         known_hosts_path = os.path.join('basedir', '.buildbot-ssh@@@', 'ssh-known-hosts')
 
@@ -2513,10 +2477,10 @@ class TestGitPollerWithSshHostKey(TestGitPollerBase):
         )
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
+        await self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
 
         temp_dir_path = os.path.join('basedir', '.buildbot-ssh@@@')
         self.assertEqual(temp_dir_mock.dirs, [(temp_dir_path, 0o700)])
@@ -2543,10 +2507,9 @@ class TestGitPollerWithSshKnownHosts(TestGitPollerBase):
         new_callable=MockPrivateTemporaryDirectory,
     )
     @mock.patch('buildbot.util.git.writeLocalFile')
-    @defer.inlineCallbacks
-    def test_poll_initial_2_10(
+    async def test_poll_initial_2_10(
         self, write_local_file_mock: mock.Mock, temp_dir_mock: mock.Mock
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         key_path = os.path.join('basedir', '.buildbot-ssh@@@', 'ssh-key')
         known_hosts_path = os.path.join('basedir', '.buildbot-ssh@@@', 'ssh-known-hosts')
 
@@ -2584,10 +2547,10 @@ class TestGitPollerWithSshKnownHosts(TestGitPollerBase):
         )
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
+        await self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
 
         temp_dir_path = os.path.join('basedir', '.buildbot-ssh@@@')
         self.assertEqual(temp_dir_mock.dirs, [(temp_dir_path, 0o700)])
@@ -2615,8 +2578,7 @@ class TestGitPollerWithAuthCredentials(TestGitPollerBase):
         'buildbot.util.private_tempdir.PrivateTemporaryDirectory',
         new_callable=MockPrivateTemporaryDirectory,
     )
-    @defer.inlineCallbacks
-    def test_poll_initial_2_10(self, temp_dir_mock: mock.Mock) -> InlineCallbacksType[None]:
+    async def test_poll_initial_2_10(self, temp_dir_mock: mock.Mock) -> None:
         temp_dir_path = os.path.join('basedir', '.buildbot-ssh@@@')
         credential_store_filepath = os.path.join(temp_dir_path, '.git-credentials')
         self.expect_commands(
@@ -2664,10 +2626,10 @@ class TestGitPollerWithAuthCredentials(TestGitPollerBase):
         )
 
         self.poller.doPoll.running = True
-        yield self.poller.poll()
+        await self.poller.poll()
 
         self.assert_all_commands_ran()
-        yield self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
+        await self.assert_last_rev({'master': 'bf0b01df6d00ae8d1ffa0b2e2acbe642a6cd35d5'})
 
         self.assertEqual(temp_dir_mock.dirs, [(temp_dir_path, 0o700)])
 
@@ -2675,71 +2637,60 @@ class TestGitPollerWithAuthCredentials(TestGitPollerBase):
 class TestGitPollerConstructor(
     TestReactorMixin, changesource.ChangeSourceMixin, config.ConfigErrorsMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpChangeSource()
-        yield self.master.startService()
+        await self.setUpChangeSource()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def test_deprecatedFetchRefspec(self) -> InlineCallbacksType[None]:
+    async def test_deprecatedFetchRefspec(self) -> None:
         with self.assertRaisesConfigError("fetch_refspec is no longer supported"):
-            yield self.attachChangeSource(
+            await self.attachChangeSource(
                 gitpoller.GitPoller("/tmp/git.git", fetch_refspec='not-supported')
             )
 
-    @defer.inlineCallbacks
-    def test_branches_default(self) -> InlineCallbacksType[None]:
-        poller = yield self.attachChangeSource(gitpoller.GitPoller("/tmp/git.git"))
+    async def test_branches_default(self) -> None:
+        poller = await self.attachChangeSource(gitpoller.GitPoller("/tmp/git.git"))
         self.assertEqual(poller.branches, None)
 
-    @defer.inlineCallbacks
-    def test_branches_oldBranch(self) -> InlineCallbacksType[None]:
-        poller = yield self.attachChangeSource(gitpoller.GitPoller("/tmp/git.git", branch='magic'))
+    async def test_branches_oldBranch(self) -> None:
+        poller = await self.attachChangeSource(gitpoller.GitPoller("/tmp/git.git", branch='magic'))
         self.assertEqual(poller.branches, ["magic"])
 
-    @defer.inlineCallbacks
-    def test_branches(self) -> InlineCallbacksType[None]:
-        poller = yield self.attachChangeSource(
+    async def test_branches(self) -> None:
+        poller = await self.attachChangeSource(
             gitpoller.GitPoller("/tmp/git.git", branches=['magic', 'marker'])
         )
         self.assertEqual(poller.branches, ["magic", "marker"])
 
-    @defer.inlineCallbacks
-    def test_branches_True(self) -> InlineCallbacksType[None]:
-        poller = yield self.attachChangeSource(gitpoller.GitPoller("/tmp/git.git", branches=True))
+    async def test_branches_True(self) -> None:
+        poller = await self.attachChangeSource(gitpoller.GitPoller("/tmp/git.git", branches=True))
         self.assertEqual(poller.branches, True)
 
-    @defer.inlineCallbacks
-    def test_only_tags_True(self) -> InlineCallbacksType[None]:
-        poller = yield self.attachChangeSource(gitpoller.GitPoller("/tmp/git.git", only_tags=True))
+    async def test_only_tags_True(self) -> None:
+        poller = await self.attachChangeSource(gitpoller.GitPoller("/tmp/git.git", only_tags=True))
         self.assertIsNotNone(poller.branches)
 
-    @defer.inlineCallbacks
-    def test_branches_andBranch(self) -> InlineCallbacksType[None]:
+    async def test_branches_andBranch(self) -> None:
         with self.assertRaisesConfigError("can't specify both branch and branches"):
-            yield self.attachChangeSource(
+            await self.attachChangeSource(
                 gitpoller.GitPoller("/tmp/git.git", branch='bad', branches=['listy'])
             )
 
-    @defer.inlineCallbacks
-    def test_branches_and_only_tags(self) -> InlineCallbacksType[None]:
+    async def test_branches_and_only_tags(self) -> None:
         with self.assertRaisesConfigError("can't specify only_tags and branch/branches"):
-            yield self.attachChangeSource(
+            await self.attachChangeSource(
                 gitpoller.GitPoller("/tmp/git.git", only_tags=True, branches=['listy'])
             )
 
-    @defer.inlineCallbacks
-    def test_branch_and_only_tags(self) -> InlineCallbacksType[None]:
+    async def test_branch_and_only_tags(self) -> None:
         with self.assertRaisesConfigError("can't specify only_tags and branch/branches"):
-            yield self.attachChangeSource(
+            await self.attachChangeSource(
                 gitpoller.GitPoller("/tmp/git.git", only_tags=True, branch='bad')
             )
 
-    @defer.inlineCallbacks
-    def test_gitbin_default(self) -> InlineCallbacksType[None]:
-        poller = yield self.attachChangeSource(gitpoller.GitPoller("/tmp/git.git"))
+    async def test_gitbin_default(self) -> None:
+        poller = await self.attachChangeSource(gitpoller.GitPoller("/tmp/git.git"))
         self.assertEqual(poller.gitbin, "git")
 
 
@@ -2812,8 +2763,7 @@ class GitPollerRepositoryTestCase(
 ):
     sha256 = False
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         tempdir = tempfile.TemporaryDirectory(dir=os.getcwd())
         self.addCleanup(tempdir.cleanup)
         self.root = Path(tempdir.name)
@@ -2827,13 +2777,13 @@ class GitPollerRepositoryTestCase(
         self.repo.exec_git(['add', 'README.md'])
         self.initial_sha = self.repo.commit(message="Initial", files=[Path('README.md')])
 
-        yield self.setUpChangeSource(want_real_reactor=True)
-        yield self.master.db.insert_test_data([
+        await self.setUpChangeSource(want_real_reactor=True)
+        await self.master.db.insert_test_data([
             fakedb.Project(id=7, name='fake_project7'),
             fakedb.Codebase(id=13, projectid=7, name='codebase1'),
         ])
 
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
         self.repo_url = str(self.repo.repository_path / '.git')
@@ -2847,11 +2797,10 @@ class TestGitPollerBareRepository(GitPollerRepositoryTestCase):
 
     MAIN_HEAD_SHA = MERGE_FEATURE_1_SHA
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield super().setUp()
+    async def setUp(self) -> None:  # type: ignore[override]
+        await super().setUp()
         self.prepare_repository()
-        self.poller = yield self.attachChangeSource(
+        self.poller = await self.attachChangeSource(
             gitpoller.GitPoller(
                 self.repo_url,
                 branches=['main'],
@@ -3031,12 +2980,11 @@ class TestGitPollerBareRepository(GitPollerRepositoryTestCase):
 class TestGitPollerSha256BareRepository(GitPollerRepositoryTestCase):
     sha256 = True
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield super().setUp()
+    async def setUp(self) -> None:  # type: ignore[override]
+        await super().setUp()
         self.assertEqual(len(self.initial_sha), 64)
         self.patch(self.master, 'basedir', str(self.root))
-        self.poller = yield self.attachChangeSource(
+        self.poller = await self.attachChangeSource(
             gitpoller.GitPoller(
                 self.repo_url,
                 gitbin=self.repo.git_bin,

@@ -37,8 +37,6 @@ if TYPE_CHECKING:
     from sqlalchemy.future.engine import Connection
     from twisted.internet.defer import Deferred
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestBase(unittest.TestCase):
     def setUp(self) -> None:
@@ -78,14 +76,12 @@ class TestBase(unittest.TestCase):
 
 
 class TestBaseAsConnectorComponent(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.db = self.master.db
 
-    @defer.inlineCallbacks
-    def test_findSomethingId_race(self) -> InlineCallbacksType[None]:
+    async def test_findSomethingId_race(self) -> None:
         tbl = self.db.model.masters
         hash = hashlib.sha1(b'somemaster').hexdigest()
 
@@ -97,7 +93,7 @@ class TestBaseAsConnectorComponent(TestReactorMixin, unittest.TestCase):
             )
             conn.commit()
 
-        id = yield self.db.masters.findSomethingId(
+        id = await self.db.masters.findSomethingId(
             tbl=self.db.model.masters,
             whereclause=(tbl.c.name_hash == hash),
             insert_values={
@@ -110,41 +106,53 @@ class TestBaseAsConnectorComponent(TestReactorMixin, unittest.TestCase):
         )
         self.assertEqual(id, 5)
 
-    @defer.inlineCallbacks
-    def test_findSomethingId_new(self) -> InlineCallbacksType[None]:
+    async def test_findSomethingId_new(self) -> None:
         tbl = self.db.model.masters
         hash = hashlib.sha1(b'somemaster').hexdigest()
-        id = yield self.db.masters.findSomethingId(
+        id = await self.db.masters.findSomethingId(
             tbl=self.db.model.masters,
             whereclause=(tbl.c.name_hash == hash),
-            insert_values={"name": 'somemaster', "name_hash": hash, "active": 1, "last_active": 1},
+            insert_values={
+                "name": 'somemaster',
+                "name_hash": hash,
+                "active": 1,
+                "last_active": 1,
+            },
         )
         self.assertEqual(id, 1)
 
-    @defer.inlineCallbacks
-    def test_findSomethingId_existing(self) -> InlineCallbacksType[None]:
+    async def test_findSomethingId_existing(self) -> None:
         tbl = self.db.model.masters
         hash = hashlib.sha1(b'somemaster').hexdigest()
 
-        yield self.db.insert_test_data([
+        await self.db.insert_test_data([
             fakedb.Master(id=7, name='somemaster', name_hash=hash),
         ])
 
-        id = yield self.db.masters.findSomethingId(
+        id = await self.db.masters.findSomethingId(
             tbl=self.db.model.masters,
             whereclause=(tbl.c.name_hash == hash),
-            insert_values={"name": 'somemaster', "name_hash": hash, "active": 1, "last_active": 1},
+            insert_values={
+                "name": 'somemaster',
+                "name_hash": hash,
+                "active": 1,
+                "last_active": 1,
+            },
         )
         self.assertEqual(id, 7)
 
-    @defer.inlineCallbacks
-    def test_findSomethingId_new_noCreate(self) -> InlineCallbacksType[None]:
+    async def test_findSomethingId_new_noCreate(self) -> None:
         tbl = self.db.model.masters
         hash = hashlib.sha1(b'somemaster').hexdigest()
-        id = yield self.db.masters.findSomethingId(
+        id = await self.db.masters.findSomethingId(
             tbl=self.db.model.masters,
             whereclause=(tbl.c.name_hash == hash),
-            insert_values={"name": 'somemaster', "name_hash": hash, "active": 1, "last_active": 1},
+            insert_values={
+                "name": 'somemaster',
+                "name_hash": hash,
+                "active": 1,
+                "last_active": 1,
+            },
             autoCreate=False,
         )
         self.assertEqual(id, None)
@@ -181,8 +189,7 @@ class TestCachedDecorator(unittest.TestCase):
 
     # tests
 
-    @defer.inlineCallbacks
-    def test_cached(self) -> InlineCallbacksType[None]:
+    async def test_cached(self) -> None:
         # attach it to the connector
         connector = mock.Mock(name="connector")
         connector.master.caches.get_cache = self.get_cache
@@ -191,14 +198,13 @@ class TestCachedDecorator(unittest.TestCase):
         comp = self.TestConnectorComponent(connector)
 
         # test it twice (to test an implementation detail)
-        res1 = yield comp.getThing("foo")
+        res1 = await comp.getThing("foo")
 
-        res2 = yield comp.getThing("bar")
+        res2 = await comp.getThing("bar")
 
         self.assertEqual((res1, res2, comp.invocations), ('foofoo', 'barbar', ['foo', 'bar']))
 
-    @defer.inlineCallbacks
-    def test_cached_no_cache(self) -> InlineCallbacksType[None]:
+    async def test_cached_no_cache(self) -> None:
         # attach it to the connector
         connector = mock.Mock(name="connector")
         connector.master.caches.get_cache = self.get_cache
@@ -207,4 +213,4 @@ class TestCachedDecorator(unittest.TestCase):
         # build an instance
         comp = self.TestConnectorComponent(connector)
 
-        yield comp.getThing("foo", no_cache=1)
+        await comp.getThing("foo", no_cache=1)

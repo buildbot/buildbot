@@ -16,40 +16,33 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
-
 from buildbot.process.results import CANCELLED
 from buildbot.test.util.decorators import flaky
 from buildbot.test.util.integration import RunMasterBase
 from buildbot.util import asyncSleep
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import async_to_deferred
 
 
 class InterruptCommand(RunMasterBase):
     """Make sure we can interrupt a command"""
 
-    @defer.inlineCallbacks
-    def setup_config(self) -> InlineCallbacksType[None]:
+    async def setup_config(self) -> None:
         c = {}
         from buildbot.plugins import schedulers  # noqa: PLC0415
         from buildbot.plugins import steps  # noqa: PLC0415
         from buildbot.plugins import util  # noqa: PLC0415
 
         class SleepAndInterrupt(steps.ShellSequence):  # type: ignore[name-defined]
-            @defer.inlineCallbacks
-            def run(self) -> InlineCallbacksType[None]:
+            @async_to_deferred
+            async def run(self) -> None:
                 if self.worker.worker_system == "nt":
                     sleep = "waitfor SomethingThatIsNeverHappening /t 100 >nul 2>&1"
                 else:
                     sleep = ["sleep", "100"]  # type: ignore[assignment]
                 d = self.runShellSequence([util.ShellArg(sleep)])
-                yield asyncSleep(1)
+                await asyncSleep(1)
                 self.interrupt("just testing")
-                res = yield d
+                res = await d
                 return res
 
         c['schedulers'] = [schedulers.ForceScheduler(name="force", builderNames=["testy"])]
@@ -58,13 +51,12 @@ class InterruptCommand(RunMasterBase):
         f.addStep(SleepAndInterrupt())
         c['builders'] = [util.BuilderConfig(name="testy", workernames=["local1"], factory=f)]
 
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
     @flaky(bugNumber=4404, onPlatform='win32')
-    @defer.inlineCallbacks
-    def test_interrupt(self) -> InlineCallbacksType[None]:
-        yield self.setup_config()
-        build = yield self.doForceBuild(wantSteps=True)
+    async def test_interrupt(self) -> None:
+        await self.setup_config()
+        build = await self.doForceBuild(wantSteps=True)
         self.assertEqual(build['steps'][-1]['results'], CANCELLED)
 
 

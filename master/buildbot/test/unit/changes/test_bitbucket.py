@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import TYPE_CHECKING
 from typing import Any
 
 from twisted.internet import defer
@@ -29,9 +28,6 @@ from buildbot.test.fake import httpclientservice as fakehttpclientservice
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import changesource
 from buildbot.test.util.logging import LoggingMixin
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class SourceRest:
@@ -352,36 +348,32 @@ class TestBitbucketPullrequestPoller(
 
         self.patch(self.changesource, "getPage", fail)
 
-    @defer.inlineCallbacks
-    def _new_change_source(self, **kwargs: Any) -> InlineCallbacksType[BitbucketPullrequestPoller]:
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+    async def _new_change_source(self, **kwargs: Any) -> BitbucketPullrequestPoller:
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master, self, 'https://api.bitbucket.org/2.0', auth=None
         )
 
         change_source = BitbucketPullrequestPoller(**kwargs)
-        yield self.attachChangeSource(change_source)
+        await self.attachChangeSource(change_source)
         return change_source
 
     # tests
-    @defer.inlineCallbacks
-    def test_describe(self) -> InlineCallbacksType[None]:
-        yield self._new_change_source(owner='owner', slug='slug')
+    async def test_describe(self) -> None:
+        await self._new_change_source(owner='owner', slug='slug')
         assert re.search(r'owner/slug', self.changesource.describe())
 
-    @defer.inlineCallbacks
-    def test_poll_unknown_repo(self) -> InlineCallbacksType[None]:
+    async def test_poll_unknown_repo(self) -> None:
         # Polling a non-existent repository should result in a 404
-        yield self._new_change_source(owner='owner', slug='slug')
+        await self._new_change_source(owner='owner', slug='slug')
 
         self._http.expect('get', '/repositories/owner/slug/pullrequests', content_json={}, code=404)
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
 
         self.assertLogged('error 404 while loading')
 
-    @defer.inlineCallbacks
-    def test_poll_no_pull_requests(self) -> InlineCallbacksType[None]:
-        yield self._new_change_source(owner='owner', slug='slug')
+    async def test_poll_no_pull_requests(self) -> None:
+        await self._new_change_source(owner='owner', slug='slug')
 
         rest_pr_list = PullRequestListRest(
             owner="owner",
@@ -393,13 +385,12 @@ class TestBitbucketPullrequestPoller(
             'get', '/repositories/owner/slug/pullrequests', content=rest_pr_list.response()
         )
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
-    @defer.inlineCallbacks
-    def test_poll_new_pull_requests(self) -> InlineCallbacksType[None]:
-        yield self._new_change_source(owner='owner', slug='slug')
+    async def test_poll_new_pull_requests(self) -> None:
+        await self._new_change_source(owner='owner', slug='slug')
 
         self._http.expect(
             'get', '/repositories/owner/slug/pullrequests', content=self.rest_pr_list.response()
@@ -429,7 +420,7 @@ class TestBitbucketPullrequestPoller(
             content=self.rest_src.repo_response(),
         )
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
 
         self.assertEqual(
             self.master.data.updates.changesAdded,
@@ -455,9 +446,8 @@ class TestBitbucketPullrequestPoller(
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_poll_no_updated_pull_request(self) -> InlineCallbacksType[None]:
-        yield self._new_change_source(owner='owner', slug='slug')
+    async def test_poll_no_updated_pull_request(self) -> None:
+        await self._new_change_source(owner='owner', slug='slug')
 
         self._http.expect(
             'get', '/repositories/owner/slug/pullrequests', content=self.rest_pr_list.response()
@@ -491,7 +481,7 @@ class TestBitbucketPullrequestPoller(
             'get', '/repositories/owner/slug/pullrequests', content=self.rest_pr_list.response()
         )
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
 
         self.assertEqual(
             self.master.data.updates.changesAdded,
@@ -518,12 +508,11 @@ class TestBitbucketPullrequestPoller(
         )
 
         # repoll
-        yield self.changesource.poll()
+        await self.changesource.poll()
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
 
-    @defer.inlineCallbacks
-    def test_poll_updated_pull_request(self) -> InlineCallbacksType[None]:
-        yield self._new_change_source(owner='owner', slug='slug')
+    async def test_poll_updated_pull_request(self) -> None:
+        await self._new_change_source(owner='owner', slug='slug')
 
         rest_src2 = SourceRest(
             owner="contributor",
@@ -602,7 +591,7 @@ class TestBitbucketPullrequestPoller(
             content=rest_src2.repo_response(),
         )
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
         self.maxDiff = None
         self.assertEqual(
             self.master.data.updates.changesAdded,
@@ -628,7 +617,7 @@ class TestBitbucketPullrequestPoller(
             ],
         )
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
 
         self.assertEqual(
             self.master.data.updates.changesAdded,
@@ -672,9 +661,8 @@ class TestBitbucketPullrequestPoller(
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_poll_pull_request_filter_False(self) -> InlineCallbacksType[None]:
-        yield self._new_change_source(
+    async def test_poll_pull_request_filter_False(self) -> None:
+        await self._new_change_source(
             owner='owner', slug='slug', pullrequest_filter=lambda x: False
         )
 
@@ -688,13 +676,12 @@ class TestBitbucketPullrequestPoller(
             content=self.rest_pr.response(),
         )
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
-    @defer.inlineCallbacks
-    def test_poll_pull_request_filter_True(self) -> InlineCallbacksType[None]:
-        yield self._new_change_source(owner='owner', slug='slug', pullrequest_filter=lambda x: True)
+    async def test_poll_pull_request_filter_True(self) -> None:
+        await self._new_change_source(owner='owner', slug='slug', pullrequest_filter=lambda x: True)
 
         self._http.expect(
             'get', '/repositories/owner/slug/pullrequests', content=self.rest_pr_list.response()
@@ -724,7 +711,7 @@ class TestBitbucketPullrequestPoller(
             content=self.rest_src.repo_response(),
         )
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
 
         self.assertEqual(
             self.master.data.updates.changesAdded,
@@ -750,9 +737,8 @@ class TestBitbucketPullrequestPoller(
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_poll_pull_request_not_useTimestamps(self) -> InlineCallbacksType[None]:
-        yield self._new_change_source(owner='owner', slug='slug', useTimestamps=False)
+    async def test_poll_pull_request_not_useTimestamps(self) -> None:
+        await self._new_change_source(owner='owner', slug='slug', useTimestamps=False)
 
         self._http.expect(
             'get', '/repositories/owner/slug/pullrequests', content=self.rest_pr_list.response()
@@ -784,7 +770,7 @@ class TestBitbucketPullrequestPoller(
 
         self.reactor.advance(1396825656)
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
         self.assertEqual(
             self.master.data.updates.changesAdded,
             [
@@ -809,9 +795,8 @@ class TestBitbucketPullrequestPoller(
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_poll_pull_request_properties(self) -> InlineCallbacksType[None]:
-        yield self._new_change_source(
+    async def test_poll_pull_request_properties(self) -> None:
+        await self._new_change_source(
             owner='owner', slug='slug', bitbucket_property_whitelist=["bitbucket.*"]
         )
 
@@ -843,7 +828,7 @@ class TestBitbucketPullrequestPoller(
             content=self.rest_src.repo_response(),
         )
 
-        yield self.changesource.poll()
+        await self.changesource.poll()
         self.assertEqual(
             self.master.data.updates.changesAdded,
             [

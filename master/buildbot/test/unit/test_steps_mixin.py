@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process import buildstep
@@ -27,10 +26,11 @@ from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import TestBuildStepMixin
 from buildbot.test.util.warnings import assertProducesWarning
 from buildbot.test.util.warnings import assertProducesWarnings
+from buildbot.util.twisted import async_to_deferred
 from buildbot.warnings import DeprecatedApiWarning
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 
 class TestStep(buildstep.ShellMixin, buildstep.BuildStep):
@@ -39,17 +39,17 @@ class TestStep(buildstep.ShellMixin, buildstep.BuildStep):
         super().__init__()
         self.text = text
 
-    @defer.inlineCallbacks
-    def run(self) -> InlineCallbacksType[int]:
+    @async_to_deferred
+    async def run(self) -> int:
         for file in self.build.allFiles():  # type: ignore[union-attr]
-            cmd = yield self.makeRemoteShellCommand(command=["echo", "build_file", file])
-            yield self.runCommand(cmd)
+            cmd = await self.makeRemoteShellCommand(command=["echo", "build_file", file])
+            await self.runCommand(cmd)
         version = self.build.getWorkerCommandVersion("shell", None)  # type: ignore[union-attr]
         if version != "99.99":
-            cmd = yield self.makeRemoteShellCommand(command=["echo", "version", version])
-            yield self.runCommand(cmd)
-        cmd = yield self.makeRemoteShellCommand(command=["echo", "done", self.text])
-        yield self.runCommand(cmd)
+            cmd = await self.makeRemoteShellCommand(command=["echo", "version", version])
+            await self.runCommand(cmd)
+        cmd = await self.makeRemoteShellCommand(command=["echo", "done", self.text])
+        await self.runCommand(cmd)
         return SUCCESS
 
 
@@ -58,8 +58,7 @@ class TestTestBuildStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.setup_test_reactor()
         return self.setup_test_build_step()
 
-    @defer.inlineCallbacks
-    def test_setup_build(self) -> InlineCallbacksType[None]:
+    async def test_setup_build(self) -> None:
         self.setup_build(
             worker_version={"*": "2.9"}, worker_env={"key": "value"}, build_files=["build.txt"]
         )
@@ -76,10 +75,9 @@ class TestTestBuildStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.Test
             ).exit(0),
         )
         self.expect_outcome(SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_old_setup_step_args(self) -> InlineCallbacksType[None]:
+    async def test_old_setup_step_args(self) -> None:
         with assertProducesWarnings(
             DeprecatedApiWarning,
             num_warnings=3,
@@ -104,7 +102,7 @@ class TestTestBuildStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.Test
         )
         self.expect_outcome(SUCCESS)
 
-        yield self.run_step()
+        await self.run_step()
 
     def test_get_nth_step(self) -> None:
         self.setup_step(TestStep("step1"))
@@ -113,8 +111,7 @@ class TestTestBuildStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.Test
         with assertProducesWarning(DeprecatedApiWarning, "step attribute has been deprecated"):
             self.assertTrue(isinstance(self.step, TestStep))
 
-    @defer.inlineCallbacks
-    def test_multiple_steps(self) -> InlineCallbacksType[None]:
+    async def test_multiple_steps(self) -> None:
         self.setup_step(TestStep("step1"))
         self.setup_step(TestStep("step2"))
         self.expect_commands(
@@ -125,4 +122,4 @@ class TestTestBuildStepMixin(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.expect_log_file("stdio", "out2\n", step_index=1)
         self.expect_outcome(SUCCESS)
         self.expect_outcome(SUCCESS)
-        yield self.run_step()
+        await self.run_step()

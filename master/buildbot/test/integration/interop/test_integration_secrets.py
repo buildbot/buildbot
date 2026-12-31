@@ -16,11 +16,9 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
 from typing import Any
 
 from parameterized import parameterized
-from twisted.internet import defer
 
 from buildbot.config import BuilderConfig
 from buildbot.process import remotecommand
@@ -34,9 +32,6 @@ from buildbot.steps.shell import SetPropertyFromCommand
 from buildbot.test.fake.secrets import FakeSecretStorage
 from buildbot.test.util.integration import RunMasterBase
 from buildbot.util.twisted import async_to_deferred
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeSecretReporter(HttpStatusPush):
@@ -59,8 +54,7 @@ class EchoObfuscatedStep(BuildStep):
 
 
 class SecretsConfig(RunMasterBase):
-    @defer.inlineCallbacks
-    def setup_config(self, use_interpolation: bool) -> InlineCallbacksType[FakeSecretReporter]:
+    async def setup_config(self, use_interpolation: bool) -> FakeSecretReporter:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -96,7 +90,7 @@ class SecretsConfig(RunMasterBase):
         f.addStep(steps.ShellCommand(command=command))
 
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]  # type: ignore[list-item]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
         return fake_reporter
 
@@ -106,21 +100,20 @@ class SecretsConfig(RunMasterBase):
         ('with_interpolation', True),
         ('plain_command', False),
     ])
-    @defer.inlineCallbacks
-    def test_secret(self, name: str, use_interpolation: bool) -> InlineCallbacksType[None]:
-        fake_reporter = yield self.setup_config(use_interpolation)
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+    async def test_secret(self, name: str, use_interpolation: bool) -> None:
+        fake_reporter = await self.setup_config(use_interpolation)
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
 
         # check the command line
-        res = yield self.checkBuildStepLogExist(build, "echo <foo>")
+        res = await self.checkBuildStepLogExist(build, "echo <foo>")
 
         # also check the secrets are replaced in argv
-        yield self.checkBuildStepLogExist(build, "argv:.*echo.*<foo>", regex=True)
+        await self.checkBuildStepLogExist(build, "argv:.*echo.*<foo>", regex=True)
 
         # also check that the correct value goes to the command
         if os.name == "posix" and use_interpolation:
-            res &= yield self.checkBuildStepLogExist(build, "The password was there")
+            res &= await self.checkBuildStepLogExist(build, "The password was there")
 
         self.assertTrue(res)
         # at this point, build contains all the log and steps info that is in the db
@@ -132,17 +125,16 @@ class SecretsConfig(RunMasterBase):
         ('with_interpolation', True),
         ('plain_command', False),
     ])
-    @defer.inlineCallbacks
-    def test_secretReconfig(self, name: str, use_interpolation: bool) -> InlineCallbacksType[None]:
-        yield self.setup_config(use_interpolation)
+    async def test_secretReconfig(self, name: str, use_interpolation: bool) -> None:
+        await self.setup_config(use_interpolation)
         self.master_config_dict['secretsProviders'] = [
             FakeSecretStorage(secretdict={"foo": "different_value", "something": "more"})
         ]
 
-        yield self.master.reconfig()
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+        await self.master.reconfig()
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
-        res = yield self.checkBuildStepLogExist(build, "echo <foo>")
+        res = await self.checkBuildStepLogExist(build, "echo <foo>")
         self.assertTrue(res)
         # at this point, build contains all the log and steps info that is in the db
         # we check that our secret is not in there!

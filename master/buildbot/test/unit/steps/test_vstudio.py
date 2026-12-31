@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 from unittest.mock import Mock
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot import config
@@ -36,7 +35,7 @@ from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import TestBuildStepMixin
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 real_log = r"""
 1>------ Build started: Project: lib1, Configuration: debug Win32 ------
@@ -256,13 +255,12 @@ class VisualStudio(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expect_outcome(result=SKIPPED, state_string="")
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_installdir(self) -> InlineCallbacksType[None]:
+    async def test_installdir(self) -> None:
         self.setup_step(VCx(installdir=r'C:\I'))
         self.get_nth_step(0).exp_installdir = r'C:\I'  # type: ignore[attr-defined]
         self.expect_commands(ExpectShell(workdir='wkdir', command=['command', 'here']).exit(0))
         self.expect_outcome(result=SUCCESS, state_string="compile 0 projects 0 files")
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(self.get_nth_step(0).installdir, r'C:\I')  # type: ignore[attr-defined]
 
     def test_evaluate_result_failure(self) -> defer.Deferred[None]:
@@ -339,15 +337,14 @@ class VisualStudio(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expect_outcome(result=SUCCESS, state_string="compile 0 projects 0 files")
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_rendering(self) -> InlineCallbacksType[None]:
+    async def test_rendering(self) -> None:
         self.setup_step(VCx(projectfile=Property('a'), config=Property('b'), project=Property('c')))
         self.build.setProperty('a', 'aa', 'Test')
         self.build.setProperty('b', 'bb', 'Test')
         self.build.setProperty('c', 'cc', 'Test')
         self.expect_commands(ExpectShell(workdir='wkdir', command=['command', 'here']).exit(0))
         self.expect_outcome(result=SUCCESS, state_string="compile 0 projects 0 files")
-        yield self.run_step()
+        await self.run_step()
 
         step = self.get_nth_step(0)
         self.assertEqual([step.projectfile, step.config, step.project], ['aa', 'bb', 'cc'])  # type: ignore[attr-defined]
@@ -632,8 +629,7 @@ class TestVC8(VC8ExpectedEnvMixin, TestBuildStepMixin, TestReactorMixin, unittes
         self.expect_outcome(result=SUCCESS, state_string="compile 0 projects 0 files")
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_rendering(self) -> InlineCallbacksType[None]:
+    async def test_rendering(self) -> None:
         self.setup_step(vstudio.VC8(projectfile='pf', config='cfg', arch=Property('a')))
         self.build.setProperty('a', 'x64', 'Test')
         self.expect_commands(
@@ -644,7 +640,7 @@ class TestVC8(VC8ExpectedEnvMixin, TestBuildStepMixin, TestReactorMixin, unittes
             ).exit(0)  # property has expected effect
         )
         self.expect_outcome(result=SUCCESS, state_string="compile 0 projects 0 files")
-        yield self.run_step()
+        await self.run_step()
 
         self.assertEqual(self.get_nth_step(0).arch, 'x64')  # type: ignore[attr-defined]
 
@@ -762,14 +758,13 @@ class TestMsBuild(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.setup_test_reactor()
         return self.setup_test_build_step()
 
-    @defer.inlineCallbacks
-    def test_no_platform(self) -> InlineCallbacksType[None]:
+    async def test_no_platform(self) -> None:
         self.setup_step(
             vstudio.MsBuild(projectfile='pf', config='cfg', platform=None, project='pj')
         )
 
         self.expect_outcome(result=results.EXCEPTION, state_string="built pj for cfg|None")
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(len(self.flushLoggedErrors(config.ConfigErrors)), 1)
 
     def test_rebuild_project(self) -> defer.Deferred[None]:
@@ -861,14 +856,13 @@ class TestMsBuild141(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.setup_test_reactor()
         return self.setup_test_build_step()
 
-    @defer.inlineCallbacks
-    def test_no_platform(self) -> InlineCallbacksType[None]:
+    async def test_no_platform(self) -> None:
         self.setup_step(
             vstudio.MsBuild(projectfile='pf', config='cfg', platform=None, project='pj')
         )
 
         self.expect_outcome(result=results.EXCEPTION, state_string="built pj for cfg|None")
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(len(self.flushLoggedErrors(config.ConfigErrors)), 1)
 
     def test_rebuild_project(self) -> defer.Deferred[None]:

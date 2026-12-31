@@ -18,7 +18,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.data import resultspec
@@ -36,7 +35,6 @@ if TYPE_CHECKING:
     from twisted.internet.defer import Deferred
 
     from buildbot.test.fakedb.row import Row
-    from buildbot.util.twisted import InlineCallbacksType
 
 SOMETIME = 20398573
 OTHERTIME = 937239287
@@ -108,16 +106,14 @@ class Tests(TestReactorMixin, unittest.TestCase):
         sourcestampid=233,
     )
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.db = self.master.db
 
-    @defer.inlineCallbacks
-    def test_addChange_getChange(self) -> InlineCallbacksType[None]:
+    async def test_addChange_getChange(self) -> None:
         self.reactor.advance(SOMETIME)
-        changeid = yield self.db.changes.addChange(
+        changeid = await self.db.changes.addChange(
             author='dustin',
             committer='justin',
             files=[],
@@ -132,9 +128,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
             codebase='cb',
             project='proj',
         )
-        chdict = yield self.db.changes.getChange(changeid)
+        chdict = await self.db.changes.getChange(changeid)
         self.assertIsInstance(chdict, changes.ChangeModel)
-        ss = yield self.db.sourcestamps.getSourceStamp(chdict.sourcestampid)
+        ss = await self.db.sourcestamps.getSourceStamp(chdict.sourcestampid)
         chdict.sourcestampid = ss
         self.assertEqual(
             chdict,
@@ -167,12 +163,11 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_addChange_withParent(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.change14_rows)
+    async def test_addChange_withParent(self) -> None:
+        await self.db.insert_test_data(self.change14_rows)
 
         self.reactor.advance(SOMETIME)
-        changeid = yield self.db.changes.addChange(
+        changeid = await self.db.changes.addChange(
             author='delanne',
             committer='melanne',
             files=[],
@@ -187,9 +182,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
             codebase='mainapp',
             project='Buildbot',
         )
-        chdict = yield self.db.changes.getChange(changeid)
+        chdict = await self.db.changes.getChange(changeid)
         self.assertIsInstance(chdict, changes.ChangeModel)
-        ss = yield self.db.sourcestamps.getSourceStamp(chdict.sourcestampid)
+        ss = await self.db.sourcestamps.getSourceStamp(chdict.sourcestampid)
         chdict.sourcestampid = ss
         self.assertEqual(
             chdict,
@@ -222,42 +217,37 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getChange_chdict(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.change14_rows)
+    async def test_getChange_chdict(self) -> None:
+        await self.db.insert_test_data(self.change14_rows)
 
-        chdict = yield self.db.changes.getChange(14)
+        chdict = await self.db.changes.getChange(14)
 
         self.assertIsInstance(chdict, changes.ChangeModel)
         self.assertEqual(chdict, self.change14_dict)
 
-    @defer.inlineCallbacks
-    def test_getChange_missing(self) -> InlineCallbacksType[None]:
-        chdict = yield self.db.changes.getChange(14)
+    async def test_getChange_missing(self) -> None:
+        chdict = await self.db.changes.getChange(14)
 
         self.assertTrue(chdict is None)
 
-    @defer.inlineCallbacks
-    def test_getChangeUids_missing(self) -> InlineCallbacksType[None]:
-        res = yield self.db.changes.getChangeUids(1)
+    async def test_getChangeUids_missing(self) -> None:
+        res = await self.db.changes.getChangeUids(1)
 
         self.assertEqual(res, [])
 
-    @defer.inlineCallbacks
-    def test_getChangeUids_found(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getChangeUids_found(self) -> None:
+        await self.db.insert_test_data([
             *self.change14_rows,
             fakedb.SourceStamp(id=92),
             fakedb.User(uid=1),
             fakedb.ChangeUser(changeid=14, uid=1),
         ])
-        res = yield self.db.changes.getChangeUids(14)
+        res = await self.db.changes.getChangeUids(14)
 
         self.assertEqual(res, [1])
 
-    @defer.inlineCallbacks
-    def test_getChangeUids_multi(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(
+    async def test_getChangeUids_multi(self) -> None:
+        await self.db.insert_test_data(
             self.change14_rows
             + self.change13_rows
             + [
@@ -269,7 +259,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 fakedb.ChangeUser(changeid=13, uid=99),  # not selected
             ]
         )
-        res = yield self.db.changes.getChangeUids(14)
+        res = await self.db.changes.getChangeUids(14)
 
         self.assertEqual(sorted(res), [1, 2])
 
@@ -285,49 +275,44 @@ class Tests(TestReactorMixin, unittest.TestCase):
             *self.change14_rows,
         ])
 
-    @defer.inlineCallbacks
-    def test_getChanges_subset(self) -> InlineCallbacksType[None]:
-        yield self.insert7Changes()
+    async def test_getChanges_subset(self) -> None:
+        await self.insert7Changes()
         rs = resultspec.ResultSpec(order=['-changeid'], limit=5)
         rs.fieldMapping = FixerMixin.fieldMapping
-        changes = yield self.db.changes.getChanges(resultSpec=rs)
-        changeids = [c.changeid for c in changes]
+        changes = await self.db.changes.getChanges(resultSpec=rs)
+        changeids = [c.changeid for c in changes]  # type: ignore[union-attr]
         self.assertEqual(changeids, [10, 11, 12, 13, 14])
 
-    @defer.inlineCallbacks
-    def test_getChangesCount(self) -> InlineCallbacksType[None]:
-        yield self.insert7Changes()
-        n = yield self.db.changes.getChangesCount()
+    async def test_getChangesCount(self) -> None:
+        await self.insert7Changes()
+        n = await self.db.changes.getChangesCount()
 
         self.assertEqual(n, 7)
 
-    @defer.inlineCallbacks
-    def test_getChangesHugeCount(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(
+    async def test_getChangesHugeCount(self) -> None:
+        await self.db.insert_test_data(
             [
                 fakedb.SourceStamp(id=92),
             ]
             + [fakedb.Change(changeid=i) for i in range(2, 102)]
         )
-        n = yield self.db.changes.getChangesCount()
+        n = await self.db.changes.getChangesCount()
 
         self.assertEqual(n, 100)
 
-    @defer.inlineCallbacks
-    def test_getChanges_empty(self) -> InlineCallbacksType[None]:
+    async def test_getChanges_empty(self) -> None:
         rs = resultspec.ResultSpec(order=['-changeid'], limit=5)
-        changes = yield self.db.changes.getChanges(resultSpec=rs)
+        changes = await self.db.changes.getChanges(resultSpec=rs)
 
-        changeids = [c['changeid'] for c in changes]
+        changeids = [c['changeid'] for c in changes]  # type: ignore[index]
         self.assertEqual(changeids, [])
-        yield self.db.changes.getChanges()
+        await self.db.changes.getChanges()
 
-        changeids = [c['changeid'] for c in changes]
+        changeids = [c['changeid'] for c in changes]  # type: ignore[index]
         self.assertEqual(changeids, [])
 
-    @defer.inlineCallbacks
-    def test_getChanges_missing(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.change13_rows + self.change14_rows)
+    async def test_getChanges_missing(self) -> None:
+        await self.db.insert_test_data(self.change13_rows + self.change14_rows)
 
         def check(changes: list[changes.ChangeModel]) -> None:
             # requested all, but only got 2
@@ -342,40 +327,36 @@ class Tests(TestReactorMixin, unittest.TestCase):
             self.assertEqual(changes[0].properties, {'notest': ('no', 'Change')})
 
         rs = resultspec.ResultSpec(order=['-changeid'], limit=5)
-        changes = yield self.db.changes.getChanges(resultSpec=rs)
-        check(changes)
+        changes = await self.db.changes.getChanges(resultSpec=rs)
+        check(changes)  # type: ignore[arg-type]
 
-        changes = yield self.db.changes.getChanges()
-        check(changes)
+        changes = await self.db.changes.getChanges()
+        check(changes)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_getLatestChangeid(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.change13_rows)
+    async def test_getLatestChangeid(self) -> None:
+        await self.db.insert_test_data(self.change13_rows)
 
-        changeid = yield self.db.changes.getLatestChangeid()
+        changeid = await self.db.changes.getLatestChangeid()
 
         self.assertEqual(changeid, 13)
 
-    @defer.inlineCallbacks
-    def test_getLatestChangeid_empty(self) -> InlineCallbacksType[None]:
-        changeid = yield self.db.changes.getLatestChangeid()
+    async def test_getLatestChangeid_empty(self) -> None:
+        changeid = await self.db.changes.getLatestChangeid()
 
         self.assertEqual(changeid, None)
 
-    @defer.inlineCallbacks
-    def test_getParentChangeIds(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.change14_rows + self.change13_rows)
+    async def test_getParentChangeIds(self) -> None:
+        await self.db.insert_test_data(self.change14_rows + self.change13_rows)
 
-        changeid = yield self.db.changes.getParentChangeIds(
+        changeid = await self.db.changes.getParentChangeIds(
             branch='warnerdb', repository='git://warner', project='Buildbot', codebase='mainapp'
         )
         self.assertEqual(changeid, [14])
 
-    @defer.inlineCallbacks
-    def test_addChange_large_property_value(self) -> InlineCallbacksType[None]:
+    async def test_addChange_large_property_value(self) -> None:
         # Larger than MySQL TEXT (65535 bytes); must succeed with LONGTEXT.
         large_value = 'x' * 70000
-        changeid = yield self.db.changes.addChange(
+        changeid = await self.db.changes.addChange(
             author='dustin',
             committer='justin',
             files=['README'],
@@ -390,14 +371,13 @@ class Tests(TestReactorMixin, unittest.TestCase):
             codebase='cb',
             project='',
         )
-        chdict = yield self.db.changes.getChange(changeid)
+        chdict = await self.db.changes.getChange(changeid)
         assert chdict is not None
         self.assertEqual(chdict.properties, {'large': (large_value, 'Change')})
 
-    @defer.inlineCallbacks
-    def test_addChange(self) -> InlineCallbacksType[None]:
+    async def test_addChange(self) -> None:
         self.reactor.advance(SOMETIME)
-        changeid = yield self.db.changes.addChange(
+        changeid = await self.db.changes.addChange(
             author='dustin',
             committer='justin',
             files=['master/LICENSING.txt', 'worker/LICENSING.txt'],
@@ -432,7 +412,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             self.assertEqual(change.project, '')
             self.assertEqual(change.sourcestampid, 1)
 
-        yield self.db.pool.do(thd_change)
+        await self.db.pool.do(thd_change)
 
         def thd_change_files(conn: sa.Connection) -> None:
             query = self.db.model.change_files.select()
@@ -443,7 +423,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             self.assertEqual(r[0].filename, 'master/LICENSING.txt')
             self.assertEqual(r[1].filename, 'worker/LICENSING.txt')
 
-        yield self.db.pool.do(thd_change_files)
+        await self.db.pool.do(thd_change_files)
 
         def thd_change_properties(conn: sa.Connection) -> None:
             query = self.db.model.change_properties.select()
@@ -454,14 +434,14 @@ class Tests(TestReactorMixin, unittest.TestCase):
             self.assertEqual(r[0].property_name, 'platform')
             self.assertEqual(r[0].property_value, '["linux", "Change"]')
 
-        yield self.db.pool.do(thd_change_properties)
+        await self.db.pool.do(thd_change_properties)
 
         def thd_change_users(conn: sa.Connection) -> None:
             query = self.db.model.change_users.select()
             r = conn.execute(query).fetchall()
             self.assertEqual(len(r), 0)
 
-        yield self.db.pool.do(thd_change_users)
+        await self.db.pool.do(thd_change_users)
 
         def thd_change_sourcestamps(conn: sa.Connection) -> None:
             query = self.db.model.sourcestamps.select()
@@ -483,12 +463,11 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 ],
             )
 
-        yield self.db.pool.do(thd_change_sourcestamps)
+        await self.db.pool.do(thd_change_sourcestamps)
 
-    @defer.inlineCallbacks
-    def test_addChange_when_timestamp_None(self) -> InlineCallbacksType[None]:
+    async def test_addChange_when_timestamp_None(self) -> None:
         self.reactor.advance(OTHERTIME)
-        changeid = yield self.db.changes.addChange(
+        changeid = await self.db.changes.addChange(
             author='dustin',
             committer='justin',
             files=[],
@@ -511,35 +490,34 @@ class Tests(TestReactorMixin, unittest.TestCase):
             self.assertEqual(r[0].changeid, changeid)
             self.assertEqual(r[0].when_timestamp, OTHERTIME)
 
-        yield self.db.pool.do(thd)
+        await self.db.pool.do(thd)
 
         def thd_change(conn: sa.Connection) -> None:
             query = self.db.model.change_files.select()
             r = conn.execute(query).fetchall()
             self.assertEqual(len(r), 0)
 
-        yield self.db.pool.do(thd_change)
+        await self.db.pool.do(thd_change)
 
         def thd_change_file(conn: sa.Connection) -> None:
             query = self.db.model.change_properties.select()
             r = conn.execute(query).fetchall()
             self.assertEqual(len(r), 0)
 
-        yield self.db.pool.do(thd_change_file)
+        await self.db.pool.do(thd_change_file)
 
         def thd_change_properties(conn: sa.Connection) -> None:
             query = self.db.model.change_users.select()
             r = conn.execute(query).fetchall()
             self.assertEqual(len(r), 0)
 
-        yield self.db.pool.do(thd_change_properties)
+        await self.db.pool.do(thd_change_properties)
 
-    @defer.inlineCallbacks
-    def test_addChange_with_uid(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_addChange_with_uid(self) -> None:
+        await self.db.insert_test_data([
             fakedb.User(uid=1, identifier="one"),
         ])
-        changeid = yield self.db.changes.addChange(
+        changeid = await self.db.changes.addChange(
             author='dustin',
             committer='justin',
             files=[],
@@ -563,21 +541,21 @@ class Tests(TestReactorMixin, unittest.TestCase):
             self.assertEqual(r[0].changeid, changeid)
             self.assertEqual(r[0].when_timestamp, OTHERTIME)
 
-        yield self.db.pool.do(thd_change)
+        await self.db.pool.do(thd_change)
 
         def thd_change_files(conn: sa.Connection) -> None:
             query = self.db.model.change_files.select()
             r = conn.execute(query).fetchall()
             self.assertEqual(len(r), 0)
 
-        yield self.db.pool.do(thd_change_files)
+        await self.db.pool.do(thd_change_files)
 
         def thd_change_properties(conn: sa.Connection) -> None:
             query = self.db.model.change_properties.select()
             r = conn.execute(query).fetchall()
             self.assertEqual(len(r), 0)
 
-        yield self.db.pool.do(thd_change_properties)
+        await self.db.pool.do(thd_change_properties)
 
         def thd_change_users(conn: sa.Connection) -> None:
             query = self.db.model.change_users.select()
@@ -586,11 +564,10 @@ class Tests(TestReactorMixin, unittest.TestCase):
             self.assertEqual(r[0].changeid, 1)
             self.assertEqual(r[0].uid, 1)
 
-        yield self.db.pool.do(thd_change_users)
+        await self.db.pool.do(thd_change_users)
 
-    @defer.inlineCallbacks
-    def test_pruneChanges(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_pruneChanges(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Scheduler(id=29),
             fakedb.SourceStamp(id=234, branch="aa"),
             fakedb.SourceStamp(id=235, branch="bb"),
@@ -605,7 +582,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
         ])
 
         # pruning with a horizon of 2 should delete changes 11, 12 and 13
-        yield self.db.changes.pruneChanges(2)
+        await self.db.changes.pruneChanges(2)
 
         def thd(conn: sa.Connection) -> None:
             results = {}
@@ -623,18 +600,17 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 },
             )
 
-        yield self.db.pool.do(thd)
+        await self.db.pool.do(thd)
 
-    @defer.inlineCallbacks
-    def test_pruneChanges_lots(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(
+    async def test_pruneChanges_lots(self) -> None:
+        await self.db.insert_test_data(
             [
                 fakedb.SourceStamp(id=29),
             ]
             + [fakedb.Change(changeid=n, sourcestampid=29) for n in range(1, 151)]
         )
 
-        yield self.db.changes.pruneChanges(1)
+        await self.db.changes.pruneChanges(1)
 
         def thd(conn: sa.Connection) -> None:
             results = {}
@@ -653,23 +629,21 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 },
             )
 
-        yield self.db.pool.do(thd)
+        await self.db.pool.do(thd)
 
-    @defer.inlineCallbacks
-    def test_pruneChanges_None(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.change13_rows)
+    async def test_pruneChanges_None(self) -> None:
+        await self.db.insert_test_data(self.change13_rows)
 
-        yield self.db.changes.pruneChanges(None)
+        await self.db.changes.pruneChanges(None)  # type: ignore[arg-type]
 
         def thd(conn: sa.Connection) -> None:
             tbl = self.db.model.changes
             res = conn.execute(tbl.select())
             self.assertEqual([row.changeid for row in res.fetchall()], [13])
 
-        yield self.db.pool.do(thd)
+        await self.db.pool.do(thd)
 
-    @defer.inlineCallbacks
-    def test_getChangesForBuild(self) -> InlineCallbacksType[None]:
+    async def test_getChangesForBuild(self) -> None:
         rows: list[Row] = [
             fakedb.Master(id=88, name="bar"),
             fakedb.Worker(id=13, name='one'),
@@ -803,25 +777,24 @@ class Tests(TestReactorMixin, unittest.TestCase):
         # Build 10 has only one change for codebase C, and fails
         rows.extend(addChange('C', "6", 'bob', 'bob', '14th commit'))
         rows.extend(addBuild(codebase_ss, 2))
-        yield self.db.insert_test_data(rows)
+        await self.db.insert_test_data(rows)
 
-        @defer.inlineCallbacks
-        def expect(buildid: int, commits: Iterable[str]) -> InlineCallbacksType[None]:
-            got = yield self.db.changes.getChangesForBuild(buildid)
+        async def expect(buildid: int, commits: Iterable[str]) -> None:
+            got = await self.db.changes.getChangesForBuild(buildid)
             got_commits = [c.comments for c in got]
             self.assertEqual(sorted(got_commits), sorted(commits))
 
-        yield expect(1, ['2nd commit', '3rd commit', '1st commit'])
-        yield expect(2, ['1st commit', '4th commit'])
-        yield expect(
+        await expect(1, ['2nd commit', '3rd commit', '1st commit'])
+        await expect(2, ['1st commit', '4th commit'])
+        await expect(
             3,
             [
                 '2nd commit',
                 '6th commit',
             ],
         )
-        yield expect(4, [])
-        yield expect(
+        await expect(4, [])
+        await expect(
             5,
             [
                 '1st commit',
@@ -833,8 +806,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 '9th commit',
             ],
         )
-        yield expect(6, ['3rd commit', '10th commit'])
-        yield expect(7, ['3rd commit', '10th commit', '11th commit'])
-        yield expect(8, ['3rd commit', '10th commit', '11th commit', '12th commit'])
-        yield expect(9, ['13th commit'])
-        yield expect(10, ['13th commit', '14th commit'])
+        await expect(6, ['3rd commit', '10th commit'])
+        await expect(7, ['3rd commit', '10th commit', '11th commit'])
+        await expect(8, ['3rd commit', '10th commit', '11th commit', '12th commit'])
+        await expect(9, ['13th commit'])
+        await expect(10, ['13th commit', '14th commit'])

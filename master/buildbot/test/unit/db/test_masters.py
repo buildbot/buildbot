@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.db import masters
@@ -29,7 +28,6 @@ from buildbot.util import epoch2datetime
 if TYPE_CHECKING:
     from sqlalchemy import Connection
 
-    from buildbot.util.twisted import InlineCallbacksType
 
 SOMETIME = 1348971992
 SOMETIME_DT = epoch2datetime(SOMETIME)
@@ -44,123 +42,111 @@ class Tests(TestReactorMixin, unittest.TestCase):
         fakedb.Master(id=7, active=1, last_active=SOMETIME),
     ]
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.reactor.advance(SOMETIME)
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.db = self.master.db
 
-    @defer.inlineCallbacks
-    def test_findMasterId_new(self) -> InlineCallbacksType[None]:
-        id = yield self.db.masters.findMasterId('master-7')
-        masterdict = yield self.db.masters.getMaster(id)
+    async def test_findMasterId_new(self) -> None:
+        id = await self.db.masters.findMasterId('master-7')
+        masterdict = await self.db.masters.getMaster(id)
         self.assertEqual(
             masterdict,
             masters.MasterModel(id=id, name='master-7', active=False, last_active=SOMETIME_DT),
         )
 
-    @defer.inlineCallbacks
-    def test_findMasterId_new_name_differs_only_by_case(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_findMasterId_new_name_differs_only_by_case(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Master(id=7, name='some:master'),
         ])
-        id = yield self.db.masters.findMasterId('some:Master')
-        masterdict = yield self.db.masters.getMaster(id)
+        id = await self.db.masters.findMasterId('some:Master')
+        masterdict = await self.db.masters.getMaster(id)
         self.assertEqual(
             masterdict,
             masters.MasterModel(id=id, name='some:Master', active=False, last_active=SOMETIME_DT),
         )
 
-    @defer.inlineCallbacks
-    def test_findMasterId_exists(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_findMasterId_exists(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Master(id=7, name='some:master'),
         ])
-        id = yield self.db.masters.findMasterId('some:master')
+        id = await self.db.masters.findMasterId('some:master')
         self.assertEqual(id, 7)
 
-    @defer.inlineCallbacks
-    def test_setMasterState_when_missing(self) -> InlineCallbacksType[None]:
-        activated = yield self.db.masters.setMasterState(masterid=7, active=True)
+    async def test_setMasterState_when_missing(self) -> None:
+        activated = await self.db.masters.setMasterState(masterid=7, active=True)
         self.assertFalse(activated)
 
-    @defer.inlineCallbacks
-    def test_setMasterState_true_when_active(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_setMasterState_true_when_active(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Master(id=7, active=1, last_active=OTHERTIME),
         ])
-        activated = yield self.db.masters.setMasterState(masterid=7, active=True)
+        activated = await self.db.masters.setMasterState(masterid=7, active=True)
         self.assertFalse(activated)  # it was already active
-        masterdict = yield self.db.masters.getMaster(7)
+        masterdict = await self.db.masters.getMaster(7)
         self.assertEqual(
             masterdict,
             masters.MasterModel(id=7, name='master-7', active=True, last_active=SOMETIME_DT),
         )  # timestamp updated
 
-    @defer.inlineCallbacks
-    def test_setMasterState_true_when_inactive(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_setMasterState_true_when_inactive(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Master(id=7, active=0, last_active=OTHERTIME),
         ])
-        activated = yield self.db.masters.setMasterState(masterid=7, active=True)
+        activated = await self.db.masters.setMasterState(masterid=7, active=True)
         self.assertTrue(activated)
-        masterdict = yield self.db.masters.getMaster(7)
+        masterdict = await self.db.masters.getMaster(7)
         self.assertEqual(
             masterdict,
             masters.MasterModel(id=7, name='master-7', active=True, last_active=SOMETIME_DT),
         )
 
-    @defer.inlineCallbacks
-    def test_setMasterState_false_when_active(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_setMasterState_false_when_active(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Master(id=7, active=1, last_active=OTHERTIME),
         ])
-        deactivated = yield self.db.masters.setMasterState(masterid=7, active=False)
+        deactivated = await self.db.masters.setMasterState(masterid=7, active=False)
         self.assertTrue(deactivated)
-        masterdict = yield self.db.masters.getMaster(7)
+        masterdict = await self.db.masters.getMaster(7)
         self.assertEqual(
             masterdict,
             masters.MasterModel(id=7, name='master-7', active=False, last_active=OTHERTIME_DT),
         )
 
-    @defer.inlineCallbacks
-    def test_setMasterState_false_when_inactive(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_setMasterState_false_when_inactive(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Master(id=7, active=0, last_active=OTHERTIME),
         ])
-        deactivated = yield self.db.masters.setMasterState(masterid=7, active=False)
+        deactivated = await self.db.masters.setMasterState(masterid=7, active=False)
         self.assertFalse(deactivated)
-        masterdict = yield self.db.masters.getMaster(7)
+        masterdict = await self.db.masters.getMaster(7)
         self.assertEqual(
             masterdict,
             masters.MasterModel(id=7, name='master-7', active=False, last_active=OTHERTIME_DT),
         )
 
-    @defer.inlineCallbacks
-    def test_getMaster(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getMaster(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Master(id=7, active=0, last_active=SOMETIME),
         ])
-        masterdict = yield self.db.masters.getMaster(7)
+        masterdict = await self.db.masters.getMaster(7)
         self.assertIsInstance(masterdict, masters.MasterModel)
         self.assertEqual(
             masterdict,
             masters.MasterModel(id=7, name='master-7', active=False, last_active=SOMETIME_DT),
         )
 
-    @defer.inlineCallbacks
-    def test_getMaster_missing(self) -> InlineCallbacksType[None]:
-        masterdict = yield self.db.masters.getMaster(7)
+    async def test_getMaster_missing(self) -> None:
+        masterdict = await self.db.masters.getMaster(7)
         self.assertEqual(masterdict, None)
 
-    @defer.inlineCallbacks
-    def test_getMasters(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getMasters(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Master(id=7, active=0, last_active=SOMETIME),
             fakedb.Master(id=8, active=1, last_active=OTHERTIME),
         ])
-        masterlist = yield self.db.masters.getMasters()
+        masterlist = await self.db.masters.getMasters()
         for masterdict in masterlist:
             self.assertIsInstance(masterdict, masters.MasterModel)
 
@@ -176,14 +162,13 @@ class Tests(TestReactorMixin, unittest.TestCase):
         )
         self.assertEqual(sorted(masterlist, key=masterKey), expected)
 
-    @defer.inlineCallbacks
-    def test_setMasterState_false_deletes_links(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_setMasterState_false_deletes_links(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Master(id=7, name='some:master', active=1, last_active=OTHERTIME),
             fakedb.Scheduler(id=21),
             fakedb.SchedulerMaster(schedulerid=21, masterid=7),
         ])
-        deactivated = yield self.db.masters.setMasterState(masterid=7, active=False)
+        deactivated = await self.db.masters.setMasterState(masterid=7, active=False)
         self.assertTrue(deactivated)
 
         # check that the scheduler_masters row was deleted
@@ -191,4 +176,4 @@ class Tests(TestReactorMixin, unittest.TestCase):
             tbl = self.db.model.scheduler_masters
             self.assertEqual(conn.execute(tbl.select()).fetchall(), [])
 
-        yield self.db.pool.do(thd)
+        await self.db.pool.do(thd)

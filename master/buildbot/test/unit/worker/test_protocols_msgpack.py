@@ -38,54 +38,47 @@ from buildbot.worker.protocols.manager.msgpack import BuildbotWebSocketServerPro
 if TYPE_CHECKING:
     from twisted.internet.defer import Deferred
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestListener(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
+        self.master = await fakemaster.make_master(self)
 
     def test_constructor(self) -> None:
-        listener = msgpack.Listener(self.master)
+        listener = msgpack.Listener(self.master)  # type: ignore[arg-type]
         self.assertEqual(listener.master, self.master)
         self.assertEqual(listener._registrations, {})
 
-    @defer.inlineCallbacks
-    def test_update_registration_simple(self) -> InlineCallbacksType[None]:
-        listener = msgpack.Listener(self.master)
-        reg = yield listener.updateRegistration('example', 'pass', 'tcp:1234')
+    async def test_update_registration_simple(self) -> None:
+        listener = msgpack.Listener(self.master)  # type: ignore[arg-type]
+        reg = await listener.updateRegistration('example', 'pass', 'tcp:1234')
         self.assertEqual(self.master.msgmanager._registrations, [('tcp:1234', 'example', 'pass')])
         self.assertEqual(listener._registrations['example'], ('pass', 'tcp:1234', reg))
 
-    @defer.inlineCallbacks
-    def test_update_registration_pass_changed(self) -> InlineCallbacksType[None]:
-        listener = msgpack.Listener(self.master)
-        yield listener.updateRegistration('example', 'pass', 'tcp:1234')
-        reg1 = yield listener.updateRegistration('example', 'pass1', 'tcp:1234')
+    async def test_update_registration_pass_changed(self) -> None:
+        listener = msgpack.Listener(self.master)  # type: ignore[arg-type]
+        await listener.updateRegistration('example', 'pass', 'tcp:1234')
+        reg1 = await listener.updateRegistration('example', 'pass1', 'tcp:1234')
         self.assertEqual(listener._registrations['example'], ('pass1', 'tcp:1234', reg1))
         self.assertEqual(self.master.msgmanager._unregistrations, [('tcp:1234', 'example')])
 
-    @defer.inlineCallbacks
-    def test_update_registration_port_changed(self) -> InlineCallbacksType[None]:
-        listener = msgpack.Listener(self.master)
-        yield listener.updateRegistration('example', 'pass', 'tcp:1234')
-        reg1 = yield listener.updateRegistration('example', 'pass', 'tcp:4321')
+    async def test_update_registration_port_changed(self) -> None:
+        listener = msgpack.Listener(self.master)  # type: ignore[arg-type]
+        await listener.updateRegistration('example', 'pass', 'tcp:1234')
+        reg1 = await listener.updateRegistration('example', 'pass', 'tcp:4321')
         self.assertEqual(listener._registrations['example'], ('pass', 'tcp:4321', reg1))
         self.assertEqual(self.master.msgmanager._unregistrations, [('tcp:1234', 'example')])
 
-    @defer.inlineCallbacks
-    def test_create_connection(self) -> InlineCallbacksType[None]:
-        listener = msgpack.Listener(self.master)
+    async def test_create_connection(self) -> None:
+        listener = msgpack.Listener(self.master)  # type: ignore[arg-type]
         listener.before_connection_setup = mock.Mock()  # type: ignore[method-assign]
         worker = mock.Mock()
         worker.workername = 'test'
         protocol = mock.Mock()
 
-        yield listener.updateRegistration('example', 'pass', 'tcp:1234')
-        self.master.workers.register(worker)
-        conn = yield listener._create_connection(protocol, worker.workername)
+        await listener.updateRegistration('example', 'pass', 'tcp:1234')
+        await self.master.workers.register(worker)
+        conn = await listener._create_connection(protocol, worker.workername)  # type: ignore[var-annotated]
 
         listener.before_connection_setup.assert_called_once_with(protocol, worker.workername)
         self.assertIsInstance(conn, msgpack.Connection)
@@ -94,48 +87,44 @@ class TestListener(TestReactorMixin, unittest.TestCase):
 class TestConnectionApi(
     util_protocols.ConnectionInterfaceTest, TestReactorMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
-        self.conn = msgpack.Connection(self.master, mock.Mock(), mock.Mock())
+        self.master = await fakemaster.make_master(self)
+        self.conn = msgpack.Connection(self.master, mock.Mock(), mock.Mock())  # type: ignore[arg-type]
 
 
 class TestConnection(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
+        self.master = await fakemaster.make_master(self)
         self.protocol = mock.Mock(spec=BuildbotWebSocketServerProtocol)
         self.protocol.get_message_result.return_value = defer.succeed(None)
         self.worker = mock.Mock(spec=Worker)
         self.worker.workername = 'test_worker'
-        self.conn = msgpack.Connection(self.master, self.worker, self.protocol)
+        self.conn = msgpack.Connection(self.master, self.worker, self.protocol)  # type: ignore[arg-type]
 
     def test_constructor(self) -> None:
         self.assertEqual(self.conn.protocol, self.protocol)
         self.assertEqual(self.conn.master, self.master)
         self.assertEqual(self.conn.worker, self.worker)
 
-    @defer.inlineCallbacks
-    def test_attached(self) -> InlineCallbacksType[None]:
-        yield self.conn.attached(self.protocol)
+    async def test_attached(self) -> None:
+        await self.conn.attached(self.protocol)
         self.worker.attached.assert_called_with(self.conn)
 
         self.reactor.pump([10] * 361)
         self.protocol.get_message_result.assert_called_once_with({'op': 'keepalive'})
 
         self.conn.detached(self.protocol)
-        yield self.conn.waitShutdown()
+        await self.conn.waitShutdown()
 
-    @defer.inlineCallbacks
-    def test_detached(self) -> InlineCallbacksType[None]:
-        yield self.conn.attached(self.protocol)
+    async def test_detached(self) -> None:
+        await self.conn.attached(self.protocol)
         self.conn.detached(self.protocol)
 
         self.assertEqual(self.conn.keepalive_timer, None)
         self.assertEqual(self.conn.protocol, None)
-        yield self.conn.waitShutdown()
+        await self.conn.waitShutdown()
 
     def test_lose_connection(self) -> None:
         self.conn.loseConnection()
@@ -147,8 +136,7 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         await self.conn._do_keepalive()
         self.protocol.get_message_result.assert_called_once_with({'op': 'keepalive'})
 
-    @defer.inlineCallbacks
-    def test_start_stop_keepalive_timer(self) -> InlineCallbacksType[None]:
+    async def test_start_stop_keepalive_timer(self) -> None:
         self.conn.startKeepaliveTimer()
 
         self.protocol.get_message_result.assert_not_called()
@@ -175,22 +163,19 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         ]
         self.assertEqual(self.protocol.get_message_result.call_args_list, expected_calls)
 
-        yield self.conn.waitShutdown()
+        await self.conn.waitShutdown()
 
-    @defer.inlineCallbacks
-    def test_remote_keepalive(self) -> InlineCallbacksType[None]:
-        yield self.conn.remoteKeepalive()
+    async def test_remote_keepalive(self) -> None:
+        await self.conn.remoteKeepalive()
         self.protocol.get_message_result.assert_called_once_with({'op': 'keepalive'})
 
-    @defer.inlineCallbacks
-    def test_remote_print(self) -> InlineCallbacksType[None]:
-        yield self.conn.remotePrint(message='test')
+    async def test_remote_print(self) -> None:
+        await self.conn.remotePrint(message='test')
         self.protocol.get_message_result.assert_called_once_with({'op': 'print', 'message': 'test'})
 
-    @defer.inlineCallbacks
-    def test_remote_get_worker_info(self) -> InlineCallbacksType[None]:
+    async def test_remote_get_worker_info(self) -> None:
         self.protocol.get_message_result.return_value = defer.succeed({'system': 'posix'})
-        result = yield self.conn.remoteGetWorkerInfo()
+        result = await self.conn.remoteGetWorkerInfo()
 
         self.protocol.get_message_result.assert_called_once_with({'op': 'get_worker_info'})
         self.assertEqual(result, {'system': 'posix'})
@@ -249,56 +234,54 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         self.protocol.get_message_result.reset_mock()
         self.d_get_message_result.callback(None)
 
-    @defer.inlineCallbacks
-    def test_remote_set_builder_list_no_rmdir(self) -> InlineCallbacksType[None]:
+    async def test_remote_set_builder_list_no_rmdir(self) -> None:
         d = self.set_up_set_builder_list([('builder1', 'test_dir1'), ('builder2', 'test_dir2')])
         self.check_message_set_worker_settings()
 
-        yield self.check_message_send_response(
+        await self.check_message_send_response(
             'listdir', {'path': 'testdir'}, [('files', ['dir1', 'dir2', 'dir3']), ('rc', 0)]
         )
 
         path = os.path.join('testdir', 'dir1')
-        yield self.check_message_send_response('stat', {'path': path}, [('stat', (1,)), ('rc', 0)])
+        await self.check_message_send_response('stat', {'path': path}, [('stat', (1,)), ('rc', 0)])
 
         path = os.path.join('testdir', 'dir2')
-        yield self.check_message_send_response('stat', {'path': path}, [('stat', (1,)), ('rc', 0)])
+        await self.check_message_send_response('stat', {'path': path}, [('stat', (1,)), ('rc', 0)])
 
         path = os.path.join('testdir', 'dir3')
-        yield self.check_message_send_response('stat', {'path': path}, [('stat', (1,)), ('rc', 0)])
+        await self.check_message_send_response('stat', {'path': path}, [('stat', (1,)), ('rc', 0)])
 
         paths = [
             os.path.join('testdir', 'info'),
             os.path.join('testdir', 'test_dir1'),
             os.path.join('testdir', 'test_dir2'),
         ]
-        yield self.check_message_send_response('mkdir', {'paths': paths}, [('rc', 0)])
+        await self.check_message_send_response('mkdir', {'paths': paths}, [('rc', 0)])
 
-        r = yield d
+        r = await d
         self.assertEqual(r, ['builder1', 'builder2'])
         self.protocol.get_message_result.assert_not_called()
 
-    @defer.inlineCallbacks
-    def test_remote_set_builder_list_do_rmdir(self) -> InlineCallbacksType[None]:
+    async def test_remote_set_builder_list_do_rmdir(self) -> None:
         d = self.set_up_set_builder_list([('builder1', 'test_dir1'), ('builder2', 'test_dir2')])
         self.check_message_set_worker_settings()
 
-        yield self.check_message_send_response(
+        await self.check_message_send_response(
             'listdir', {'path': 'testdir'}, [('files', ['dir1', 'dir2', 'dir3']), ('rc', 0)]
         )
 
         path = os.path.join('testdir', 'dir1')
-        yield self.check_message_send_response(
+        await self.check_message_send_response(
             'stat', {'path': path}, [('stat', (stat.S_IFDIR,)), ('rc', 0)]
         )
 
         path = os.path.join('testdir', 'dir2')
-        yield self.check_message_send_response(
+        await self.check_message_send_response(
             'stat', {'path': path}, [('stat', (stat.S_IFDIR,)), ('rc', 0)]
         )
 
         path = os.path.join('testdir', 'dir3')
-        yield self.check_message_send_response(
+        await self.check_message_send_response(
             'stat', {'path': path}, [('stat', (stat.S_IFDIR,)), ('rc', 0)]
         )
 
@@ -307,29 +290,28 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
             os.path.join('testdir', 'dir2'),
             os.path.join('testdir', 'dir3'),
         ]
-        yield self.check_message_send_response('rmdir', {'paths': paths}, [('rc', 0)])
+        await self.check_message_send_response('rmdir', {'paths': paths}, [('rc', 0)])
 
         paths = [
             os.path.join('testdir', 'info'),
             os.path.join('testdir', 'test_dir1'),
             os.path.join('testdir', 'test_dir2'),
         ]
-        yield self.check_message_send_response('mkdir', {'paths': paths}, [('rc', 0)])
+        await self.check_message_send_response('mkdir', {'paths': paths}, [('rc', 0)])
 
-        r = yield d
+        r = await d
         self.assertEqual(r, ['builder1', 'builder2'])
         self.protocol.get_message_result.assert_not_called()
 
-    @defer.inlineCallbacks
-    def test_remote_set_builder_list_no_rmdir_leave_leftover_dirs(
+    async def test_remote_set_builder_list_no_rmdir_leave_leftover_dirs(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         d = self.set_up_set_builder_list(
             [('builder1', 'test_dir1'), ('builder2', 'test_dir2')], delete_leftover_dirs=False
         )
         self.check_message_set_worker_settings()
 
-        yield self.check_message_send_response(
+        await self.check_message_send_response(
             'listdir', {'path': 'testdir'}, [('files', ['dir1', 'dir2', 'dir3']), ('rc', 0)]
         )
 
@@ -338,69 +320,65 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
             os.path.join('testdir', 'test_dir1'),
             os.path.join('testdir', 'test_dir2'),
         ]
-        yield self.check_message_send_response('mkdir', {'paths': paths}, [('rc', 0)])
+        await self.check_message_send_response('mkdir', {'paths': paths}, [('rc', 0)])
 
-        r = yield d
+        r = await d
         self.assertEqual(r, ['builder1', 'builder2'])
         self.protocol.get_message_result.assert_not_called()
 
-    @defer.inlineCallbacks
-    def test_remote_set_builder_list_no_mkdir_from_files(self) -> InlineCallbacksType[None]:
+    async def test_remote_set_builder_list_no_mkdir_from_files(self) -> None:
         d = self.set_up_set_builder_list([('builder1', 'test_dir1'), ('builder2', 'test_dir2')])
         self.check_message_set_worker_settings()
 
-        yield self.check_message_send_response(
+        await self.check_message_send_response(
             'listdir', {'path': 'testdir'}, [('files', ['dir1', 'test_dir2']), ('rc', 0)]
         )
 
         path = os.path.join('testdir', 'dir1')
-        yield self.check_message_send_response('stat', {'path': path}, [('stat', (1,)), ('rc', 0)])
+        await self.check_message_send_response('stat', {'path': path}, [('stat', (1,)), ('rc', 0)])
 
         paths = [os.path.join('testdir', 'info'), os.path.join('testdir', 'test_dir1')]
-        yield self.check_message_send_response('mkdir', {'paths': paths}, [('rc', 0)])
+        await self.check_message_send_response('mkdir', {'paths': paths}, [('rc', 0)])
 
-        r = yield d
+        r = await d
         self.assertEqual(r, ['builder1', 'builder2'])
         self.protocol.get_message_result.assert_not_called()
 
-    @defer.inlineCallbacks
-    def test_remote_set_builder_list_no_mkdir(self) -> InlineCallbacksType[None]:
+    async def test_remote_set_builder_list_no_mkdir(self) -> None:
         d = self.set_up_set_builder_list([('builder1', 'test_dir1'), ('builder2', 'test_dir2')])
         self.check_message_set_worker_settings()
 
-        yield self.check_message_send_response(
+        await self.check_message_send_response(
             'listdir',
             {'path': 'testdir'},
             [('files', ['test_dir1', 'test_dir2', 'info']), ('rc', 0)],
         )
 
-        r = yield d
+        r = await d
         self.assertEqual(r, ['builder1', 'builder2'])
         self.protocol.get_message_result.assert_not_called()
 
-    @defer.inlineCallbacks
-    def test_remote_set_builder_list_key_is_missing(self) -> InlineCallbacksType[None]:
+    async def test_remote_set_builder_list_key_is_missing(self) -> None:
         d = self.set_up_set_builder_list([('builder1', 'test_dir1'), ('builder2', 'test_dir2')])
         self.check_message_set_worker_settings()
 
-        yield self.check_message_send_response(
+        await self.check_message_send_response(
             'listdir', {'path': 'testdir'}, [('no_key', []), ('rc', 0)]
         )
 
         with self.assertRaisesRegex(Exception, "Key 'files' is missing."):
-            yield d
+            await d
 
         self.protocol.get_message_result.assert_not_called()
 
-    @defer.inlineCallbacks
-    def test_remote_set_builder_list_key_rc_not_zero(self) -> InlineCallbacksType[None]:
+    async def test_remote_set_builder_list_key_rc_not_zero(self) -> None:
         d = self.set_up_set_builder_list([('builder1', 'test_dir1'), ('builder2', 'test_dir2')])
         self.check_message_set_worker_settings()
 
-        yield self.check_message_send_response('listdir', {'path': 'testdir'}, [('rc', 123)])
+        await self.check_message_send_response('listdir', {'path': 'testdir'}, [('rc', 123)])
 
         with self.assertRaisesRegex(Exception, "Error number: 123"):
-            yield d
+            await d
 
         self.protocol.get_message_result.assert_not_called()
 
@@ -411,13 +389,12 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         ('want_stderr', 1, True),
         (None, None, None),
     ])
-    @defer.inlineCallbacks
-    def test_remote_start_command_args_update(
+    async def test_remote_start_command_args_update(
         self,
         arg_name: str | None,
         arg_value: int | None,
         expected_value: bool | None,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.protocol.get_message_result.return_value = defer.succeed(None)
 
         rc_instance = base.RemoteCommandImpl()
@@ -428,7 +405,7 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
         if arg_name is not None:
             args[arg_name] = arg_value
 
-        yield self.conn.remoteStartCommand(rc_instance, 'builder', "1", 'command', args)
+        await self.conn.remoteStartCommand(rc_instance, 'builder', "1", 'command', args)
         expected_args = args.copy()
         if arg_name is not None:
             expected_args[arg_name] = expected_value
@@ -442,17 +419,15 @@ class TestConnection(TestReactorMixin, unittest.TestCase):
             'args': expected_args,
         })
 
-    @defer.inlineCallbacks
-    def test_remote_shutdown(self) -> InlineCallbacksType[None]:
+    async def test_remote_shutdown(self) -> None:
         self.protocol.get_message_result.return_value = defer.succeed(None)
-        yield self.conn.remoteShutdown()
+        await self.conn.remoteShutdown()
 
         self.protocol.get_message_result.assert_called_once_with({'op': 'shutdown'})
 
-    @defer.inlineCallbacks
-    def test_remote_interrupt_command(self) -> InlineCallbacksType[None]:
+    async def test_remote_interrupt_command(self) -> None:
         self.protocol.get_message_result.return_value = defer.succeed(None)
-        yield self.conn.remoteInterruptCommand('builder', 1, 'test')
+        await self.conn.remoteInterruptCommand('builder', 1, 'test')
 
         self.protocol.get_message_result.assert_called_once_with({
             'op': 'interrupt_command',

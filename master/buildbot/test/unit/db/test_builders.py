@@ -15,9 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.db import builders
@@ -25,9 +22,6 @@ from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util.twisted import async_to_deferred
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 def builderKey(builder: builders.BuilderModel) -> int:
@@ -41,28 +35,26 @@ class Tests(TestReactorMixin, unittest.TestCase):
         fakedb.Builder(id=7, name="some:builder"),
     ]
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.db = self.master.db
 
-    @defer.inlineCallbacks
-    def test_updateBuilderInfo(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_updateBuilderInfo(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Project(id=123, name="fake_project123"),
             fakedb.Project(id=124, name="fake_project124"),
             fakedb.Builder(id=7, name='some:builder7'),
             fakedb.Builder(id=8, name='some:builder8'),
         ])
 
-        yield self.db.builders.updateBuilderInfo(
+        await self.db.builders.updateBuilderInfo(
             7, 'a string which describe the builder', None, None, 123, ['cat1', 'cat2']
         )
-        yield self.db.builders.updateBuilderInfo(
+        await self.db.builders.updateBuilderInfo(
             8, 'a string which describe the builder', None, None, 124, []
         )
-        builderdict7 = yield self.db.builders.getBuilder(7)
+        builderdict7 = await self.db.builders.getBuilder(7)
         self.assertEqual(
             builderdict7,
             builders.BuilderModel(
@@ -74,7 +66,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-        builderdict8 = yield self.db.builders.getBuilder(8)
+        builderdict8 = await self.db.builders.getBuilder(8)
         self.assertEqual(
             builderdict8,
             builders.BuilderModel(
@@ -85,15 +77,14 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_update_builder_info_tags_case(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_update_builder_info_tags_case(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Project(id=107, name='fake_project'),
             fakedb.Builder(id=7, name='some:builder7', projectid=107),
         ])
 
-        yield self.db.builders.updateBuilderInfo(7, 'builder_desc', None, None, 107, ['Cat', 'cat'])
-        builder_dict = yield self.db.builders.getBuilder(7)
+        await self.db.builders.updateBuilderInfo(7, 'builder_desc', None, None, 107, ['Cat', 'cat'])
+        builder_dict = await self.db.builders.getBuilder(7)
         self.assertEqual(
             builder_dict,
             builders.BuilderModel(
@@ -105,10 +96,10 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_findBuilderId_new(self) -> InlineCallbacksType[None]:
-        id = yield self.db.builders.findBuilderId('some:builder')
-        builderdict = yield self.db.builders.getBuilder(id)
+    async def test_findBuilderId_new(self) -> None:
+        id = await self.db.builders.findBuilderId('some:builder')
+        assert id is not None
+        builderdict = await self.db.builders.getBuilder(id)
         self.assertEqual(
             builderdict,
             builders.BuilderModel(
@@ -117,29 +108,26 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_findBuilderId_new_no_autoCreate(self) -> InlineCallbacksType[None]:
-        id = yield self.db.builders.findBuilderId('some:builder', autoCreate=False)
+    async def test_findBuilderId_new_no_autoCreate(self) -> None:
+        id = await self.db.builders.findBuilderId('some:builder', autoCreate=False)
         self.assertIsNone(id)
 
-    @defer.inlineCallbacks
-    def test_findBuilderId_exists(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_findBuilderId_exists(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Builder(id=7, name='some:builder'),
         ])
-        id = yield self.db.builders.findBuilderId('some:builder')
+        id = await self.db.builders.findBuilderId('some:builder')
         self.assertEqual(id, 7)
 
-    @defer.inlineCallbacks
-    def test_addBuilderMaster(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_addBuilderMaster(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Builder(id=7),
             fakedb.Master(id=9, name='abc'),
             fakedb.Master(id=10, name='def'),
             fakedb.BuilderMaster(builderid=7, masterid=10),
         ])
-        yield self.db.builders.addBuilderMaster(builderid=7, masterid=9)
-        builderdict = yield self.db.builders.getBuilder(7)
+        await self.db.builders.addBuilderMaster(builderid=7, masterid=9)
+        builderdict = await self.db.builders.getBuilder(7)
         self.assertEqual(
             builderdict,
             builders.BuilderModel(
@@ -149,16 +137,15 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_addBuilderMaster_already_present(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_addBuilderMaster_already_present(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Builder(id=7),
             fakedb.Master(id=9, name='abc'),
             fakedb.Master(id=10, name='def'),
             fakedb.BuilderMaster(builderid=7, masterid=9),
         ])
-        yield self.db.builders.addBuilderMaster(builderid=7, masterid=9)
-        builderdict = yield self.db.builders.getBuilder(7)
+        await self.db.builders.addBuilderMaster(builderid=7, masterid=9)
+        builderdict = await self.db.builders.getBuilder(7)
         self.assertEqual(
             builderdict,
             builders.BuilderModel(
@@ -168,17 +155,16 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_removeBuilderMaster(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_removeBuilderMaster(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Builder(id=7),
             fakedb.Master(id=9),
             fakedb.Master(id=10),
             fakedb.BuilderMaster(builderid=7, masterid=9),
             fakedb.BuilderMaster(builderid=7, masterid=10),
         ])
-        yield self.db.builders.removeBuilderMaster(builderid=7, masterid=9)
-        builderdict = yield self.db.builders.getBuilder(7)
+        await self.db.builders.removeBuilderMaster(builderid=7, masterid=9)
+        builderdict = await self.db.builders.getBuilder(7)
         self.assertEqual(
             builderdict,
             builders.BuilderModel(
@@ -188,12 +174,11 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getBuilder_no_masters(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getBuilder_no_masters(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Builder(id=7),
         ])
-        builderdict = yield self.db.builders.getBuilder(7)
+        builderdict = await self.db.builders.getBuilder(7)
         self.assertEqual(
             builderdict,
             builders.BuilderModel(
@@ -202,16 +187,15 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getBuilder_with_masters(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getBuilder_with_masters(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Builder(id=7),
             fakedb.Master(id=3, name='m1'),
             fakedb.Master(id=4, name='m2'),
             fakedb.BuilderMaster(builderid=7, masterid=3),
             fakedb.BuilderMaster(builderid=7, masterid=4),
         ])
-        builderdict = yield self.db.builders.getBuilder(7)
+        builderdict = await self.db.builders.getBuilder(7)
         self.assertEqual(
             builderdict,
             builders.BuilderModel(
@@ -221,14 +205,12 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getBuilder_missing(self) -> InlineCallbacksType[None]:
-        builderdict = yield self.db.builders.getBuilder(7)
+    async def test_getBuilder_missing(self) -> None:
+        builderdict = await self.db.builders.getBuilder(7)
         self.assertEqual(builderdict, None)
 
-    @defer.inlineCallbacks
-    def test_getBuilders(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getBuilders(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Builder(id=7, name='some:builder'),
             fakedb.Builder(id=8, name='other:builder'),
             fakedb.Builder(id=9, name='third:builder'),
@@ -238,7 +220,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.BuilderMaster(builderid=8, masterid=3),
             fakedb.BuilderMaster(builderid=8, masterid=4),
         ])
-        builderlist = yield self.db.builders.getBuilders()
+        builderlist = await self.db.builders.getBuilders()
         self.assertEqual(
             sorted(builderlist, key=builderKey),
             sorted(
@@ -262,9 +244,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getBuilders_masterid(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getBuilders_masterid(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Builder(id=7, name='some:builder'),
             fakedb.Builder(id=8, name='other:builder'),
             fakedb.Builder(id=9, name='third:builder'),
@@ -274,7 +255,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.BuilderMaster(builderid=8, masterid=3),
             fakedb.BuilderMaster(builderid=8, masterid=4),
         ])
-        builderlist = yield self.db.builders.getBuilders(masterid=3)
+        builderlist = await self.db.builders.getBuilders(masterid=3)
         self.assertEqual(
             sorted(builderlist, key=builderKey),
             sorted(
@@ -294,9 +275,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getBuilders_projectid(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getBuilders_projectid(self) -> None:
+        await self.db.insert_test_data([
             fakedb.Project(id=201, name="p201"),
             fakedb.Project(id=202, name="p202"),
             fakedb.Builder(id=101, name="b101"),
@@ -310,7 +290,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.BuilderMaster(builderid=103, masterid=4),
             fakedb.BuilderMaster(builderid=104, masterid=4),
         ])
-        builderlist = yield self.db.builders.getBuilders(projectid=201)
+        builderlist = await self.db.builders.getBuilders(projectid=201)
         self.assertEqual(
             sorted(builderlist, key=builderKey),
             sorted(
@@ -387,7 +367,6 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_getBuilders_empty(self) -> InlineCallbacksType[None]:
-        builderlist = yield self.db.builders.getBuilders()
+    async def test_getBuilders_empty(self) -> None:
+        builderlist = await self.db.builders.getBuilders()
         self.assertEqual(sorted(builderlist), [])

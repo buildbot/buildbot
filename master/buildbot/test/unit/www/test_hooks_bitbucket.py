@@ -16,12 +16,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.fake.web import FakeRequest
@@ -144,16 +138,15 @@ mercurialJsonNoCommitsPayload = b"""{
 class TestChangeHookConfiguredWithBitbucketChange(TestReactorMixin, unittest.TestCase):
     """Unit tests for BitBucket Change Hook"""
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        master = yield fakeMasterForHooks(self)
+        master = await fakeMasterForHooks(self)
         self.change_hook = change_hook.ChangeHookResource(
-            dialects={'bitbucket': True}, master=master
+            dialects={'bitbucket': True},
+            master=master,  # type: ignore[arg-type]
         )
 
-    @defer.inlineCallbacks
-    def testGitWithChange(self) -> InlineCallbacksType[None]:
+    async def testGitWithChange(self) -> None:
         change_dict = {b'payload': [gitJsonPayload]}
 
         request = FakeRequest(change_dict)
@@ -161,7 +154,7 @@ class TestChangeHookConfiguredWithBitbucketChange(TestReactorMixin, unittest.Tes
         request.uri = b'/change_hook/bitbucket'
         request.method = b'POST'
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
 
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         commit = self.change_hook.master.data.updates.changesAdded[0]
@@ -180,21 +173,19 @@ class TestChangeHookConfiguredWithBitbucketChange(TestReactorMixin, unittest.Tes
         )
         self.assertEqual(commit['properties']['event'], 'repo:push')
 
-    @defer.inlineCallbacks
-    def testGitWithNoCommitsPayload(self) -> InlineCallbacksType[None]:
+    async def testGitWithNoCommitsPayload(self) -> None:
         change_dict = {b'payload': [gitJsonNoCommitsPayload]}
 
         request = FakeRequest(change_dict)
         request.uri = b'/change_hook/bitbucket'
         request.method = b'POST'
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
 
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 0)
         self.assertEqual(request.written, b'no change found')
 
-    @defer.inlineCallbacks
-    def testMercurialWithChange(self) -> InlineCallbacksType[None]:
+    async def testMercurialWithChange(self) -> None:
         change_dict = {b'payload': [mercurialJsonPayload]}
 
         request = FakeRequest(change_dict)
@@ -202,7 +193,7 @@ class TestChangeHookConfiguredWithBitbucketChange(TestReactorMixin, unittest.Tes
         request.uri = b'/change_hook/bitbucket'
         request.method = b'POST'
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
 
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         commit = self.change_hook.master.data.updates.changesAdded[0]
@@ -221,40 +212,37 @@ class TestChangeHookConfiguredWithBitbucketChange(TestReactorMixin, unittest.Tes
         )
         self.assertEqual(commit['properties']['event'], 'repo:push')
 
-    @defer.inlineCallbacks
-    def testMercurialWithNoCommitsPayload(self) -> InlineCallbacksType[None]:
+    async def testMercurialWithNoCommitsPayload(self) -> None:
         change_dict = {b'payload': [mercurialJsonNoCommitsPayload]}
 
         request = FakeRequest(change_dict)
         request.uri = b'/change_hook/bitbucket'
         request.method = b'POST'
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
 
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 0)
         self.assertEqual(request.written, b'no change found')
 
-    @defer.inlineCallbacks
-    def testWithNoJson(self) -> InlineCallbacksType[None]:
+    async def testWithNoJson(self) -> None:
         request = FakeRequest()
         request.uri = b'/change_hook/bitbucket'
         request.method = b'POST'
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 0)
         self.assertEqual(request.written, b'Error processing changes.')
         request.setResponseCode.assert_called_with(500, b'Error processing changes.')
         self.assertEqual(len(self.flushLoggedErrors()), 1)
 
-    @defer.inlineCallbacks
-    def testGitWithChangeAndProject(self) -> InlineCallbacksType[None]:
+    async def testGitWithChangeAndProject(self) -> None:
         change_dict = {b'payload': [gitJsonPayload], b'project': [b'project-name']}
 
         request = FakeRequest(change_dict)
         request.uri = b'/change_hook/bitbucket'
         request.method = b'POST'
 
-        yield request.test_render(self.change_hook)
+        await request.test_render(self.change_hook)
 
         self.assertEqual(len(self.change_hook.master.data.updates.changesAdded), 1)
         commit = self.change_hook.master.data.updates.changesAdded[0]

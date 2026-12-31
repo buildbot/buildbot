@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
 from twisted.internet import defer
@@ -31,9 +30,6 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import interfaces
 from buildbot.test.util import scheduler
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TriggerableInterfaceTest(interfaces.InterfaceTests, unittest.TestCase):
     def test_interface(self) -> None:
@@ -44,22 +40,20 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
     OBJECTID = 33
     SCHEDULERID = 13
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         # Necessary to get an assertable submitted_at time.
         self.reactor.advance(946684799)
 
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
         self.subscription = None
 
-    @defer.inlineCallbacks
-    def makeScheduler(
+    async def makeScheduler(
         self, overrideBuildsetMethods: bool = False, **kwargs: Any
-    ) -> InlineCallbacksType[triggerable.Triggerable]:
-        yield self.master.db.insert_test_data([fakedb.Builder(id=77, name='b')])
+    ) -> triggerable.Triggerable:
+        await self.master.db.insert_test_data([fakedb.Builder(id=77, name='b')])
 
-        sched = yield self.attachScheduler(
+        sched = await self.attachScheduler(
             triggerable.Triggerable(name='n', builderNames=['b'], **kwargs),
             self.OBJECTID,
             self.SCHEDULERID,
@@ -68,27 +62,27 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
 
         return sched
 
-    @defer.inlineCallbacks
-    def assertTriggeredBuildset(
+    async def assertTriggeredBuildset(
         self,
         idsDeferred: defer.Deferred[tuple[int, dict[int, int]]],
         waited_for: bool,
         properties: dict[str, tuple[str, str]] | None = None,
         sourcestamps: list[dict[str, str]] | None = None,
-    ) -> InlineCallbacksType[int]:
+    ) -> int:
         if properties is None:
             properties = {}
-        bsid, brids = yield idsDeferred
+        bsid, brids = await idsDeferred
         properties.update({'scheduler': ('n', 'Scheduler')})
 
-        buildset = yield self.master.db.buildsets.getBuildset(bsid)
-        got_properties = yield self.master.db.buildsets.getBuildsetProperties(bsid)
+        buildset = await self.master.db.buildsets.getBuildset(bsid)
+        got_properties = await self.master.db.buildsets.getBuildsetProperties(bsid)
         self.assertEqual(got_properties, properties)
 
         from datetime import datetime  # noqa: PLC0415
 
         from buildbot.util import UTC  # noqa: PLC0415
 
+        assert buildset is not None
         self.assertEqual(
             buildset,
             BuildSetModel(
@@ -102,7 +96,7 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
             ),
         )
 
-        actual_sourcestamps = yield defer.gatherResults(
+        actual_sourcestamps = await defer.gatherResults(
             [self.master.db.sourcestamps.getSourceStamp(ssid) for ssid in buildset.sourcestamps],
             consumeErrors=True,
         )
@@ -115,7 +109,7 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
             self.assertEqual(expected_ss, {k: getattr(actual_ss, k) for k in expected_ss.keys()})
 
         for brid in brids.values():
-            buildrequest = yield self.master.db.buildrequests.getBuildRequest(brid)
+            buildrequest = await self.master.db.buildrequests.getBuildRequest(brid)
             self.assertEqual(
                 buildrequest,
                 BuildRequestModel(
@@ -160,47 +154,41 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
     # The Deferred from trigger() is completely processed before this test
     # method returns.
 
-    @defer.inlineCallbacks
-    def test_constructor_no_reason(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler()
-        yield sched.configureService()
+    async def test_constructor_no_reason(self) -> None:
+        sched = await self.makeScheduler()
+        await sched.configureService()
         self.assertEqual(sched.reason, None)  # default reason is dynamic
 
-    @defer.inlineCallbacks
-    def test_constructor_explicit_reason(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(reason="Because I said so")
-        yield sched.configureService()
+    async def test_constructor_explicit_reason(self) -> None:
+        sched = await self.makeScheduler(reason="Because I said so")
+        await sched.configureService()
         self.assertEqual(sched.reason, "Because I said so")
 
-    @defer.inlineCallbacks
-    def test_constructor_priority_none(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(priority=None)
-        yield sched.configureService()
+    async def test_constructor_priority_none(self) -> None:
+        sched = await self.makeScheduler(priority=None)
+        await sched.configureService()
         self.assertEqual(sched.priority, None)
 
-    @defer.inlineCallbacks
-    def test_constructor_priority_int(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(priority=8)
-        yield sched.configureService()
+    async def test_constructor_priority_int(self) -> None:
+        sched = await self.makeScheduler(priority=8)
+        await sched.configureService()
         self.assertEqual(sched.priority, 8)
 
-    @defer.inlineCallbacks
-    def test_constructor_priority_function(self) -> InlineCallbacksType[None]:
+    async def test_constructor_priority_function(self) -> None:
         def sched_priority(builderNames: list[str], changesByCodebase: dict[str, list[Any]]) -> int:
             return 0
 
-        sched = yield self.makeScheduler(priority=sched_priority)
-        yield sched.configureService()
+        sched = await self.makeScheduler(priority=sched_priority)
+        await sched.configureService()
         self.assertEqual(sched.priority, sched_priority)
 
-    @defer.inlineCallbacks
-    def test_trigger(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(codebases={'cb': {'repository': 'r'}})
+    async def test_trigger(self) -> None:
+        sched = await self.makeScheduler(codebases={'cb': {'repository': 'r'}})
 
         # no subscription should be in place yet
         self.assertEqual(sched.master.mq.qrefs, [])
 
-        yield self.master.startService()
+        await self.master.startService()
 
         # trigger the scheduler, exercising properties while we're at it
         waited_for = True
@@ -216,7 +204,7 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
         idsDeferred, d = sched.trigger(waited_for, sourcestamps=[ss], set_props=set_props)
         self.reactor.advance(0)  # let the debounced function fire
 
-        bsid = yield self.assertTriggeredBuildset(
+        bsid = await self.assertTriggeredBuildset(
             idsDeferred,
             waited_for,
             properties={'pr': ('op', 'test')},
@@ -241,7 +229,7 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
             self.assertEqual(brids, {77: 1})
             self.fired = True
 
-        d.addErrback(log.err)
+        d.addErrback(log.err)  # type: ignore[unused-awaitable]
 
         # check that the scheduler has subscribed to buildset changes, but
         # not fired yet
@@ -276,16 +264,15 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
             [q.filter for q in sched.master.mq.qrefs], [('schedulers', '13', 'updated')]
         )
         self.assertTrue(self.fired)
-        yield d
+        await d
 
-    @defer.inlineCallbacks
-    def test_trigger_overlapping(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(codebases={'cb': {'repository': 'r'}})
+    async def test_trigger_overlapping(self) -> None:
+        sched = await self.makeScheduler(codebases={'cb': {'repository': 'r'}})
 
         # no subscription should be in place yet
         self.assertEqual(sched.master.mq.qrefs, [])
 
-        yield self.master.startService()
+        await self.master.startService()
 
         waited_for = False
 
@@ -300,7 +287,7 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
 
         # trigger the scheduler the first time
         idsDeferred, d = sched.trigger(waited_for, [makeSS('myrev1')])  # triggers bsid 200
-        bsid1 = yield self.assertTriggeredBuildset(
+        bsid1 = await self.assertTriggeredBuildset(
             idsDeferred,
             waited_for,
             sourcestamps=[
@@ -313,7 +300,7 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
                 },
             ],
         )
-        d.addCallback(
+        d.addCallback(  # type: ignore[unused-awaitable]
             lambda res_brids: (
                 self.assertEqual(res_brids[0], 11) and self.assertEqual(res_brids[1], {77: 1})
             )
@@ -323,7 +310,7 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
         # and the second time
         idsDeferred, d = sched.trigger(waited_for, [makeSS('myrev2')])  # triggers bsid 201
         self.reactor.advance(0)  # let the debounced function fire
-        bsid2 = yield self.assertTriggeredBuildset(
+        bsid2 = await self.assertTriggeredBuildset(
             idsDeferred,
             waited_for,
             sourcestamps=[
@@ -336,7 +323,7 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
                 },
             ],
         )
-        d.addCallback(
+        d.addCallback(  # type: ignore[unused-awaitable]
             lambda res_brids1: (
                 self.assertEqual(res_brids1[0], 22) and self.assertEqual(res_brids1[1], {77: 2})
             )
@@ -364,12 +351,11 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
             [q.filter for q in sched.master.mq.qrefs], [('schedulers', '13', 'updated')]
         )
 
-    @defer.inlineCallbacks
-    def test_trigger_with_sourcestamp(self) -> InlineCallbacksType[None]:
+    async def test_trigger_with_sourcestamp(self) -> None:
         # Test triggering a scheduler with a sourcestamp, and see that
         # sourcestamp handed to addBuildsetForSourceStampsWithDefaults.
-        sched = yield self.makeScheduler(overrideBuildsetMethods=True)
-        yield self.master.startService()
+        sched = await self.makeScheduler(overrideBuildsetMethods=True)
+        await self.master.startService()
 
         waited_for = False
         ss = {
@@ -380,7 +366,7 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
             'project': 'p',
         }
         idsDeferred = sched.trigger(waited_for, sourcestamps=[ss])[0]
-        yield idsDeferred
+        await idsDeferred
 
         self.assertEqual(
             self.addBuildsetCalls,
@@ -407,16 +393,15 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_trigger_without_sourcestamps(self) -> InlineCallbacksType[None]:
+    async def test_trigger_without_sourcestamps(self) -> None:
         # Test triggering *without* sourcestamps, and see that nothing is passed
         # to addBuildsetForSourceStampsWithDefaults
         waited_for = True
-        sched = yield self.makeScheduler(overrideBuildsetMethods=True)
-        yield self.master.startService()
+        sched = await self.makeScheduler(overrideBuildsetMethods=True)
+        await self.master.startService()
 
         idsDeferred = sched.trigger(waited_for, sourcestamps=[])[0]
-        yield idsDeferred
+        await idsDeferred
 
         self.assertEqual(
             self.addBuildsetCalls,
@@ -435,18 +420,17 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_trigger_with_reason(self) -> InlineCallbacksType[None]:
+    async def test_trigger_with_reason(self) -> None:
         # Test triggering with a reason, and make sure the buildset's reason is updated accordingly
         # (and not the default)
         waited_for = True
-        sched = yield self.makeScheduler(overrideBuildsetMethods=True)
-        yield self.master.startService()
+        sched = await self.makeScheduler(overrideBuildsetMethods=True)
+        await self.master.startService()
 
         set_props = properties.Properties()
         set_props.setProperty('reason', 'test1', 'test')
         idsDeferred, _ = sched.trigger(waited_for, sourcestamps=[], set_props=set_props)
-        yield idsDeferred
+        await idsDeferred
 
         self.assertEqual(
             self.addBuildsetCalls,
@@ -468,8 +452,7 @@ class Triggerable(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase)
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_startService_stopService(self) -> InlineCallbacksType[None]:
-        yield self.makeScheduler()
-        yield self.master.startService()
-        yield self.master.stopService()
+    async def test_startService_stopService(self) -> None:
+        await self.makeScheduler()
+        await self.master.startService()
+        await self.master.stopService()

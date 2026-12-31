@@ -15,9 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.data import connector
@@ -26,27 +23,22 @@ from buildbot.test.util import endpoint
 from buildbot.test.util.warnings import assertProducesWarnings
 from buildbot.warnings import DeprecatedApiWarning
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class RootEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = root.RootEndpoint
     resourceTypeClass = root.Root
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        self.master.data.rootLinks = [
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        self.master.data.rootLinks = [  # type: ignore[attr-defined]
             {'name': 'abc'},
         ]
 
-    @defer.inlineCallbacks
-    def test_get(self) -> InlineCallbacksType[None]:
+    async def test_get(self) -> None:
         with assertProducesWarnings(
             DeprecatedApiWarning, message_pattern='.*the root endpoint with endpoint directory.*'
         ):
-            rootlinks = yield self.callGet(('',))
+            rootlinks = await self.callGet(('',))
 
         for rootlink in rootlinks:
             self.validateData(rootlink)
@@ -63,17 +55,15 @@ class SpecEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = root.SpecEndpoint
     resourceTypeClass = root.Spec
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
         # replace fakeConnector with real DataConnector
-        self.master.data.disownServiceParent()
-        self.master.data = connector.DataConnector()
-        yield self.master.data.setServiceParent(self.master)
+        await self.master.data.disownServiceParent()
+        self.master.data = connector.DataConnector()  # type: ignore[assignment]
+        await self.master.data.setServiceParent(self.master)
 
-    @defer.inlineCallbacks
-    def test_get(self) -> InlineCallbacksType[None]:
-        specs = yield self.callGet(('application.spec',))
+    async def test_get(self) -> None:
+        specs = await self.callGet(('application.spec',))
 
         for s in specs:
             self.validateData(s)

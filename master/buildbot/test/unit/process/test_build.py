@@ -65,7 +65,6 @@ if TYPE_CHECKING:
     from buildbot.master import BuildMaster
     from buildbot.process.builder import Builder
     from buildbot.process.workerforbuilder import AbstractWorkerForBuilder
-    from buildbot.util.twisted import InlineCallbacksType
     from buildbot.worker.protocols.base import Connection
 
 
@@ -207,8 +206,7 @@ def makeControllableStepFactory() -> tuple[_StepController, FakeStepFactory]:
 
 
 class TestBuild(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         r = FakeRequest()
         r.sources = [FakeSource()]
@@ -216,9 +214,9 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         r.sources[0].revision = "12345"
 
         self.request = r
-        self.master = yield fakemaster.make_master(self, wantData=True)
+        self.master = await fakemaster.make_master(self, wantData=True)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.Worker(id=1234),
             fakedb.Builder(id=83),
@@ -227,8 +225,8 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         ])
 
         self.worker = worker.FakeWorker(self.master)
-        yield self.worker.attached(None)
-        self.builder = FakeBuilder(self.master)
+        await self.worker.attached(None)
+        self.builder = FakeBuilder(self.master)  # type: ignore[arg-type]
         self.build = Build([r], self.builder)  # type: ignore[arg-type, list-item]
         self.build.conn = fakeprotocol.FakeConnection(self.worker)
         self.build.workername = self.worker.workername
@@ -242,9 +240,8 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         self.build.text = []
         self.build.buildid = 666
 
-    @defer.inlineCallbacks
-    def assert_worker_preparation_failure(self, reason: str) -> InlineCallbacksType[None]:
-        steps = yield self.master.data.get(('builds', self.build.buildid, 'steps'))
+    async def assert_worker_preparation_failure(self, reason: str) -> None:
+        steps = await self.master.data.get(('builds', self.build.buildid, 'steps'))  # type: ignore[arg-type]
         self.assertIn(steps[-1]['state_string'], reason)
 
     def create_fake_build_step(self) -> FakeBuildStep:
@@ -290,8 +287,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         self.assertIn('stop it', step.interrupted)
 
-    @defer.inlineCallbacks
-    def test_build_retry_when_worker_substantiate_returns_false(self) -> InlineCallbacksType[None]:
+    async def test_build_retry_when_worker_substantiate_returns_false(self) -> None:
         b = self.build
 
         step = self.create_fake_build_step()
@@ -299,14 +295,13 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         self.workerforbuilder.substantiate_if_needed = lambda _: False
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
         self.assertEqual(b.results, RETRY)
-        yield self.assert_worker_preparation_failure('error while worker_prepare')
+        await self.assert_worker_preparation_failure('error while worker_prepare')
 
-    @defer.inlineCallbacks
-    def test_build_cancelled_when_worker_substantiate_returns_false_due_to_cancel(
+    async def test_build_cancelled_when_worker_substantiate_returns_false_due_to_cancel(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         b = self.build
 
         step = self.create_fake_build_step()
@@ -319,15 +314,14 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         _ = b.stopBuild('Cancel Build', CANCELLED)
 
         substantiation_d.callback(False)
-        yield build_d
+        await build_d
 
         self.assertEqual(b.results, CANCELLED)
-        yield self.assert_worker_preparation_failure('pending')
+        await self.assert_worker_preparation_failure('pending')
 
-    @defer.inlineCallbacks
-    def test_build_retry_when_worker_substantiate_returns_false_due_to_cancel(
+    async def test_build_retry_when_worker_substantiate_returns_false_due_to_cancel(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         b = self.build
 
         step = self.create_fake_build_step()
@@ -338,12 +332,11 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         build_d = b.startBuild(self.workerforbuilder)
         _ = b.stopBuild('Cancel Build', RETRY)
         d.callback(False)
-        yield build_d
+        await build_d
         self.assertEqual(b.results, RETRY)
-        yield self.assert_worker_preparation_failure('pending')
+        await self.assert_worker_preparation_failure('pending')
 
-    @defer.inlineCallbacks
-    def testAlwaysRunStepStopBuild(self) -> InlineCallbacksType[None]:
+    async def testAlwaysRunStepStopBuild(self) -> None:
         """Test that steps marked with alwaysRun=True still get run even if
         the build is stopped."""
 
@@ -379,14 +372,13 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         step2.startStep = startStep2  # type: ignore[method-assign]
         step1.stepDone = lambda: False  # type: ignore[attr-defined]
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
 
         self.assertEqual(b.results, CANCELLED)
         self.assertIn('stop it', step1.interrupted)
         self.assertTrue(step2Started[0])
 
-    @defer.inlineCallbacks
-    def test_start_step_throws_exception(self) -> InlineCallbacksType[None]:
+    async def test_start_step_throws_exception(self) -> None:
         b = self.build
 
         step1 = self.create_fake_build_step()
@@ -399,15 +391,14 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         step1.startStep = startStep  # type: ignore[method-assign, assignment]
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
 
         self.assertEqual(b.results, EXCEPTION)
         self.flushLoggedErrors(TestException)
 
-    @defer.inlineCallbacks
-    def test_set_build_properties_throws_exception_after_step(
+    async def test_set_build_properties_throws_exception_after_step(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         b = self.build
 
         step1 = self.create_fake_build_step()
@@ -425,7 +416,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         step1.startStep = startStep  # type: ignore[method-assign, assignment]
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
 
         self.assertTrue(b.finished)
         self.assertEqual(b.results, EXCEPTION)
@@ -449,8 +440,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         b.setProperty.assert_has_calls([call('builddir', expected_path, 'Worker')], any_order=True)
 
-    @defer.inlineCallbacks
-    def testBuildLocksAcquired(self) -> InlineCallbacksType[None]:
+    async def testBuildLocksAcquired(self) -> None:
         b = self.build
 
         lock = WorkerLock('lock')
@@ -459,20 +449,19 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         lock.access = lambda mode: lock_access  # type: ignore[assignment, method-assign, misc]
 
         b.setLocks([lock_access])  # type: ignore[list-item]
-        yield b._setup_locks()
+        await b._setup_locks()
 
         self._setup_lock_claim_log(b._locks_to_acquire[0][0], claim_log)
 
         step = self.create_fake_build_step()
         b.setStepFactories([FakeStepFactory(step)])
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
 
         self.assertEqual(b.results, SUCCESS)
         self.assertEqual(len(claim_log), 1)
 
-    @defer.inlineCallbacks
-    def test_build_locks_acquired_renderable(self) -> InlineCallbacksType[None]:
+    async def test_build_locks_acquired_renderable(self) -> None:
         b = self.build
 
         lock = WorkerLock('lock')
@@ -485,24 +474,23 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
             return [lock_access]
 
         b.setLocks(render_locks)
-        yield b._setup_locks()
+        await b._setup_locks()
 
         self._setup_lock_claim_log(b._locks_to_acquire[0][0], claim_log)
 
         step = self.create_fake_build_step()
         b.setStepFactories([FakeStepFactory(step)])
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
 
         self.assertEqual(b.results, SUCCESS)
         self.assertEqual(len(claim_log), 1)
 
-    @defer.inlineCallbacks
-    def testBuildLocksOrder(self) -> InlineCallbacksType[None]:
+    async def testBuildLocksOrder(self) -> None:
         """Test that locks are acquired in FIFO order; specifically that
         counting locks cannot jump ahead of exclusive locks"""
         eBuild = self.build
-        cBuilder = FakeBuilder(self.master)
+        cBuilder = FakeBuilder(self.master)  # type: ignore[arg-type]
         cBuild = Build([self.request], cBuilder)  # type: ignore[arg-type, list-item]
         cBuild.workerforbuilder = self.workerforbuilder
         cBuild.workername = self.worker.workername
@@ -519,10 +507,10 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         claim_log = []  # type: ignore[var-annotated]
 
         eBuild.setLocks([lock.access('exclusive')])  # type: ignore[list-item]
-        yield eBuild._setup_locks()
+        await eBuild._setup_locks()
 
         cBuild.setLocks([lock.access('counting')])  # type: ignore[list-item]
-        yield cBuild._setup_locks()
+        await cBuild._setup_locks()
 
         self._setup_lock_claim_log(eBuild._locks_to_acquire[0][0], claim_log)
         self._setup_lock_claim_log(cBuild._locks_to_acquire[0][0], claim_log)
@@ -543,13 +531,12 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         real_lock.release(b3, b3_access)
 
-        yield d
+        await d
         self.assertEqual(eBuild.results, SUCCESS)
         self.assertEqual(cBuild.results, SUCCESS)
         self.assertEqual(claim_log, [b3, eBuild, cBuild])
 
-    @defer.inlineCallbacks
-    def testBuildWaitingForLocks(self) -> InlineCallbacksType[None]:
+    async def testBuildWaitingForLocks(self) -> None:
         b = self.build
 
         claim_log = []  # type: ignore[var-annotated]
@@ -558,7 +545,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         lock_access = lock.access('counting')
 
         b.setLocks([lock_access])  # type: ignore[list-item]
-        yield b._setup_locks()
+        await b._setup_locks()
         self._setup_lock_claim_log(b._locks_to_acquire[0][0], claim_log)
 
         step = self.create_fake_build_step()
@@ -574,15 +561,14 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         self.assertTrue(b.currentStep is None)
         self.assertTrue(b._acquiringLock is not None)
 
-    @defer.inlineCallbacks
-    def testStopBuildWaitingForLocks(self) -> InlineCallbacksType[None]:
+    async def testStopBuildWaitingForLocks(self) -> None:
         b = self.build
 
         lock = WorkerLock('lock')
         lock_access = lock.access('counting')
 
         b.setLocks([lock_access])  # type: ignore[list-item]
-        yield b._setup_locks()
+        await b._setup_locks()
 
         step = self.create_fake_build_step()
         step.alwaysRun = False
@@ -598,13 +584,12 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         b.acquireLocks = acquireLocks  # type: ignore[method-assign]
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
 
         self.assertTrue(b.currentStep is None)
         self.assertEqual(b.results, CANCELLED)
 
-    @defer.inlineCallbacks
-    def testStopBuildWaitingForLocks_lostRemote(self) -> InlineCallbacksType[None]:
+    async def testStopBuildWaitingForLocks_lostRemote(self) -> None:
         b = self.build
 
         lock = WorkerLock('lock')
@@ -612,7 +597,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         lock.access = lambda mode: lock_access  # type: ignore[assignment, method-assign, misc]
 
         b.setLocks([lock_access])  # type: ignore[list-item]
-        yield b._setup_locks()
+        await b._setup_locks()
 
         step = self.create_fake_build_step()
         step.alwaysRun = False
@@ -628,19 +613,18 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         b.acquireLocks = acquireLocks  # type: ignore[method-assign]
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
 
         self.assertTrue(b.currentStep is None)
         self.assertEqual(b.results, RETRY)
 
-    @defer.inlineCallbacks
-    def testStopBuildWaitingForStepLocks(self) -> InlineCallbacksType[None]:
+    async def testStopBuildWaitingForStepLocks(self) -> None:
         b = self.build
 
         lock = WorkerLock('lock')
         lock_access = lock.access('counting')
 
-        locks = yield get_real_locks_from_accesses([lock_access], b)
+        locks = await get_real_locks_from_accesses([lock_access], b)
 
         step = create_step_from_step_or_factory(BuildStep(locks=[lock_access]))
         b.setStepFactories([FakeStepFactory(step)])
@@ -658,7 +642,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
         step.acquireLocks = acquireLocks  # type: ignore[attr-defined]
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
 
         self.assertEqual(gotLocks, [True])
         self.assertEqual(b.results, CANCELLED)
@@ -819,18 +803,17 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
             steps.append(step)
         return steps
 
-    @defer.inlineCallbacks
-    def test_start_build_sets_properties(self) -> InlineCallbacksType[None]:
+    async def test_start_build_sets_properties(self) -> None:
         b = self.build
         b.setProperty("foo", "bar", "test")
 
         step = create_step_from_step_or_factory(self.create_fake_build_step())
         b.setStepFactories([FakeStepFactory(step)])
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
         self.assertEqual(b.results, SUCCESS)
 
-        properties = yield self.master.data.get(('builds', 1, 'properties'))
+        properties = await self.master.data.get(('builds', 1, 'properties'))
         del properties['builddir']  # contains per-platform data
         self.assertEqual(
             properties,
@@ -847,8 +830,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def testAddStepsAfterCurrentStep(self) -> InlineCallbacksType[None]:
+    async def testAddStepsAfterCurrentStep(self) -> None:
         b = self.build
 
         steps = self.create_fake_steps(["a", "b", "c"])
@@ -861,14 +843,13 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         steps[1].startStep = startStepB  # type: ignore[method-assign, assignment]
         b.setStepFactories([FakeStepFactory(s) for s in steps])
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
         self.assertEqual(b.results, SUCCESS)
         expected_names = ["a", "b", "d", "e", "c"]
         executed_names = [s.name for s in b.executedSteps]  # type: ignore[attr-defined]
         self.assertEqual(executed_names, expected_names)
 
-    @defer.inlineCallbacks
-    def testAddStepsAfterLastStep(self) -> InlineCallbacksType[None]:
+    async def testAddStepsAfterLastStep(self) -> None:
         b = self.build
 
         steps = self.create_fake_steps(["a", "b", "c"])
@@ -881,7 +862,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         steps[1].startStep = startStepB  # type: ignore[method-assign, assignment]
         b.setStepFactories([FakeStepFactory(s) for s in steps])
 
-        yield b.startBuild(self.workerforbuilder)
+        await b.startBuild(self.workerforbuilder)
         self.assertEqual(b.results, SUCCESS)
         expected_names = ["a", "b", "c", "d", "e"]
         executed_names = [s.name for s in b.executedSteps]  # type: ignore[attr-defined]
@@ -931,23 +912,21 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         executed_names = [s.name for s in b.executedSteps]  # type: ignore[attr-defined]
         self.assertEqual(executed_names, expected_names)
 
-    @defer.inlineCallbacks
-    def testGetUrl(self) -> InlineCallbacksType[None]:
+    async def testGetUrl(self) -> None:
         self.build.number = 3
-        url = yield self.build.getUrl()
+        url = await self.build.getUrl()
         self.assertEqual(url, 'http://localhost:8080/#/builders/83/builds/3')
 
-    @defer.inlineCallbacks
-    def testGetUrlForVirtualBuilder(self) -> InlineCallbacksType[None]:
+    async def testGetUrlForVirtualBuilder(self) -> None:
         # Let's fake a virtual builder
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Builder(id=108, name='wilma'),
         ])
         self.builder._builders['wilma'] = 108
         self.build.setProperty('virtual_builder_name', 'wilma', 'Build')
         self.build.setProperty('virtual_builder_tags', ['_virtual_'])
         self.build.number = 33
-        url = yield self.build.getUrl()
+        url = await self.build.getUrl()
         self.assertEqual(url, 'http://localhost:8080/#/builders/108/builds/33')
 
     async def test_active_builds_metric(self) -> None:
@@ -1003,7 +982,7 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
         self.assertEqual(get_active_builds(), 0)
 
     def test_build_env_mutation_not_propagated(self) -> None:
-        builder = FakeBuilder(self.master)
+        builder = FakeBuilder(self.master)  # type: ignore[arg-type]
         builder.config.env['PATH'] = ['/a/b/c', '/d/e/f']
         build = Build(self.build.requests, builder)  # type: ignore[arg-type]
 
@@ -1020,11 +999,10 @@ class TestBuild(TestReactorMixin, unittest.TestCase):
 
 
 class TestMultipleSourceStamps(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
-        self.builder = FakeBuilder(self.master)
+        self.master = await fakemaster.make_master(self)
+        self.builder = FakeBuilder(self.master)  # type: ignore[arg-type]
 
         r = FakeRequest()
         s1 = FakeSource()
@@ -1067,11 +1045,10 @@ class TestMultipleSourceStamps(TestReactorMixin, unittest.TestCase):
 
 
 class TestBuildBlameList(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
-        self.builder = FakeBuilder(self.master)
+        self.master = await fakemaster.make_master(self)
+        self.builder = FakeBuilder(self.master)  # type: ignore[arg-type]
 
         self.sourceByMe = FakeSource()
         self.sourceByMe.repository = "repoA"
@@ -1116,8 +1093,7 @@ class TestSetupProperties_MultipleSources(TestReactorMixin, unittest.TestCase):
     initialized properly
     """
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.props = {}  # type: ignore[var-annotated]
         self.r = FakeRequest()
@@ -1133,7 +1109,7 @@ class TestSetupProperties_MultipleSources(TestReactorMixin, unittest.TestCase):
         self.r.sources[1].repository = "http://svn-repo-B"
         self.r.sources[1].codebase = "B"
         self.r.sources[1].revision = "34567"
-        self.builder = FakeBuilder((yield fakemaster.make_master(self, wantData=True)))
+        self.builder = FakeBuilder(await fakemaster.make_master(self, wantData=True))  # type: ignore[arg-type]
         self.build = Build([self.r], self.builder)  # type: ignore[arg-type, list-item]
         self.build.setStepFactories([])
         # record properties that will be set
@@ -1161,8 +1137,7 @@ class TestSetupProperties_SingleSource(TestReactorMixin, unittest.TestCase):
     initialized properly
     """
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.props = {}  # type: ignore[var-annotated]
         self.r = FakeRequest()
@@ -1173,7 +1148,7 @@ class TestSetupProperties_SingleSource(TestReactorMixin, unittest.TestCase):
         self.r.sources[0].codebase = "A"
         self.r.sources[0].branch = "develop"
         self.r.sources[0].revision = "12345"
-        self.builder = FakeBuilder((yield fakemaster.make_master(self, wantData=True)))
+        self.builder = FakeBuilder(await fakemaster.make_master(self, wantData=True))  # type: ignore[arg-type]
         self.build = Build([self.r], self.builder)  # type: ignore[arg-type, list-item]
         self.build.setStepFactories([])
         # record properties that will be set

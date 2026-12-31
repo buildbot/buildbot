@@ -15,18 +15,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.db import test_results
 from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class Tests(TestReactorMixin, unittest.TestCase):
@@ -50,15 +44,13 @@ class Tests(TestReactorMixin, unittest.TestCase):
         ),
     ]
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.db = self.master.db
 
-    @defer.inlineCallbacks
-    def test_add_set_results(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data)
+    async def test_add_set_results(self) -> None:
+        await self.db.insert_test_data(self.common_data)
 
         result_values = [
             {'test_name': 'name1', 'value': '1'},
@@ -69,11 +61,13 @@ class Tests(TestReactorMixin, unittest.TestCase):
             {'test_code_path': 'path5', 'line': 5, 'value': '6'},
         ]
 
-        yield self.db.test_results.addTestResults(
-            builderid=88, test_result_setid=13, result_values=result_values
+        await self.db.test_results.addTestResults(
+            builderid=88,
+            test_result_setid=13,
+            result_values=result_values,  # type: ignore[arg-type]
         )
 
-        result_dicts = yield self.db.test_results.getTestResults(builderid=88, test_result_setid=13)
+        result_dicts = await self.db.test_results.getTestResults(builderid=88, test_result_setid=13)
         for d in result_dicts:
             self.assertIsInstance(d, test_results.TestResultModel)
 
@@ -145,7 +139,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ],
         )
 
-        result_dict = yield self.db.test_results.getTestResult(test_resultid=resultid)
+        result_dict = await self.db.test_results.getTestResult(test_resultid=resultid)
         self.assertEqual(
             result_dict,
             test_results.TestResultModel(
@@ -160,9 +154,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_get_names(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_get_names(self) -> None:
+        await self.db.insert_test_data([
             *self.common_data,
             fakedb.TestName(id=103, builderid=88, name='name103'),
             fakedb.TestName(id=104, builderid=88, name='name104'),
@@ -171,23 +164,22 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.TestName(id=117, builderid=88, name='name117'),
         ])
 
-        name_dicts = yield self.db.test_results.getTestNames(builderid=88)
+        name_dicts = await self.db.test_results.getTestNames(builderid=88)
         self.assertEqual(name_dicts, ['name103', 'name104', 'name105', 'name116', 'name117'])
 
-        name_dicts = yield self.db.test_results.getTestNames(
+        name_dicts = await self.db.test_results.getTestNames(
             builderid=88, name_prefix='non_existing'
         )
         self.assertEqual(name_dicts, [])
 
-        name_dicts = yield self.db.test_results.getTestNames(builderid=88, name_prefix='name10')
+        name_dicts = await self.db.test_results.getTestNames(builderid=88, name_prefix='name10')
         self.assertEqual(name_dicts, ['name103', 'name104', 'name105'])
 
-        name_dicts = yield self.db.test_results.getTestNames(builderid=88, name_prefix='name11')
+        name_dicts = await self.db.test_results.getTestNames(builderid=88, name_prefix='name11')
         self.assertEqual(name_dicts, ['name116', 'name117'])
 
-    @defer.inlineCallbacks
-    def test_get_code_paths(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_get_code_paths(self) -> None:
+        await self.db.insert_test_data([
             *self.common_data,
             fakedb.TestCodePath(id=103, builderid=88, path='path103'),
             fakedb.TestCodePath(id=104, builderid=88, path='path104'),
@@ -196,16 +188,16 @@ class Tests(TestReactorMixin, unittest.TestCase):
             fakedb.TestCodePath(id=117, builderid=88, path='path117'),
         ])
 
-        path_dicts = yield self.db.test_results.getTestCodePaths(builderid=88)
+        path_dicts = await self.db.test_results.getTestCodePaths(builderid=88)
         self.assertEqual(path_dicts, ['path103', 'path104', 'path105', 'path116', 'path117'])
 
-        path_dicts = yield self.db.test_results.getTestCodePaths(
+        path_dicts = await self.db.test_results.getTestCodePaths(
             builderid=88, path_prefix='non_existing'
         )
         self.assertEqual(path_dicts, [])
 
-        path_dicts = yield self.db.test_results.getTestCodePaths(builderid=88, path_prefix='path10')
+        path_dicts = await self.db.test_results.getTestCodePaths(builderid=88, path_prefix='path10')
         self.assertEqual(path_dicts, ['path103', 'path104', 'path105'])
 
-        path_dicts = yield self.db.test_results.getTestCodePaths(builderid=88, path_prefix='path11')
+        path_dicts = await self.db.test_results.getTestCodePaths(builderid=88, path_prefix='path11')
         self.assertEqual(path_dicts, ['path116', 'path117'])

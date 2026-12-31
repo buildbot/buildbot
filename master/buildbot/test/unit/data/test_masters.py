@@ -16,7 +16,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from unittest import mock
 
 from twisted.internet import defer
@@ -32,9 +31,6 @@ from buildbot.test.util import endpoint
 from buildbot.test.util import interfaces
 from buildbot.util import epoch2datetime
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 SOMETIME = 1349016870
 OTHERTIME = 1249016870
 
@@ -43,11 +39,10 @@ class MasterEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = masters.MasterEndpoint
     resourceTypeClass = masters.Master
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
         self.master.name = "myname"
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=13, active=False, last_active=SOMETIME),
             fakedb.Master(id=14, active=False, last_active=SOMETIME),
             fakedb.Builder(id=23, name='bldr1'),
@@ -55,35 +50,30 @@ class MasterEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             fakedb.Builder(id=24, name='bldr2'),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_existing(self) -> InlineCallbacksType[None]:
-        master = yield self.callGet(('masters', 14))
+    async def test_get_existing(self) -> None:
+        master = await self.callGet(('masters', 14))
 
         self.validateData(master)
         self.assertEqual(master['name'], 'master-14')
 
-    @defer.inlineCallbacks
-    def test_get_builderid_existing(self) -> InlineCallbacksType[None]:
-        master = yield self.callGet(('builders', 23, 'masters', 13))
+    async def test_get_builderid_existing(self) -> None:
+        master = await self.callGet(('builders', 23, 'masters', 13))
 
         self.validateData(master)
         self.assertEqual(master['name'], 'master-13')
 
-    @defer.inlineCallbacks
-    def test_get_builderid_no_match(self) -> InlineCallbacksType[None]:
-        master = yield self.callGet(('builders', 24, 'masters', 13))
+    async def test_get_builderid_no_match(self) -> None:
+        master = await self.callGet(('builders', 24, 'masters', 13))
 
         self.assertEqual(master, None)
 
-    @defer.inlineCallbacks
-    def test_get_builderid_missing(self) -> InlineCallbacksType[None]:
-        master = yield self.callGet(('builders', 25, 'masters', 13))
+    async def test_get_builderid_missing(self) -> None:
+        master = await self.callGet(('builders', 25, 'masters', 13))
 
         self.assertEqual(master, None)
 
-    @defer.inlineCallbacks
-    def test_get_missing(self) -> InlineCallbacksType[None]:
-        master = yield self.callGet(('masters', 99))
+    async def test_get_missing(self) -> None:
+        master = await self.callGet(('masters', 99))
 
         self.assertEqual(master, None)
 
@@ -92,48 +82,43 @@ class MastersEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = masters.MastersEndpoint
     resourceTypeClass = masters.Master
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
         self.master.name = "myname"
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=13, active=False, last_active=SOMETIME),
             fakedb.Master(id=14, active=True, last_active=OTHERTIME),
             fakedb.Builder(id=22),
             fakedb.BuilderMaster(masterid=13, builderid=22),
         ])
 
-    @defer.inlineCallbacks
-    def test_get(self) -> InlineCallbacksType[None]:
-        masters = yield self.callGet(('masters',))
+    async def test_get(self) -> None:
+        masters = await self.callGet(('masters',))
 
         for m in masters:
             self.validateData(m)
 
         self.assertEqual(sorted([m['masterid'] for m in masters]), [13, 14])
 
-    @defer.inlineCallbacks
-    def test_get_builderid(self) -> InlineCallbacksType[None]:
-        masters = yield self.callGet(('builders', 22, 'masters'))
+    async def test_get_builderid(self) -> None:
+        masters = await self.callGet(('builders', 22, 'masters'))
 
         for m in masters:
             self.validateData(m)
 
         self.assertEqual(sorted([m['masterid'] for m in masters]), [13])
 
-    @defer.inlineCallbacks
-    def test_get_builderid_missing(self) -> InlineCallbacksType[None]:
-        masters = yield self.callGet(('builders', 23, 'masters'))
+    async def test_get_builderid_missing(self) -> None:
+        masters = await self.callGet(('builders', 23, 'masters'))
 
         self.assertEqual(masters, [])
 
 
 class Master(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
-        self.rtype = masters.Master(self.master)
+        self.master = await fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
+        self.rtype = masters.Master(self.master)  # type: ignore[arg-type]
 
     def test_signature_masterActive(self) -> None:
         @self.assertArgSpecMatches(
@@ -143,19 +128,18 @@ class Master(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         def masterActive(self: object, name: str, masterid: int) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_masterActive(self) -> InlineCallbacksType[None]:
+    async def test_masterActive(self) -> None:
         self.reactor.advance(60)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=13, active=0, last_active=0),
             fakedb.Master(id=14, active=1, last_active=0),
             fakedb.Master(id=15, active=1, last_active=0),
         ])
 
         # initial checkin
-        yield self.rtype.masterActive(name='master-13', masterid=13)
-        master = yield self.master.db.masters.getMaster(13)
+        await self.rtype.masterActive(name='master-13', masterid=13)
+        master = await self.master.db.masters.getMaster(13)
         self.assertEqual(
             master,
             MasterModel(id=13, name='master-13', active=True, last_active=epoch2datetime(60)),
@@ -173,9 +157,9 @@ class Master(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
 
         # updated checkin time, re-activation
         self.reactor.advance(60)
-        yield self.master.db.masters.setMasterState(13, False)
-        yield self.rtype.masterActive('master-13', masterid=13)
-        master = yield self.master.db.masters.getMaster(13)
+        await self.master.db.masters.setMasterState(13, False)
+        await self.rtype.masterActive('master-13', masterid=13)
+        master = await self.master.db.masters.getMaster(13)
         self.assertEqual(
             master,
             MasterModel(id=13, name='master-13', active=True, last_active=epoch2datetime(120)),
@@ -199,28 +183,26 @@ class Master(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         def masterStopped(self: object, name: str, masterid: int) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_masterStopped(self) -> InlineCallbacksType[None]:
+    async def test_masterStopped(self) -> None:
         self.reactor.advance(60)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=13, name='aname', active=1, last_active=self.reactor.seconds()),  # type: ignore[arg-type]
         ])
 
         self.rtype._masterDeactivated = mock.Mock()  # type: ignore[method-assign]
-        yield self.rtype.masterStopped(name='aname', masterid=13)
+        await self.rtype.masterStopped(name='aname', masterid=13)
         self.rtype._masterDeactivated.assert_called_with(13, 'aname')
 
-    @defer.inlineCallbacks
-    def test_masterStopped_already(self) -> InlineCallbacksType[None]:
+    async def test_masterStopped_already(self) -> None:
         self.reactor.advance(60)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=13, name='aname', active=0, last_active=0),
         ])
 
         self.rtype._masterDeactivated = mock.Mock()  # type: ignore[method-assign]
-        yield self.rtype.masterStopped(name='aname', masterid=13)
+        await self.rtype.masterStopped(name='aname', masterid=13)
         self.rtype._masterDeactivated.assert_not_called()
 
     def test_signature_expireMasters(self) -> None:
@@ -231,11 +213,10 @@ class Master(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         def expireMasters(self: object, forceHouseKeeping: bool = False) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_expireMasters(self) -> InlineCallbacksType[None]:
+    async def test_expireMasters(self) -> None:
         self.reactor.advance(60)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=14, active=1, last_active=0),
             fakedb.Master(id=15, active=1, last_active=0),
         ])
@@ -245,18 +226,17 @@ class Master(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         # check after 10 minutes, and see #14 deactivated; #15 gets deactivated
         # by another master, so it's not included here
         self.reactor.advance(600)
-        yield self.master.db.masters.setMasterState(15, False)
-        yield self.rtype.expireMasters()
-        master = yield self.master.db.masters.getMaster(14)
+        await self.master.db.masters.setMasterState(15, False)
+        await self.rtype.expireMasters()
+        master = await self.master.db.masters.getMaster(14)
         self.assertEqual(
             master,
             MasterModel(id=14, name='master-14', active=False, last_active=epoch2datetime(0)),
         )
         self.rtype._masterDeactivated.assert_called_with(14, 'master-14')
 
-    @defer.inlineCallbacks
-    def test_masterDeactivated(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def test_masterDeactivated(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.Master(id=14, name='other', active=0, last_active=0),
             # set up a running build with some steps
             fakedb.Builder(id=77, name='b1'),
@@ -291,7 +271,7 @@ class Master(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             m.side_effect = lambda *args, **kwargs: defer.succeed(None)
             setattr(self.master.data.updates, meth, m)
 
-        yield self.rtype._masterDeactivated(14, 'other')
+        await self.rtype._masterDeactivated(14, 'other')
 
         self.master.data.rtypes.builder._masterDeactivated.assert_called_with(masterid=14)
         self.master.data.rtypes.scheduler._masterDeactivated.assert_called_with(masterid=14)
@@ -299,9 +279,9 @@ class Master(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
 
         # see that we finished off that build and its steps and logs
         updates = self.master.data.updates
-        updates.finishLog.assert_called_with(logid=2000)
-        updates.finishStep.assert_called_with(stepid=200, results=RETRY, hidden=False)
-        updates.finishBuild.assert_called_with(buildid=13, results=RETRY)
+        updates.finishLog.assert_called_with(logid=2000)  # type: ignore[attr-defined]
+        updates.finishStep.assert_called_with(stepid=200, results=RETRY, hidden=False)  # type: ignore[attr-defined]
+        updates.finishBuild.assert_called_with(buildid=13, results=RETRY)  # type: ignore[attr-defined]
 
         self.assertEqual(
             self.master.mq.productions,

@@ -30,11 +30,10 @@ from buildbot.plugins import steps
 from buildbot.process.factory import BuildFactory
 from buildbot.process.results import CANCELLED
 from buildbot.test.util.integration import RunMasterBase
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 # This integration test creates a master and worker environment,
@@ -52,12 +51,11 @@ class TriggeringMaster(RunMasterBase):
         "project": "none",
     }
 
-    @defer.inlineCallbacks
-    def setup_trigger_config(
+    async def setup_trigger_config(
         self,
         triggeredFactory: BuildFactory,
         nextBuild: Callable[..., defer.Deferred[dict[str, Any] | None]] | None = None,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         c = {}
 
         c['schedulers'] = [
@@ -85,10 +83,9 @@ class TriggeringMaster(RunMasterBase):
         triggeredBuilder = BuilderConfig(**triggeredBuilderKwargs)  # type: ignore[arg-type]
 
         c['builders'] = [mainBuilder, triggeredBuilder]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def setup_config_trigger_runs_forever(self) -> InlineCallbacksType[None]:
+    async def setup_config_trigger_runs_forever(self) -> None:
         f2 = BuildFactory()
 
         # Infinite sleep command.
@@ -110,41 +107,39 @@ class TriggeringMaster(RunMasterBase):
 
         f2.addStep(steps.ShellCommand(command=cmd))
 
-        yield self.setup_trigger_config(f2)
+        await self.setup_trigger_config(f2)
 
-    @defer.inlineCallbacks
-    def setup_config_triggered_build_not_created(self) -> InlineCallbacksType[None]:
+    async def setup_config_triggered_build_not_created(self) -> None:
         f2 = BuildFactory()
         f2.addStep(steps.ShellCommand(command="echo 'hello'"))
 
         def nextBuild(*args: Any, **kwargs: Any) -> defer.Deferred[None]:
             return defer.succeed(None)
 
-        yield self.setup_trigger_config(f2, nextBuild=nextBuild)  # type: ignore[arg-type]
+        await self.setup_trigger_config(f2, nextBuild=nextBuild)  # type: ignore[arg-type]
 
     def assertBuildIsCancelled(self, b: dict[str, Any]) -> None:
         self.assertTrue(b['complete'])
         self.assertEqual(b['results'], CANCELLED, repr(b))
 
-    @defer.inlineCallbacks
-    def runTest(  # type: ignore[override]
+    @async_to_deferred
+    async def runTest(  # type: ignore[override]
         self,
         newBuildCallback: Callable[[tuple[str, ...], dict[str, Any]], None],
         flushErrors: bool = False,
-    ) -> InlineCallbacksType[None]:
-        newConsumer = yield self.master.mq.startConsuming(newBuildCallback, ('builds', None, 'new'))
-        build = yield self.doForceBuild(wantSteps=True, useChange=self.change, wantLogs=True)
+    ) -> None:
+        newConsumer = await self.master.mq.startConsuming(newBuildCallback, ('builds', None, 'new'))
+        build = await self.doForceBuild(wantSteps=True, useChange=self.change, wantLogs=True)
         self.assertBuildIsCancelled(build)
         newConsumer.stopConsuming()
-        builds = yield self.master.data.get(("builds",))
+        builds = await self.master.data.get(("builds",))
         for b in builds:
             self.assertBuildIsCancelled(b)
         if flushErrors:
             self.flushLoggedErrors()
 
-    @defer.inlineCallbacks
-    def testTriggerRunsForever(self) -> InlineCallbacksType[None]:
-        yield self.setup_config_trigger_runs_forever()
+    async def testTriggerRunsForever(self) -> None:
+        await self.setup_config_trigger_runs_forever()
         self.higherBuild = None
 
         def newCallback(_: tuple[str, ...], data: dict[str, Any]) -> None:
@@ -154,11 +149,10 @@ class TriggeringMaster(RunMasterBase):
                 self.master.data.control("stop", {}, ("builds", self.higherBuild))
                 self.higherBuild = None
 
-        yield self.runTest(newCallback, flushErrors=True)
+        await self.runTest(newCallback, flushErrors=True)
 
-    @defer.inlineCallbacks
-    def testTriggerRunsForeverAfterCmdStarted(self) -> InlineCallbacksType[None]:
-        yield self.setup_config_trigger_runs_forever()
+    async def testTriggerRunsForeverAfterCmdStarted(self) -> None:
+        await self.setup_config_trigger_runs_forever()
         self.higherBuild = None
 
         def newCallback(_: tuple[str, ...], data: dict[str, Any]) -> None:
@@ -172,13 +166,12 @@ class TriggeringMaster(RunMasterBase):
 
                 reactor.callLater(5.0, f)  # type: ignore[attr-defined]
 
-        yield self.runTest(newCallback, flushErrors=True)
+        await self.runTest(newCallback, flushErrors=True)
 
-    @defer.inlineCallbacks
-    def testTriggeredBuildIsNotCreated(self) -> InlineCallbacksType[None]:
-        yield self.setup_config_triggered_build_not_created()
+    async def testTriggeredBuildIsNotCreated(self) -> None:
+        await self.setup_config_triggered_build_not_created()
 
         def newCallback(_: tuple[str, ...], data: dict[str, Any]) -> None:
             self.master.data.control("stop", {}, ("builds", data['buildid']))
 
-        yield self.runTest(newCallback)
+        await self.runTest(newCallback)

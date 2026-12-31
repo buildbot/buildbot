@@ -35,14 +35,12 @@ if TYPE_CHECKING:
     from buildbot.changes.changes import Change
     from buildbot.changes.filter import ChangeFilter
     from buildbot.process.properties import Properties
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class CommonStuffMixin:
-    @defer.inlineCallbacks
-    def makeScheduler(
+    async def makeScheduler(
         self, klass: type[basic.BaseBasicScheduler], **kwargs_override: Any
-    ) -> InlineCallbacksType[basic.BaseBasicScheduler]:
+    ) -> basic.BaseBasicScheduler:
         kwargs: dict[str, Any] = {
             "name": "tsched",
             "treeStableTimer": 60,
@@ -50,10 +48,10 @@ class CommonStuffMixin:
         }
         kwargs.update(kwargs_override)
 
-        yield self.master.db.insert_test_data([  # type: ignore[attr-defined]
+        await self.master.db.insert_test_data([  # type: ignore[attr-defined]
             fakedb.Builder(name=builderName) for builderName in kwargs['builderNames']
         ])
-        sched = yield self.attachScheduler(klass(**kwargs), self.OBJECTID, self.SCHEDULERID)  # type: ignore[attr-defined]
+        sched = await self.attachScheduler(klass(**kwargs), self.OBJECTID, self.SCHEDULERID)  # type: ignore[attr-defined]
 
         # keep track of builds in self.events
         self.events: list[str] = []
@@ -116,13 +114,11 @@ class BaseBasicScheduler(
             assert sched_id == BaseBasicScheduler.SCHEDULERID
             return self.master.db.schedulers.getChangeClassifications(sched_id)
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
 
-    @defer.inlineCallbacks
-    def mkch(self, **kwargs: Any) -> InlineCallbacksType[scheduler.SchedulerMixin.FakeChange]:
+    async def mkch(self, **kwargs: Any) -> scheduler.SchedulerMixin.FakeChange:
         # create changeset and insert in database.
         chd: dict[str, Any] = {"branch": 'master', "project": '', "repository": ''}
         chd.update(kwargs)
@@ -131,7 +127,7 @@ class BaseBasicScheduler(
         chd['changeid'] = chd['number']
         sourcestampid = chd['number'] + 100
         del chd['number']
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Change(sourcestampid=sourcestampid, **chd),
             fakedb.SourceStamp(id=sourcestampid),
         ])
@@ -143,95 +139,88 @@ class BaseBasicScheduler(
         with self.assertRaises(TypeError):
             self.Subclass("tsched", "master", 60)  # type: ignore[call-arg]
 
-    @defer.inlineCallbacks
-    def test_activate_no_treeStableTimer(self) -> InlineCallbacksType[None]:
+    async def test_activate_no_treeStableTimer(self) -> None:
         cf = mock.Mock('cf')
         fII = mock.Mock('fII')
-        yield self.makeScheduler(
+        await self.makeScheduler(
             self.Subclass, treeStableTimer=None, change_filter=cf, fileIsImportant=fII
         )
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.SourceStamp(id=92),
             fakedb.Change(changeid=20),
         ])
 
-        yield self.master.db.schedulers.classifyChanges(self.SCHEDULERID, {20: True})
+        await self.master.db.schedulers.classifyChanges(self.SCHEDULERID, {20: True})
 
-        yield self.master.startService()
+        await self.master.startService()
 
         # check that the scheduler has started to consume changes, and the
         # classifications *have* been flushed, since they will not be used
         self.assertConsumingChanges(fileIsImportant=fII, change_filter=cf, onlyImportant=False)
-        yield self.assert_classifications(self.SCHEDULERID, {})
+        await self.assert_classifications(self.SCHEDULERID, {})
 
-    @defer.inlineCallbacks
-    def test_activate_treeStableTimer(self) -> InlineCallbacksType[None]:
+    async def test_activate_treeStableTimer(self) -> None:
         cf = mock.Mock()
-        sched = yield self.makeScheduler(self.Subclass, treeStableTimer=10, change_filter=cf)
+        sched = await self.makeScheduler(self.Subclass, treeStableTimer=10, change_filter=cf)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.SourceStamp(id=92),
             fakedb.Change(changeid=20),
         ])
-        yield self.master.db.schedulers.classifyChanges(self.SCHEDULERID, {20: True})
+        await self.master.db.schedulers.classifyChanges(self.SCHEDULERID, {20: True})
 
-        yield self.master.startService()
+        await self.master.startService()
 
         # check that the scheduler has started to consume changes, and no
         # classifications have been flushed.  Furthermore, the existing
         # classification should have been acted on, so the timer should be
         # running
         self.assertConsumingChanges(fileIsImportant=None, change_filter=cf, onlyImportant=False)
-        yield self.assert_classifications(self.SCHEDULERID, {20: True})
-        self.assertTrue(sched.timer_started)
+        await self.assert_classifications(self.SCHEDULERID, {20: True})
+        self.assertTrue(sched.timer_started)  # type: ignore[attr-defined]
         self.reactor.advance(10)
 
-    @defer.inlineCallbacks
-    def test_gotChange_no_treeStableTimer_unimportant(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(self.Subclass, treeStableTimer=None, branch='master')
-        yield self.master.startService()
+    async def test_gotChange_no_treeStableTimer_unimportant(self) -> None:
+        sched = await self.makeScheduler(self.Subclass, treeStableTimer=None, branch='master')
+        await self.master.startService()
 
-        yield sched.gotChange((yield self.mkch(branch='master', number=13)), False)
+        await sched.gotChange(await self.mkch(branch='master', number=13), False)  # type: ignore[arg-type]
 
         self.assertEqual(self.events, [])
 
-    @defer.inlineCallbacks
-    def test_gotChange_no_treeStableTimer_important(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(self.Subclass, treeStableTimer=None, branch='master')
+    async def test_gotChange_no_treeStableTimer_important(self) -> None:
+        sched = await self.makeScheduler(self.Subclass, treeStableTimer=None, branch='master')
 
-        yield self.master.startService()
+        await self.master.startService()
 
-        yield sched.gotChange((yield self.mkch(branch='master', number=13)), True)
+        await sched.gotChange(await self.mkch(branch='master', number=13), True)  # type: ignore[arg-type]
 
         self.assertEqual(self.events, ['B[13]@0'])
 
-    @defer.inlineCallbacks
-    def test_gotChange_treeStableTimer_unimportant(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(self.Subclass, treeStableTimer=10, branch='master')
-        yield self.master.startService()
+    async def test_gotChange_treeStableTimer_unimportant(self) -> None:
+        sched = await self.makeScheduler(self.Subclass, treeStableTimer=10, branch='master')
+        await self.master.startService()
 
-        yield sched.gotChange((yield self.mkch(branch='master', number=13)), False)
+        await sched.gotChange(await self.mkch(branch='master', number=13), False)  # type: ignore[arg-type]
 
         self.assertEqual(self.events, [])
         self.reactor.advance(10)
         self.assertEqual(self.events, [])
 
-    @defer.inlineCallbacks
-    def test_gotChange_treeStableTimer_important(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(self.Subclass, treeStableTimer=10, branch='master')
+    async def test_gotChange_treeStableTimer_important(self) -> None:
+        sched = await self.makeScheduler(self.Subclass, treeStableTimer=10, branch='master')
 
-        yield self.master.startService()
+        await self.master.startService()
 
-        yield sched.gotChange((yield self.mkch(branch='master', number=13)), True)
+        await sched.gotChange(await self.mkch(branch='master', number=13), True)  # type: ignore[arg-type]
         self.reactor.advance(10)
 
         self.assertEqual(self.events, ['B[13]@10'])
 
-    @defer.inlineCallbacks
-    def test_gotChange_treeStableTimer_sequence(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(self.Subclass, treeStableTimer=9, branch='master')
-        yield self.master.db.insert_test_data([
+    async def test_gotChange_treeStableTimer_sequence(self) -> None:
+        sched = await self.makeScheduler(self.Subclass, treeStableTimer=9, branch='master')
+        await self.master.db.insert_test_data([
             fakedb.SourceStamp(id=92),
             fakedb.Change(changeid=1, branch='master', when_timestamp=1110),
             fakedb.ChangeFile(changeid=1, filename='readme.txt'),
@@ -242,23 +231,23 @@ class BaseBasicScheduler(
             fakedb.Change(changeid=4, branch='master', when_timestamp=4440),
             fakedb.ChangeFile(changeid=4, filename='readme.txt'),
         ])
-        yield self.master.startService()
+        await self.master.startService()
 
         self.reactor.advance(2220)
 
         # this important change arrives at 2220, so the stable timer will last
         # until 2229
-        yield sched.gotChange(self.makeFakeChange(branch='master', number=1, when=2220), True)
+        await sched.gotChange(self.makeFakeChange(branch='master', number=1, when=2220), True)  # type: ignore[arg-type]
         self.assertEqual(self.events, [])
-        yield self.assert_classifications(self.SCHEDULERID, {1: True})
+        await self.assert_classifications(self.SCHEDULERID, {1: True})
 
         # but another (unimportant) change arrives before then
         self.reactor.advance(6)  # to 2226
         self.assertEqual(self.events, [])
 
-        yield sched.gotChange(self.makeFakeChange(branch='master', number=2, when=2226), False)
+        await sched.gotChange(self.makeFakeChange(branch='master', number=2, when=2226), False)  # type: ignore[arg-type]
         self.assertEqual(self.events, [])
-        yield self.assert_classifications(self.SCHEDULERID, {1: True, 2: False})
+        await self.assert_classifications(self.SCHEDULERID, {1: True, 2: False})
 
         self.reactor.advance(3)  # to 2229
         self.assertEqual(self.events, [])
@@ -267,9 +256,9 @@ class BaseBasicScheduler(
         self.assertEqual(self.events, [])
 
         # another important change arrives at 2232
-        yield sched.gotChange(self.makeFakeChange(branch='master', number=3, when=2232), True)
+        await sched.gotChange(self.makeFakeChange(branch='master', number=3, when=2232), True)  # type: ignore[arg-type]
         self.assertEqual(self.events, [])
-        yield self.assert_classifications(self.SCHEDULERID, {1: True, 2: False, 3: True})
+        await self.assert_classifications(self.SCHEDULERID, {1: True, 2: False, 3: True})
 
         self.reactor.advance(3)  # to 2235
         self.assertEqual(self.events, [])
@@ -277,51 +266,47 @@ class BaseBasicScheduler(
         # finally, time to start the build!
         self.reactor.advance(6)  # to 2241
         self.assertEqual(self.events, ['B[1,2,3]@2241'])
-        yield self.assert_classifications(self.SCHEDULERID, {})
+        await self.assert_classifications(self.SCHEDULERID, {})
 
-    @defer.inlineCallbacks
-    def test_enabled_callback(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(self.Subclass)
-        yield self.master.startService()
+    async def test_enabled_callback(self) -> None:
+        sched = await self.makeScheduler(self.Subclass)
+        await self.master.startService()
 
         expectedValue = not sched.enabled
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, expectedValue)
         expectedValue = not sched.enabled
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, expectedValue)
 
-    @defer.inlineCallbacks
-    def test_disabled_activate(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(self.Subclass)
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+    async def test_disabled_activate(self) -> None:
+        sched = await self.makeScheduler(self.Subclass)
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, False)
-        r = yield sched.activate()
+        r = await sched.activate()  # type: ignore[func-returns-value]
         self.assertEqual(r, None)
 
-    @defer.inlineCallbacks
-    def test_disabled_deactivate(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(self.Subclass)
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+    async def test_disabled_deactivate(self) -> None:
+        sched = await self.makeScheduler(self.Subclass)
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, False)
-        r = yield sched.deactivate()
+        r = await sched.deactivate()  # type: ignore[func-returns-value]
         self.assertEqual(r, None)
 
-    @defer.inlineCallbacks
-    def test_disabled_reconfig(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(self.Subclass, treeStableTimer=None)
-        yield self.master.startService()
-        yield sched._enabledCallback(None, {'enabled': False})
+    async def test_disabled_reconfig(self) -> None:
+        sched = await self.makeScheduler(self.Subclass, treeStableTimer=None)
+        await self.master.startService()
+        await sched._enabledCallback(None, {'enabled': False})  # type: ignore[arg-type]
         self.consumingChanges = None
 
         new_sched = self.Subclass(
             name='tsched', builderNames=['tbuild'], treeStableTimer=None, onlyImportant=True
         )
-        yield sched.reconfigServiceWithSibling(new_sched)
+        await sched.reconfigServiceWithSibling(new_sched)
         self.assertEqual(sched.enabled, False)
         self.assertIsNone(self.consumingChanges)
 
-        yield sched._enabledCallback(None, {'enabled': True})
+        await sched._enabledCallback(None, {'enabled': True})  # type: ignore[arg-type]
         self.assertConsumingChanges(fileIsImportant=None, change_filter=None, onlyImportant=True)
 
 
@@ -336,12 +321,11 @@ class SingleBranchScheduler(
         'b': {'repository': "", 'branch': 'master'},
     }
 
-    @defer.inlineCallbacks
-    def makeFullScheduler(self, **kwargs: Any) -> InlineCallbacksType[basic.SingleBranchScheduler]:
-        yield self.master.db.insert_test_data([
+    async def makeFullScheduler(self, **kwargs: Any) -> basic.SingleBranchScheduler:
+        await self.master.db.insert_test_data([
             fakedb.Builder(name=builderName) for builderName in kwargs['builderNames']
         ])
-        sched = yield self.attachScheduler(
+        sched = await self.attachScheduler(
             basic.SingleBranchScheduler(**kwargs),
             self.OBJECTID,
             self.SCHEDULERID,
@@ -366,8 +350,7 @@ class SingleBranchScheduler(
         ss.update(kwargs)
         return ss
 
-    @defer.inlineCallbacks
-    def mkch(self, **kwargs: Any) -> InlineCallbacksType[scheduler.SchedulerMixin.FakeChange]:
+    async def mkch(self, **kwargs: Any) -> scheduler.SchedulerMixin.FakeChange:
         # create changeset and insert in database.
         chd: dict[str, Any] = {"branch": 'master', "project": '', "repository": ''}
         chd.update(kwargs)
@@ -376,31 +359,28 @@ class SingleBranchScheduler(
         chd['changeid'] = chd['number']
         sourcestampid = chd['number'] + 100
         del chd['number']
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Change(sourcestampid=sourcestampid, **chd),
             fakedb.SourceStamp(id=sourcestampid),
         ])
         return ch
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
 
-    @defer.inlineCallbacks
-    def test_constructor_no_reason(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(basic.SingleBranchScheduler, branch="master")
-        yield sched.configureService()
+    async def test_constructor_no_reason(self) -> None:
+        sched = await self.makeScheduler(basic.SingleBranchScheduler, branch="master")
+        await sched.configureService()
         self.assertEqual(
             sched.reason, "The SingleBranchScheduler scheduler named 'tsched' triggered this build"
         )
 
-    @defer.inlineCallbacks
-    def test_constructor_reason(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_constructor_reason(self) -> None:
+        sched = await self.makeScheduler(
             basic.SingleBranchScheduler, branch="master", reason="Changeset"
         )
-        yield sched.configureService()
+        await sched.configureService()
         self.assertEqual(sched.reason, "Changeset")
 
     def test_constructor_branch_mandatory(self) -> None:
@@ -417,51 +397,46 @@ class SingleBranchScheduler(
         with self.assertRaises(config.ConfigErrors):
             basic.SingleBranchScheduler(name="tsched", treeStableTimer=60, branches='x')
 
-    @defer.inlineCallbacks
-    def test_constructor_priority_none(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_constructor_priority_none(self) -> None:
+        sched = await self.makeScheduler(
             basic.SingleBranchScheduler, branch="master", priority=None
         )
-        yield sched.configureService()
+        await sched.configureService()
         self.assertEqual(sched.priority, None)
 
-    @defer.inlineCallbacks
-    def test_constructor_priority_int(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(basic.SingleBranchScheduler, branch="master", priority=8)
-        yield sched.configureService()
+    async def test_constructor_priority_int(self) -> None:
+        sched = await self.makeScheduler(basic.SingleBranchScheduler, branch="master", priority=8)
+        await sched.configureService()
         self.assertEqual(sched.priority, 8)
 
-    @defer.inlineCallbacks
-    def test_constructor_priority_function(self) -> InlineCallbacksType[None]:
+    async def test_constructor_priority_function(self) -> None:
         def sched_priority(builderNames: list[str], changesByCodebase: dict[str, list[Any]]) -> int:
             return 0
 
-        sched = yield self.makeScheduler(
+        sched = await self.makeScheduler(
             basic.SingleBranchScheduler, branch="master", priority=sched_priority
         )
-        yield sched.configureService()
+        await sched.configureService()
         self.assertEqual(sched.priority, sched_priority)
 
-    @defer.inlineCallbacks
-    def test_gotChange_treeStableTimer_important(self) -> InlineCallbacksType[None]:
+    async def test_gotChange_treeStableTimer_important(self) -> None:
         # this looks suspiciously like the same test above, because SingleBranchScheduler
         # is about the same as the test subclass used above
-        sched = yield self.makeScheduler(
+        sched = await self.makeScheduler(
             basic.SingleBranchScheduler, treeStableTimer=10, branch='master'
         )
 
-        yield self.master.startService()
+        await self.master.startService()
 
-        change = yield self.mkch(branch='master', number=13)
-        yield sched.gotChange(change, True)
+        change = await self.mkch(branch='master', number=13)
+        await sched.gotChange(change, True)  # type: ignore[arg-type]
         self.reactor.advance(10)
 
         self.assertEqual(self.events, ['B[13]@10'])
 
-    @defer.inlineCallbacks
-    def test_gotChange_createAbsoluteSourceStamps_saveCodebase(self) -> InlineCallbacksType[None]:
+    async def test_gotChange_createAbsoluteSourceStamps_saveCodebase(self) -> None:
         # check codebase is stored after receiving change.
-        sched = yield self.makeFullScheduler(
+        sched = await self.makeFullScheduler(
             name='test',
             builderNames=['test'],
             treeStableTimer=None,
@@ -469,19 +444,21 @@ class SingleBranchScheduler(
             codebases=self.codebases,
             createAbsoluteSourceStamps=True,
         )
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Object(id=self.OBJECTID, name='test', class_name='SingleBranchScheduler')
         ])
-        yield self.master.startService()
+        await self.master.startService()
 
-        yield sched.gotChange(
-            (yield self.mkch(codebase='a', revision='1234:abc', repository='A', number=1)), True
+        await sched.gotChange(
+            await self.mkch(codebase='a', revision='1234:abc', repository='A', number=1),  # type: ignore[arg-type]
+            True,
         )
-        yield sched.gotChange(
-            (yield self.mkch(codebase='b', revision='2345:bcd', repository='B', number=2)), True
+        await sched.gotChange(
+            await self.mkch(codebase='b', revision='2345:bcd', repository='B', number=2),  # type: ignore[arg-type]
+            True,
         )
 
-        yield self.assert_state(
+        await self.assert_state(
             self.OBJECTID,
             lastCodebases={
                 'a': {
@@ -499,10 +476,9 @@ class SingleBranchScheduler(
             },
         )
 
-    @defer.inlineCallbacks
-    def test_gotChange_createAbsoluteSourceStamps_older_change(self) -> InlineCallbacksType[None]:
+    async def test_gotChange_createAbsoluteSourceStamps_older_change(self) -> None:
         # check codebase is not stored if it's older than the most recent
-        sched = yield self.makeFullScheduler(
+        sched = await self.makeFullScheduler(
             name='test',
             builderNames=['test'],
             treeStableTimer=None,
@@ -510,7 +486,7 @@ class SingleBranchScheduler(
             codebases=self.codebases,
             createAbsoluteSourceStamps=True,
         )
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Object(id=self.OBJECTID, name='test', class_name='SingleBranchScheduler'),
             fakedb.ObjectState(
                 objectid=self.OBJECTID,
@@ -520,15 +496,16 @@ class SingleBranchScheduler(
             ),
         ])
 
-        yield self.master.startService()
+        await self.master.startService()
 
         # this change is not recorded, since it's older than
         # change 20
-        yield sched.gotChange(
-            (yield self.mkch(codebase='a', revision='1234:abc', repository='A', number=10)), True
+        await sched.gotChange(
+            await self.mkch(codebase='a', revision='1234:abc', repository='A', number=10),  # type: ignore[arg-type]
+            True,
         )
 
-        yield self.assert_state(
+        await self.assert_state(
             self.OBJECTID,
             lastCodebases={
                 'a': {
@@ -540,9 +517,8 @@ class SingleBranchScheduler(
             },
         )
 
-    @defer.inlineCallbacks
-    def test_getCodebaseDict(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeFullScheduler(
+    async def test_getCodebaseDict(self) -> None:
+        sched = await self.makeFullScheduler(
             name='test',
             builderNames=['test'],
             treeStableTimer=None,
@@ -550,19 +526,18 @@ class SingleBranchScheduler(
             codebases=self.codebases,
             createAbsoluteSourceStamps=True,
         )
-        yield self.master.startService()
+        await self.master.startService()
         sched._lastCodebases = {
             'a': {"branch": 'master', "repository": 'A', "revision": '5555:def', "lastChange": 20}
         }
 
-        cbd = yield sched.getCodebaseDict('a')
+        cbd = await sched.getCodebaseDict('a')
         self.assertEqual(
             cbd, {"branch": 'master', "repository": 'A', "revision": '5555:def', "lastChange": 20}
         )
 
-    @defer.inlineCallbacks
-    def test_getCodebaseDict_no_createAbsoluteSourceStamps(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeFullScheduler(
+    async def test_getCodebaseDict_no_createAbsoluteSourceStamps(self) -> None:
+        sched = await self.makeFullScheduler(
             name='test',
             builderNames=['test'],
             treeStableTimer=None,
@@ -570,28 +545,28 @@ class SingleBranchScheduler(
             codebases=self.codebases,
             createAbsoluteSourceStamps=False,
         )
-        yield self.master.startService()
+        await self.master.startService()
         sched._lastCodebases = {
             'a': {"branch": 'master', "repository": 'A', "revision": '5555:def', "lastChange": 20}
         }
 
-        cbd = yield sched.getCodebaseDict('a')
+        cbd = sched.getCodebaseDict('a')
         # _lastCodebases is ignored
         self.assertEqual(cbd, {'branch': 'master', 'repository': ''})
 
-    @defer.inlineCallbacks
-    def test_gotChange_with_priority(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeFullScheduler(
+    async def test_gotChange_with_priority(self) -> None:
+        sched = await self.makeFullScheduler(
             name='test', builderNames=['test'], branch='master', priority=8
         )
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Object(id=self.OBJECTID, name='test', class_name='SingleBranchScheduler')
         ])
 
-        yield self.master.startService()
+        await self.master.startService()
 
-        yield sched.gotChange(
-            (yield self.mkch(codebase='a', revision='1234:abc', repository='A', number=10)), True
+        await sched.gotChange(
+            await self.mkch(codebase='a', revision='1234:abc', repository='A', number=10),  # type: ignore[arg-type]
+            True,
         )
 
         self.assertEqual(
@@ -619,121 +594,108 @@ class AnyBranchScheduler(
     SCHEDULERID = 6
     OBJECTID = 246
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
 
     def test_constructor_branch_forbidden(self) -> None:
         with self.assertRaises(config.ConfigErrors):
             basic.SingleBranchScheduler(name="tsched", treeStableTimer=60, branch='x')
 
-    @defer.inlineCallbacks
-    def test_gotChange_treeStableTimer_multiple_branches(self) -> InlineCallbacksType[None]:
+    async def test_gotChange_treeStableTimer_multiple_branches(self) -> None:
         """Two changes with different branches get different treeStableTimers"""
-        sched = yield self.makeScheduler(
+        sched = await self.makeScheduler(
             basic.AnyBranchScheduler, treeStableTimer=10, branches=['master', 'devel', 'boring']
         )
 
-        yield self.master.startService()
+        await self.master.startService()
 
-        @defer.inlineCallbacks
-        def mkch(**kwargs: Any) -> InlineCallbacksType[scheduler.SchedulerMixin.FakeChange]:
+        async def mkch(**kwargs: Any) -> scheduler.SchedulerMixin.FakeChange:
             ch = self.makeFakeChange(**kwargs)
-            ch = yield self.addFakeChange(ch)
+            ch = await self.addFakeChange(ch)
             return ch
 
-        yield sched.gotChange((yield mkch(branch='master', number=500)), True)
-        yield self.reactor.advance(1)  # type: ignore[func-returns-value]  # time is now 1
-        yield sched.gotChange((yield mkch(branch='master', number=501)), False)
-        yield sched.gotChange((yield mkch(branch='boring', number=502)), False)
-        yield self.reactor.pump([1] * 4)  # type: ignore[func-returns-value]  # time is now 5
-        yield sched.gotChange((yield mkch(branch='devel', number=503)), True)
-        yield self.reactor.pump([1] * 10)  # type: ignore[func-returns-value]  # time is now 15
+        await sched.gotChange(await mkch(branch='master', number=500), True)  # type: ignore[arg-type]
+        self.reactor.advance(1)  # time is now 1
+        await sched.gotChange(await mkch(branch='master', number=501), False)  # type: ignore[arg-type]
+        await sched.gotChange(await mkch(branch='boring', number=502), False)  # type: ignore[arg-type]
+        self.reactor.pump([1] * 4)  # time is now 5
+        await sched.gotChange(await mkch(branch='devel', number=503), True)  # type: ignore[arg-type]
+        self.reactor.pump([1] * 10)  # time is now 15
 
         self.assertEqual(self.events, ['B[500,501]@11', 'B[503]@15'])
 
-    @defer.inlineCallbacks
-    def test_gotChange_treeStableTimer_multiple_repositories(self) -> InlineCallbacksType[None]:
+    async def test_gotChange_treeStableTimer_multiple_repositories(self) -> None:
         """Two repositories, even with the same branch name, have different treeStableTimers"""
-        sched = yield self.makeScheduler(
+        sched = await self.makeScheduler(
             basic.AnyBranchScheduler, treeStableTimer=10, branches=['master']
         )
 
-        yield self.master.startService()
+        await self.master.startService()
 
-        @defer.inlineCallbacks
-        def mkch(**kwargs: Any) -> InlineCallbacksType[scheduler.SchedulerMixin.FakeChange]:
+        async def mkch(**kwargs: Any) -> scheduler.SchedulerMixin.FakeChange:
             ch = self.makeFakeChange(**kwargs)
-            ch = yield self.addFakeChange(ch)
+            ch = await self.addFakeChange(ch)
             return ch
 
-        yield sched.gotChange((yield mkch(branch='master', repository="repo", number=500)), True)
-        yield self.reactor.advance(1)  # type: ignore[func-returns-value]  # time is now 1
-        yield sched.gotChange((yield mkch(branch='master', repository="repo", number=501)), False)
-        yield sched.gotChange(
-            (yield mkch(branch='master', repository="other_repo", number=502)), False
-        )
-        yield self.reactor.pump([1] * 4)  # type: ignore[func-returns-value]  # time is now 5
-        yield sched.gotChange(
-            (yield mkch(branch='master', repository="other_repo", number=503)), True
-        )
-        yield self.reactor.pump([1] * 10)  # type: ignore[func-returns-value]  # time is now 15
-
-        self.assertEqual(self.events, ['B[500,501]@11', 'B[502,503]@15'])
-
-    @defer.inlineCallbacks
-    def test_gotChange_treeStableTimer_multiple_projects(self) -> InlineCallbacksType[None]:
-        """Two projects, even with the same branch name, have different treeStableTimers"""
-        sched = yield self.makeScheduler(
-            basic.AnyBranchScheduler, treeStableTimer=10, branches=['master']
-        )
-
-        yield self.master.startService()
-
-        @defer.inlineCallbacks
-        def mkch(**kwargs: Any) -> InlineCallbacksType[scheduler.SchedulerMixin.FakeChange]:
-            ch = self.makeFakeChange(**kwargs)
-            ch = yield self.addFakeChange(ch)
-            return ch
-
-        yield sched.gotChange((yield mkch(branch='master', project="proj", number=500)), True)
-        yield self.reactor.advance(1)  # type: ignore[func-returns-value]  # time is now 1
-        yield sched.gotChange((yield mkch(branch='master', project="proj", number=501)), False)
-        yield sched.gotChange(
-            (yield mkch(branch='master', project="other_proj", number=502)), False
-        )
-        yield self.reactor.pump([1] * 4)  # type: ignore[func-returns-value]  # time is now 5
-        yield sched.gotChange((yield mkch(branch='master', project="other_proj", number=503)), True)
-        yield self.reactor.pump([1] * 10)  # type: ignore[func-returns-value]  # time is now 15
-
-        self.assertEqual(self.events, ['B[500,501]@11', 'B[502,503]@15'])
-
-    @defer.inlineCallbacks
-    def test_gotChange_treeStableTimer_multiple_codebases(self) -> InlineCallbacksType[None]:
-        """Two codebases, even with the same branch name, have different treeStableTimers"""
-        sched = yield self.makeScheduler(
-            basic.AnyBranchScheduler, treeStableTimer=10, branches=['master']
-        )
-
-        yield self.master.startService()
-
-        @defer.inlineCallbacks
-        def mkch(**kwargs: Any) -> InlineCallbacksType[scheduler.SchedulerMixin.FakeChange]:
-            ch = self.makeFakeChange(**kwargs)
-            ch = yield self.addFakeChange(ch)
-            return ch
-
-        yield sched.gotChange((yield mkch(branch='master', codebase="base", number=500)), True)
+        await sched.gotChange(await mkch(branch='master', repository="repo", number=500), True)  # type: ignore[arg-type]
         self.reactor.advance(1)  # time is now 1
-        yield sched.gotChange((yield mkch(branch='master', codebase="base", number=501)), False)
-        yield sched.gotChange(
-            (yield mkch(branch='master', codebase="other_base", number=502)), False
+        await sched.gotChange(await mkch(branch='master', repository="repo", number=501), False)  # type: ignore[arg-type]
+        await sched.gotChange(
+            await mkch(branch='master', repository="other_repo", number=502),  # type: ignore[arg-type]
+            False,
         )
         self.reactor.pump([1] * 4)  # time is now 5
-        yield sched.gotChange(
-            (yield mkch(branch='master', codebase="other_base", number=503)), True
+        await sched.gotChange(
+            await mkch(branch='master', repository="other_repo", number=503),  # type: ignore[arg-type]
+            True,
         )
+        self.reactor.pump([1] * 10)  # time is now 15
+
+        self.assertEqual(self.events, ['B[500,501]@11', 'B[502,503]@15'])
+
+    async def test_gotChange_treeStableTimer_multiple_projects(self) -> None:
+        """Two projects, even with the same branch name, have different treeStableTimers"""
+        sched = await self.makeScheduler(
+            basic.AnyBranchScheduler, treeStableTimer=10, branches=['master']
+        )
+
+        await self.master.startService()
+
+        async def mkch(**kwargs: Any) -> scheduler.SchedulerMixin.FakeChange:
+            ch = self.makeFakeChange(**kwargs)
+            ch = await self.addFakeChange(ch)
+            return ch
+
+        await sched.gotChange(await mkch(branch='master', project="proj", number=500), True)  # type: ignore[arg-type]
+        self.reactor.advance(1)  # time is now 1
+        await sched.gotChange(await mkch(branch='master', project="proj", number=501), False)  # type: ignore[arg-type]
+        await sched.gotChange(await mkch(branch='master', project="other_proj", number=502), False)  # type: ignore[arg-type]
+        self.reactor.pump([1] * 4)  # time is now 5
+        await sched.gotChange(await mkch(branch='master', project="other_proj", number=503), True)  # type: ignore[arg-type]
+        self.reactor.pump([1] * 10)  # time is now 15
+
+        self.assertEqual(self.events, ['B[500,501]@11', 'B[502,503]@15'])
+
+    async def test_gotChange_treeStableTimer_multiple_codebases(self) -> None:
+        """Two codebases, even with the same branch name, have different treeStableTimers"""
+        sched = await self.makeScheduler(
+            basic.AnyBranchScheduler, treeStableTimer=10, branches=['master']
+        )
+
+        await self.master.startService()
+
+        async def mkch(**kwargs: Any) -> scheduler.SchedulerMixin.FakeChange:
+            ch = self.makeFakeChange(**kwargs)
+            ch = await self.addFakeChange(ch)
+            return ch
+
+        await sched.gotChange(await mkch(branch='master', codebase="base", number=500), True)  # type: ignore[arg-type]
+        self.reactor.advance(1)  # time is now 1
+        await sched.gotChange(await mkch(branch='master', codebase="base", number=501), False)  # type: ignore[arg-type]
+        await sched.gotChange(await mkch(branch='master', codebase="other_base", number=502), False)  # type: ignore[arg-type]
+        self.reactor.pump([1] * 4)  # time is now 5
+        await sched.gotChange(await mkch(branch='master', codebase="other_base", number=503), True)  # type: ignore[arg-type]
         self.reactor.pump([1] * 10)  # time is now 15
 
         self.assertEqual(self.events, ['B[500,501]@11', 'B[502,503]@15'])

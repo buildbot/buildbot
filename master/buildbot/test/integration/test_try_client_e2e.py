@@ -17,24 +17,18 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.internet import reactor
 
 from buildbot.test.util.decorators import flaky
 from buildbot.test.util.integration import RunMasterBase
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 # This integration test tests that the try command line works end2end
 class TryClientE2E(RunMasterBase):
     timeout = 15
 
-    @defer.inlineCallbacks
-    def setup_config(self) -> InlineCallbacksType[None]:
+    async def setup_config(self) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -49,12 +43,11 @@ class TryClientE2E(RunMasterBase):
         f = BuildFactory()
         f.addStep(steps.ShellCommand(command='echo hello'))
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
     @flaky(bugNumber=7084)
-    @defer.inlineCallbacks
-    def test_shell(self) -> InlineCallbacksType[None]:
-        yield self.setup_config()
+    async def test_shell(self) -> None:
+        await self.setup_config()
 
         def trigger_callback() -> None:
             port = self.master.pbmanager.dispatchers['tcp:0'].port.getHost().port  # type: ignore[attr-defined]
@@ -67,7 +60,7 @@ class TryClientE2E(RunMasterBase):
 
             reactor.callInThread(thd)  # type: ignore[attr-defined]
 
-        build = yield self.doForceBuild(
+        build = await self.doForceBuild(
             wantSteps=True, triggerCallback=trigger_callback, wantLogs=True, wantProperties=True
         )
         self.assertEqual(build['buildid'], 1)

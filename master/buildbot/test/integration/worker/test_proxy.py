@@ -24,9 +24,8 @@ import sys
 from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
-
 from buildbot.test.util.integration import RunMasterBase
+from buildbot.util.twisted import async_to_deferred
 
 from ..interop import test_commandmixin
 from ..interop import test_compositestepmixin
@@ -39,7 +38,6 @@ from ..interop import test_worker_reconnect
 if TYPE_CHECKING:
     import types
 
-    from buildbot.util.twisted import InlineCallbacksType
 
 # This integration test puts HTTP proxy in between the master and worker.
 
@@ -174,12 +172,12 @@ class RunMasterBehindProxy(RunMasterBase):
 
         self.addCleanup(cleanup)
 
-    @defer.inlineCallbacks
-    def setup_master(  # type: ignore[override]
+    @async_to_deferred
+    async def setup_master(  # type: ignore[override]
         self, config_dict: dict[str, Any], startWorker: bool = True
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         proxy_connection_string = f"tcp:127.0.0.1:{self.target_port}"
-        yield super().setup_master(
+        await super().setup_master(
             config_dict, startWorker, proxy_connection_string=proxy_connection_string
         )
 

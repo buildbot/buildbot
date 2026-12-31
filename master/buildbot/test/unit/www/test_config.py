@@ -15,18 +15,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-from typing import Any
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 import json
 import os
+from typing import Any
 from unittest import mock
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.reactor import TestReactorMixin
@@ -42,21 +36,20 @@ class TestConfigResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setup_test_reactor()
 
-    @defer.inlineCallbacks
-    def test_render(self) -> InlineCallbacksType[None]:
+    async def test_render(self) -> None:
         _auth = auth.NoAuth()
         _auth.maybeAutoLogin = mock.Mock()  # type: ignore[method-assign]
 
         custom_versions = [['test compoent', '0.1.2'], ['test component 2', '0.2.1']]
 
-        master = yield self.make_master(url='h:/a/b/', auth=_auth, versions=custom_versions)
-        rsrc = config.ConfigResource(master)
+        master = await self.make_master(url='h:/a/b/', auth=_auth, versions=custom_versions)
+        rsrc = config.ConfigResource(master)  # type: ignore[arg-type]
         rsrc.reconfigResource(master.config)
 
         vjson = [list(v) for v in config.get_environment_versions()] + custom_versions
 
-        res = yield self.render_resource(rsrc, b'/config')
-        res_json = json.loads(bytes2unicode(res))  # type: ignore[arg-type]
+        res = await self.render_resource(rsrc, b'/config')
+        res_json = json.loads(bytes2unicode(res))
         exp = {
             "authz": {},
             "titleURL": "http://buildbot.net/",
@@ -86,23 +79,22 @@ class TestConfigResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
 
         self.assertEqual((res_json['from_base'], res_json['from_extra']), (1, 2))
 
-    @defer.inlineCallbacks
-    def test_render_with_default_page(self) -> InlineCallbacksType[None]:
+    async def test_render_with_default_page(self) -> None:
         _auth = auth.NoAuth()
         _auth.maybeAutoLogin = mock.Mock()  # type: ignore[method-assign]
 
         custom_versions = [['test compoent', '0.1.2'], ['test component 2', '0.2.1']]
 
-        master = yield self.make_master(
+        master = await self.make_master(
             url='h:/a/b/', auth=_auth, versions=custom_versions, default_page='console'
         )
-        rsrc = config.ConfigResource(master)
+        rsrc = config.ConfigResource(master)  # type: ignore[arg-type]
         rsrc.reconfigResource(master.config)
 
         vjson = [list(v) for v in config.get_environment_versions()] + custom_versions
 
-        res = yield self.render_resource(rsrc, b'/config')
-        res_json = json.loads(bytes2unicode(res))  # type: ignore[arg-type]
+        res = await self.render_resource(rsrc, b'/config')
+        res_json = json.loads(bytes2unicode(res))
         exp = {
             "authz": {},
             "titleURL": "http://buildbot.net/",
@@ -175,24 +167,23 @@ class IndexResourceTest(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             {"email": "me@me.org", "name": "me"},
         ),
     ])
-    @defer.inlineCallbacks
-    def test_render(
+    async def test_render(
         self,
         name: str,
         allowed_read_something: bool,
         user_info: dict[str, str] | None,
         expected_user: dict[str, Any],
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         _auth = auth.NoAuth()
         _auth.maybeAutoLogin = mock.Mock()  # type: ignore[method-assign]
 
         custom_versions = [['test compoent', '0.1.2'], ['test component 2', '0.2.1']]
 
-        master = yield self.make_master(
+        master = await self.make_master(
             url='h:/a/b/', auth=_auth, versions=custom_versions, plugins={}
         )
         if user_info is not None:
-            master.session.user_info = user_info
+            master.session.user_info = user_info  # type: ignore[attr-defined]
 
         # See https://github.com/python/cpython/issues/100739 why unsafe=True is needed
         master.www.authz = mock.Mock(spec=Authz, unsafe=True)
@@ -202,13 +193,13 @@ class IndexResourceTest(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         # IndexResource only uses static path to get index.html. In the source checkout
         # index.html resides not in www/base/public but in www/base. Thus
         # base path is sent to IndexResource.
-        rsrc = config.IndexResource(master, self.get_react_base_path())
+        rsrc = config.IndexResource(master, self.get_react_base_path())  # type: ignore[arg-type]
         rsrc.reconfigResource(master.config)
 
         vjson = [list(v) for v in config.get_environment_versions()] + custom_versions
 
-        res = yield self.render_resource(rsrc, b'/')
-        config_json = self.extract_config_json(bytes2unicode(res))  # type: ignore[arg-type]
+        res = await self.render_resource(rsrc, b'/')
+        config_json = self.extract_config_json(bytes2unicode(res))
 
         _auth.maybeAutoLogin.assert_called_with(mock.ANY)
         exp = {
@@ -251,8 +242,7 @@ class IndexResourceTest(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         self.assertTrue(config_json['user_any_access_allowed'])
         self.assertNotIn('on_load_warning', config_json)
 
-    @defer.inlineCallbacks
-    def test_render_non_ascii_index(self) -> InlineCallbacksType[None]:
+    async def test_render_non_ascii_index(self) -> None:
         # index.html must be read and served as UTF-8 regardless of the system
         # locale, which may be ASCII when LC_ALL/LANG are not set (issue #5502)
         static_dir = self.mktemp()
@@ -266,13 +256,13 @@ class IndexResourceTest(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
                 '</html>\n'
             )
 
-        master = yield self.make_master(url='h:/a/b/', plugins={})
+        master = await self.make_master(url='h:/a/b/', plugins={})
         master.www.authz = mock.Mock(spec=Authz, unsafe=True)
 
-        rsrc = config.IndexResource(master, static_dir)
+        rsrc = config.IndexResource(master, static_dir)  # type: ignore[arg-type]
         rsrc.reconfigResource(master.config)
 
-        res = yield self.render_resource(rsrc, b'/')
+        res = await self.render_resource(rsrc, b'/')
         page = res.decode('utf-8')
         self.assertIn('Büildböt ✓', page)
         self.assertIn('window.buildbotFrontendConfig', page)

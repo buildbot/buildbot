@@ -14,7 +14,6 @@
 # Copyright Buildbot Team Members
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 from typing import NoReturn
 
@@ -23,9 +22,6 @@ from twisted.python import log
 from twisted.trial import unittest
 
 from buildbot.util import eventual
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class Eventually(unittest.TestCase):
@@ -47,23 +43,22 @@ class Eventually(unittest.TestCase):
         self.results.append(r)
 
     # flush the queue and assert results
-    @defer.inlineCallbacks
-    def assertResults(self, exp: list[Any]) -> InlineCallbacksType[None]:
-        yield eventual.flushEventualQueue()
+    async def assertResults(self, exp: list[Any]) -> None:
+        await eventual.flushEventualQueue()
 
         self.assertEqual(self.results, exp)
 
     # tests
 
-    def test_eventually_calls(self) -> defer.Deferred[None]:
+    async def test_eventually_calls(self) -> None:
         eventual.eventually(self.cb)
-        return self.assertResults([()])
+        await self.assertResults([()])
 
-    def test_eventually_args(self) -> defer.Deferred[None]:
+    async def test_eventually_args(self) -> None:
         eventual.eventually(self.cb, 1, 2, a='a')
-        return self.assertResults([(1, 2, {"a": 'a'})])
+        await self.assertResults([(1, 2, {"a": 'a'})])
 
-    def test_eventually_err(self) -> defer.Deferred[None]:
+    async def test_eventually_err(self) -> None:
         # monkey-patch log.err; this is restored by tearDown
         def cb_err() -> None:
             self.results.append("err")
@@ -74,20 +69,20 @@ class Eventually(unittest.TestCase):
             raise RuntimeError("should not cause test failure")
 
         eventual.eventually(cb_fails)
-        return self.assertResults(['err'])
+        await self.assertResults(['err'])
 
-    def test_eventually_butNotNow(self) -> defer.Deferred[None]:
+    async def test_eventually_butNotNow(self) -> None:
         eventual.eventually(self.cb, 1)
         self.assertFalse(self.results)
-        return self.assertResults([(1,)])
+        await self.assertResults([(1,)])
 
-    def test_eventually_order(self) -> defer.Deferred[None]:
+    async def test_eventually_order(self) -> None:
         eventual.eventually(self.cb, 1)
         eventual.eventually(self.cb, 2)
         eventual.eventually(self.cb, 3)
-        return self.assertResults([(1,), (2,), (3,)])
+        await self.assertResults([(1,), (2,), (3,)])
 
-    def test_flush_waitForChainedEventuallies(self) -> defer.Deferred[None]:
+    async def test_flush_waitForChainedEventuallies(self) -> None:
         def chain(n: int) -> None:
             self.results.append(n)
             if n <= 0:
@@ -96,9 +91,9 @@ class Eventually(unittest.TestCase):
 
         chain(3)
         # (the flush this tests is implicit in assertResults)
-        return self.assertResults([3, 2, 1, 0])
+        await self.assertResults([3, 2, 1, 0])
 
-    def test_flush_waitForTreeEventuallies(self) -> defer.Deferred[None]:
+    async def test_flush_waitForTreeEventuallies(self) -> None:
         # a more complex set of eventualities
         def tree(n: int) -> None:
             self.results.append(n)
@@ -109,7 +104,7 @@ class Eventually(unittest.TestCase):
 
         tree(2)
         # (the flush this tests is implicit in assertResults)
-        return self.assertResults([2, 1, 1, 0, 0, 0, 0])
+        await self.assertResults([2, 1, 1, 0, 0, 0, 0])
 
     def test_flush_duringTurn(self) -> defer.Deferred[None]:
         testd = defer.Deferred()  # type: ignore[var-annotated]
@@ -120,7 +115,7 @@ class Eventually(unittest.TestCase):
         eventual.eventually(cb)
         return testd
 
-    def test_fireEventually_call(self) -> defer.Deferred[None]:
+    async def test_fireEventually_call(self) -> None:
         d = eventual.fireEventually(13)
         _ = d.addCallback(self.cb)
-        return self.assertResults([(13,)])
+        await self.assertResults([(13,)])

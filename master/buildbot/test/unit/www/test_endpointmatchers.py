@@ -15,12 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.schedulers.forcesched import ForceScheduler
@@ -31,13 +25,12 @@ from buildbot.www.authz import endpointmatchers
 
 
 class EndpointBase(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield self.make_master(url='h:/a/b/')
+        self.master = await self.make_master(url='h:/a/b/')
         self.matcher = self.makeMatcher()
-        self.matcher.setAuthz(self.master.authz)
-        yield self.insertData()
+        self.matcher.setAuthz(self.master.authz)  # type: ignore[attr-defined]
+        await self.insertData()
 
     def makeMatcher(self) -> endpointmatchers.EndpointMatcherBase:
         raise NotImplementedError()
@@ -48,9 +41,8 @@ class EndpointBase(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
     def assertNotMatch(self, match: object) -> None:
         self.assertTrue(match is None)
 
-    @defer.inlineCallbacks
-    def insertData(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def insertData(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.Builder(id=21, name="builder"),
             fakedb.SourceStamp(id=13, branch='secret'),
             fakedb.Master(id=1),
@@ -63,9 +55,8 @@ class EndpointBase(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
 
 
 class ValidEndpointMixin:
-    @defer.inlineCallbacks
-    def test_invalidPath(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("foo", "bar"))  # type: ignore[attr-defined]
+    async def test_invalidPath(self) -> None:
+        ret = await self.matcher.match(("foo", "bar"))  # type: ignore[attr-defined]
         self.assertNotMatch(ret)  # type: ignore[attr-defined]
 
 
@@ -73,9 +64,8 @@ class AnyEndpointMatcher(EndpointBase):
     def makeMatcher(self) -> endpointmatchers.EndpointMatcherBase:
         return endpointmatchers.AnyEndpointMatcher(role="foo")
 
-    @defer.inlineCallbacks
-    def test_nominal(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("foo", "bar"))
+    async def test_nominal(self) -> None:
+        ret = await self.matcher.match(("foo", "bar"))
         self.assertMatch(ret)
 
 
@@ -83,19 +73,16 @@ class AnyControlEndpointMatcher(EndpointBase):
     def makeMatcher(self) -> endpointmatchers.EndpointMatcherBase:
         return endpointmatchers.AnyControlEndpointMatcher(role="foo")
 
-    @defer.inlineCallbacks
-    def test_default_action(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("foo", "bar"))
+    async def test_default_action(self) -> None:
+        ret = await self.matcher.match(("foo", "bar"))
         self.assertMatch(ret)
 
-    @defer.inlineCallbacks
-    def test_get(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("foo", "bar"), action="GET")
+    async def test_get(self) -> None:
+        ret = await self.matcher.match(("foo", "bar"), action="GET")
         self.assertNotMatch(ret)
 
-    @defer.inlineCallbacks
-    def test_other_action(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("foo", "bar"), action="foo")
+    async def test_other_action(self) -> None:
+        ret = await self.matcher.match(("foo", "bar"), action="foo")
         self.assertMatch(ret)
 
 
@@ -103,9 +90,8 @@ class ViewBuildsEndpointMatcherBranch(EndpointBase, ValidEndpointMixin):
     def makeMatcher(self) -> endpointmatchers.EndpointMatcherBase:
         return endpointmatchers.ViewBuildsEndpointMatcher(branch="secret", role="agent")
 
-    @defer.inlineCallbacks
-    def test_build(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("builds", "15"))
+    async def test_build(self) -> None:
+        ret = await self.matcher.match(("builds", "15"))
         self.assertMatch(ret)
 
     test_build.skip = "ViewBuildsEndpointMatcher is not implemented yet"  # type: ignore[attr-defined]
@@ -115,21 +101,18 @@ class StopBuildEndpointMatcherBranch(EndpointBase, ValidEndpointMixin):
     def makeMatcher(self) -> endpointmatchers.EndpointMatcherBase:
         return endpointmatchers.StopBuildEndpointMatcher(builder="builder", role="owner")
 
-    @defer.inlineCallbacks
-    def test_build(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("builds", "15"), "stop")
+    async def test_build(self) -> None:
+        ret = await self.matcher.match(("builds", "15"), "stop")
         self.assertMatch(ret)
 
-    @defer.inlineCallbacks
-    def test_build_no_match(self) -> InlineCallbacksType[None]:
+    async def test_build_no_match(self) -> None:
         self.matcher.builder = "foo"  # type: ignore[attr-defined]
-        ret = yield self.matcher.match(("builds", "15"), "stop")
+        ret = await self.matcher.match(("builds", "15"), "stop")
         self.assertNotMatch(ret)
 
-    @defer.inlineCallbacks
-    def test_build_no_builder(self) -> InlineCallbacksType[None]:
+    async def test_build_no_builder(self) -> None:
         self.matcher.builder = None  # type: ignore[attr-defined]
-        ret = yield self.matcher.match(("builds", "15"), "stop")
+        ret = await self.matcher.match(("builds", "15"), "stop")
         self.assertMatch(ret)
 
 
@@ -137,38 +120,32 @@ class ForceBuildEndpointMatcherBranch(EndpointBase, ValidEndpointMixin):
     def makeMatcher(self) -> endpointmatchers.EndpointMatcherBase:
         return endpointmatchers.ForceBuildEndpointMatcher(builder="builder", role="owner")
 
-    @defer.inlineCallbacks
-    def insertData(self) -> InlineCallbacksType[None]:
-        yield super().insertData()
-        self.master.allSchedulers = lambda: [
+    async def insertData(self) -> None:
+        await super().insertData()
+        self.master.allSchedulers = lambda: [  # type: ignore[attr-defined]
             ForceScheduler(name="sched1", builderNames=["builder"])
         ]
 
-    @defer.inlineCallbacks
-    def test_build(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("builds", "15"), "stop")
+    async def test_build(self) -> None:
+        ret = await self.matcher.match(("builds", "15"), "stop")
         self.assertNotMatch(ret)
 
-    @defer.inlineCallbacks
-    def test_forcesched(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("forceschedulers", "sched1"), "force")
+    async def test_forcesched(self) -> None:
+        ret = await self.matcher.match(("forceschedulers", "sched1"), "force")
         self.assertMatch(ret)
 
-    @defer.inlineCallbacks
-    def test_noforcesched(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("forceschedulers", "sched2"), "force")
+    async def test_noforcesched(self) -> None:
+        ret = await self.matcher.match(("forceschedulers", "sched2"), "force")
         self.assertNotMatch(ret)
 
-    @defer.inlineCallbacks
-    def test_forcesched_builder_no_match(self) -> InlineCallbacksType[None]:
+    async def test_forcesched_builder_no_match(self) -> None:
         self.matcher.builder = "foo"  # type: ignore[attr-defined]
-        ret = yield self.matcher.match(("forceschedulers", "sched1"), "force")
+        ret = await self.matcher.match(("forceschedulers", "sched1"), "force")
         self.assertNotMatch(ret)
 
-    @defer.inlineCallbacks
-    def test_forcesched_nobuilder(self) -> InlineCallbacksType[None]:
+    async def test_forcesched_nobuilder(self) -> None:
         self.matcher.builder = None  # type: ignore[attr-defined]
-        ret = yield self.matcher.match(("forceschedulers", "sched1"), "force")
+        ret = await self.matcher.match(("forceschedulers", "sched1"), "force")
         self.assertMatch(ret)
 
 
@@ -176,12 +153,10 @@ class EnableSchedulerEndpointMatcher(EndpointBase, ValidEndpointMixin):
     def makeMatcher(self) -> endpointmatchers.EndpointMatcherBase:
         return endpointmatchers.EnableSchedulerEndpointMatcher(role="agent")
 
-    @defer.inlineCallbacks
-    def test_build(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("builds", "15"), "stop")
+    async def test_build(self) -> None:
+        ret = await self.matcher.match(("builds", "15"), "stop")
         self.assertNotMatch(ret)
 
-    @defer.inlineCallbacks
-    def test_scheduler_enable(self) -> InlineCallbacksType[None]:
-        ret = yield self.matcher.match(("schedulers", "15"), "enable")
+    async def test_scheduler_enable(self) -> None:
+        ret = await self.matcher.match(("schedulers", "15"), "enable")
         self.assertMatch(ret)

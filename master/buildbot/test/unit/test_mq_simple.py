@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from unittest import mock
 
 from twisted.internet import defer
@@ -25,66 +24,57 @@ from buildbot.mq import simple
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class SimpleMQ(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
+        self.master = await fakemaster.make_master(self)
         self.mq = simple.SimpleMQ()
-        yield self.mq.setServiceParent(self.master)
-        yield self.mq.startService()
+        await self.mq.setServiceParent(self.master)
+        self.mq.startService()
 
-        @defer.inlineCallbacks
-        def cleanup() -> InlineCallbacksType[None]:
+        async def cleanup() -> None:
             if self.mq.running:
-                yield self.mq.stopService()
+                await self.mq.stopService()
 
         self.addCleanup(cleanup)
 
-    @defer.inlineCallbacks
-    def test_forward_data(self) -> InlineCallbacksType[None]:
+    async def test_forward_data(self) -> None:
         callback = mock.Mock()
-        yield self.mq.startConsuming(callback, ('a', 'b'))
+        await self.mq.startConsuming(callback, ('a', 'b'))
         # _produce returns a deferred
-        yield self.mq.produce(('a', 'b'), 'foo')  # type: ignore[func-returns-value,arg-type]
+        self.mq.produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
         # calling produce should eventually call the callback with decoding of
         # topic
         callback.assert_called_with(('a', 'b'), 'foo')
 
-    @defer.inlineCallbacks
-    def test_forward_data_wildcard(self) -> InlineCallbacksType[None]:
+    async def test_forward_data_wildcard(self) -> None:
         callback = mock.Mock()
-        yield self.mq.startConsuming(callback, ('a', None))
+        await self.mq.startConsuming(callback, ('a', None))
         # _produce returns a deferred
-        yield self.mq.produce(('a', 'b'), 'foo')  # type: ignore[func-returns-value,arg-type]
+        self.mq.produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
         # calling produce should eventually call the callback with decoding of
         # topic
         callback.assert_called_with(('a', 'b'), 'foo')
 
-    @defer.inlineCallbacks
-    def test_waits_for_called_callback(self) -> InlineCallbacksType[None]:
+    async def test_waits_for_called_callback(self) -> None:
         def callback(_: object, __: object) -> defer.Deferred[None]:
             return defer.succeed(None)
 
-        yield self.mq.startConsuming(callback, ('a', None))
-        yield self.mq.produce(('a', 'b'), 'foo')  # type: ignore[func-returns-value,arg-type]
+        await self.mq.startConsuming(callback, ('a', None))
+        self.mq.produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
 
         d = self.mq.stopService()
         self.assertTrue(d.called)
 
-    @defer.inlineCallbacks
-    def test_waits_for_non_called_callback(self) -> InlineCallbacksType[None]:
+    async def test_waits_for_non_called_callback(self) -> None:
         d1: defer.Deferred[None] = defer.Deferred()
 
         def callback(_: object, __: object) -> defer.Deferred[None]:
             return d1
 
-        yield self.mq.startConsuming(callback, ('a', None))
-        yield self.mq.produce(('a', 'b'), 'foo')  # type: ignore[func-returns-value,arg-type]
+        await self.mq.startConsuming(callback, ('a', None))
+        self.mq.produce(('a', 'b'), 'foo')  # type: ignore[arg-type]
 
         d = self.mq.stopService()
         self.assertFalse(d.called)

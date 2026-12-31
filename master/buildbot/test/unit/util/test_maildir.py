@@ -17,7 +17,6 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
 
 from twisted.internet import defer
 from twisted.trial import unittest
@@ -27,13 +26,9 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import dirs
 from buildbot.util import maildir
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestMaildirService(dirs.DirsMixin, TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.maildir = os.path.abspath("maildir")
         self.newdir = os.path.join(self.maildir, "new")
@@ -41,7 +36,7 @@ class TestMaildirService(dirs.DirsMixin, TestReactorMixin, unittest.TestCase):
         self.tmpdir = os.path.join(self.maildir, "tmp")
         self.setUpDirs(self.maildir, self.newdir, self.curdir, self.tmpdir)
 
-        self.master = yield fakemaster.make_master(self, wantDb=True, wantMq=True, wantData=True)
+        self.master = await fakemaster.make_master(self, wantDb=True, wantMq=True, wantData=True)
 
         self.svc = None
 
@@ -51,20 +46,18 @@ class TestMaildirService(dirs.DirsMixin, TestReactorMixin, unittest.TestCase):
 
     # tests
 
-    @defer.inlineCallbacks
-    def test_start_stop_repeatedly(self) -> InlineCallbacksType[None]:
+    async def test_start_stop_repeatedly(self) -> None:
         self.svc = maildir.MaildirService(self.maildir)  # type: ignore[assignment]
-        yield self.svc.setServiceParent(self.master)  # type: ignore[attr-defined]
-        yield self.master.startService()
-        yield self.master.stopService()
-        yield self.master.startService()
-        yield self.master.stopService()
+        await self.svc.setServiceParent(self.master)  # type: ignore[attr-defined]
+        await self.master.startService()
+        await self.master.stopService()
+        await self.master.startService()
+        await self.master.stopService()
         self.assertEqual(len(list(self.svc)), 0)  # type: ignore[call-overload]
 
-    @defer.inlineCallbacks
-    def test_messageReceived(self) -> InlineCallbacksType[None]:
+    async def test_messageReceived(self) -> None:
         self.svc = maildir.MaildirService(self.maildir)  # type: ignore[assignment]
-        yield self.svc.setServiceParent(self.master)  # type: ignore[attr-defined]
+        await self.svc.setServiceParent(self.master)  # type: ignore[attr-defined]
 
         # add a fake messageReceived method
         messagesReceived = []
@@ -74,7 +67,7 @@ class TestMaildirService(dirs.DirsMixin, TestReactorMixin, unittest.TestCase):
             return defer.succeed(None)
 
         self.svc.messageReceived = messageReceived  # type: ignore[attr-defined]
-        yield self.master.startService()
+        await self.master.startService()
 
         self.assertEqual(messagesReceived, [])
 
@@ -85,7 +78,7 @@ class TestMaildirService(dirs.DirsMixin, TestReactorMixin, unittest.TestCase):
         os.rename(tmpfile, newfile)
 
         # TODO: can we wait for a dnotify somehow, if enabled?
-        yield self.svc.poll()  # type: ignore[attr-defined]
+        await self.svc.poll()  # type: ignore[attr-defined]
 
         self.assertEqual(messagesReceived, ['newmsg'])
 

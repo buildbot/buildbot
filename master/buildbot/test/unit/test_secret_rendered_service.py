@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process.properties import Secret
@@ -14,7 +13,7 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.util.service import BuildbotService
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 
 class FakeServiceUsingSecrets(BuildbotService):
@@ -33,29 +32,26 @@ class FakeServiceUsingSecrets(BuildbotService):
 
 
 class TestRenderSecrets(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
+        self.master = await fakemaster.make_master(self)
         fakeStorageService = FakeSecretStorage(secretdict={"foo": "bar", "other": "value"})
         self.secretsrv = SecretManager()
         self.secretsrv.services = [fakeStorageService]
-        yield self.secretsrv.setServiceParent(self.master)
+        await self.secretsrv.setServiceParent(self.master)
         self.srvtest = FakeServiceUsingSecrets()
-        yield self.srvtest.setServiceParent(self.master)
-        yield self.master.startService()
+        await self.srvtest.setServiceParent(self.master)
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def test_secret_rendered(self) -> InlineCallbacksType[None]:
-        yield self.srvtest.configureService()
+    async def test_secret_rendered(self) -> None:
+        await self.srvtest.configureService()
         new = FakeServiceUsingSecrets(foo=Secret("foo"), other=Secret("other"))
-        yield self.srvtest.reconfigServiceWithSibling(new)
+        await self.srvtest.reconfigServiceWithSibling(new)
         self.assertEqual("bar", self.srvtest.returnRenderedSecrets("foo"))
 
-    @defer.inlineCallbacks
-    def test_secret_rendered_not_found(self) -> InlineCallbacksType[None]:
+    async def test_secret_rendered_not_found(self) -> None:
         new = FakeServiceUsingSecrets(foo=Secret("foo"))
-        yield self.srvtest.reconfigServiceWithSibling(new)
+        await self.srvtest.reconfigServiceWithSibling(new)
         with self.assertRaises(AttributeError):
             self.srvtest.returnRenderedSecrets("more")

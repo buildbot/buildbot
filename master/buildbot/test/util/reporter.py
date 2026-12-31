@@ -18,13 +18,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
-
 from buildbot.process.results import SUCCESS
 from buildbot.test import fakedb
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 
 class ReporterTestMixin:
@@ -58,53 +57,49 @@ class ReporterTestMixin:
         }
         self.reporter_test_thing_url = 'http://thing.example.com'
 
-    @defer.inlineCallbacks
-    def insert_build(
+    @async_to_deferred
+    async def insert_build(
         self,
         results: int | None,
         insert_ss: bool = True,
         parent_plan: bool = False,
         insert_patch: bool = False,
-    ) -> InlineCallbacksType[Any]:
-        yield self.insert_test_data(
+    ) -> Any:
+        await self.insert_test_data(
             [results],
             results,
             insertSS=insert_ss,
             parentPlan=parent_plan,
             insert_patch=insert_patch,
         )
-        build = yield self.master.data.get(("builds", 20))
+        build = await self.master.data.get(("builds", 20))
         return build
 
-    @defer.inlineCallbacks
-    def insert_buildset_no_builds(
+    @async_to_deferred
+    async def insert_buildset_no_builds(
         self,
         results: int | None,
         insert_ss: bool = True,
         parent_plan: bool = False,
         insert_patch: bool = False,
-    ) -> InlineCallbacksType[Any]:
-        yield self.insert_test_data(
+    ) -> Any:
+        await self.insert_test_data(
             [], results, insertSS=insert_ss, parentPlan=parent_plan, insert_patch=insert_patch
         )
-        buildset = yield self.master.data.get(("buildsets", 98))
+        buildset = await self.master.data.get(("buildsets", 98))
         return buildset
 
-    @defer.inlineCallbacks
-    def insert_build_finished(
-        self, results: int | None = SUCCESS, **kwargs: Any
-    ) -> InlineCallbacksType[Any]:
-        return (yield self.insert_build(results=results, **kwargs))
+    @async_to_deferred
+    async def insert_build_finished(self, results: int | None = SUCCESS, **kwargs: Any) -> Any:
+        return await self.insert_build(results=results, **kwargs)
 
-    @defer.inlineCallbacks
-    def insert_build_new(self, **kwargs: Any) -> InlineCallbacksType[Any]:
-        return (yield self.insert_build(results=None, **kwargs))
+    @async_to_deferred
+    async def insert_build_new(self, **kwargs: Any) -> Any:
+        return await self.insert_build(results=None, **kwargs)
 
-    @defer.inlineCallbacks
-    def insert_buildrequest_new(
-        self, insert_patch: bool = False, **kwargs: Any
-    ) -> InlineCallbacksType[Any]:
-        yield self.master.db.insert_test_data([
+    @async_to_deferred
+    async def insert_buildrequest_new(self, insert_patch: bool = False, **kwargs: Any) -> Any:
+        await self.master.db.insert_test_data([
             fakedb.Master(id=92),
             fakedb.Worker(id=13, name='wrk'),
             fakedb.Builder(id=79, name='Builder0'),
@@ -115,7 +110,7 @@ class ReporterTestMixin:
 
         patchid = 99 if insert_patch else None
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.BuildsetSourceStamp(buildsetid=98, sourcestampid=234),
             fakedb.SourceStamp(
                 id=234,
@@ -135,18 +130,18 @@ class ReporterTestMixin:
                 patchlevel=3,
             ),
         ])
-        request = yield self.master.data.get(("buildrequests", 11))
+        request = await self.master.data.get(("buildrequests", 11))
         return request
 
-    @defer.inlineCallbacks
-    def insert_test_data(
+    @async_to_deferred
+    async def insert_test_data(
         self,
         buildResults: list[int | None],
         finalResult: int | None,
         insertSS: bool = True,
         parentPlan: bool = False,
         insert_patch: bool = False,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         rows: list[Any] = [
             fakedb.Master(id=92),
             fakedb.Worker(id=13, name='wrk'),
@@ -249,7 +244,7 @@ class ReporterTestMixin:
             for k, v in self.reporter_test_props.items():
                 rows += [fakedb.BuildProperty(buildid=20 + i, name=k, value=v)]
 
-        yield self.master.db.insert_test_data(rows)
+        await self.master.db.insert_test_data(rows)
 
         self.setup_fake_get_changes_for_build()
 
@@ -257,13 +252,13 @@ class ReporterTestMixin:
         return self.master.data.get(("buildsets", 98))
 
     def setup_fake_get_changes_for_build(self, has_change: bool = True) -> None:
-        @defer.inlineCallbacks
-        def getChangesForBuild(buildid: int) -> InlineCallbacksType[list[Any]]:
+        @async_to_deferred
+        async def getChangesForBuild(buildid: int) -> list[Any]:
             if not has_change:
                 return []
 
             assert buildid == 20
-            ch = yield self.master.db.changes.getChange(13)
+            ch = await self.master.db.changes.getChange(13)
             if ch is None:
                 return []
             return [ch]

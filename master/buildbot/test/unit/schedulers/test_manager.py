@@ -27,17 +27,15 @@ from buildbot.db.schedulers import SchedulerModel
 from buildbot.schedulers import base
 from buildbot.schedulers import manager
 from buildbot.test.util.warnings import assertProducesWarnings
+from buildbot.util.twisted import async_to_deferred
 from buildbot.warnings import DeprecatedApiWarning
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class SchedulerManager(unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.next_objectid = 13
         self.objectids: dict[tuple[str, str], int] = {}
 
@@ -70,8 +68,8 @@ class SchedulerManager(unittest.TestCase):
         self.new_config = mock.Mock()
 
         self.sm = manager.SchedulerManager()
-        yield self.sm.setServiceParent(self.master)
-        yield self.sm.startService()
+        await self.sm.setServiceParent(self.master)
+        await self.sm.startService()
 
     def tearDown(self) -> defer.Deferred[None] | None:  # type: ignore[override]
         if self.sm.running:
@@ -91,9 +89,9 @@ class SchedulerManager(unittest.TestCase):
             self.already_started = True
             return super().startService()
 
-        @defer.inlineCallbacks
-        def stopService(self) -> InlineCallbacksType[None]:
-            yield super().stopService()
+        @async_to_deferred
+        async def stopService(self) -> None:
+            await super().stopService()
 
             assert self.master is not None
             assert self.objectid is not None
@@ -120,12 +118,11 @@ class SchedulerManager(unittest.TestCase):
 
     # tests
 
-    @defer.inlineCallbacks
-    def test_reconfigService_add_and_change_and_remove(self) -> InlineCallbacksType[None]:
+    async def test_reconfigService_add_and_change_and_remove(self) -> None:
         sch1 = self.makeSched(self.ReconfigSched, 'sch1', attr='alpha')
         self.new_config.schedulers = {"sch1": sch1}
 
-        yield self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
 
         self.assertIdentical(sch1.parent, self.sm)
         self.assertIdentical(sch1.master, self.master)
@@ -135,7 +132,7 @@ class SchedulerManager(unittest.TestCase):
         sch2 = self.makeSched(self.ReconfigSched, 'sch2', attr='alpha')
         self.new_config.schedulers = {"sch1": sch1_new, "sch2": sch2}
 
-        yield self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
 
         # sch1 is still the active scheduler, and has been reconfig'd,
         # and has the correct attribute
@@ -152,15 +149,14 @@ class SchedulerManager(unittest.TestCase):
         self.new_config.schedulers = {}
 
         self.assertEqual(sch1.running, True)
-        yield self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
         self.assertEqual(sch1.running, False)
 
-    @defer.inlineCallbacks
-    def test_reconfigService_class_name_change(self) -> InlineCallbacksType[None]:
+    async def test_reconfigService_class_name_change(self) -> None:
         sch1 = self.makeSched(self.ReconfigSched, 'sch1')
         self.new_config.schedulers = {"sch1": sch1}
 
-        yield self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
 
         self.assertIdentical(sch1.parent, self.sm)
         self.assertIdentical(sch1.master, self.master)
@@ -169,19 +165,18 @@ class SchedulerManager(unittest.TestCase):
         sch1_new = self.makeSched(self.ReconfigSched2, 'sch1')
         self.new_config.schedulers = {"sch1": sch1_new}
 
-        yield self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
 
         # sch1 had its class name change, so sch1_new is now the active
         # instance
         self.assertIdentical(sch1_new.parent, self.sm)
         self.assertIdentical(sch1_new.master, self.master)
 
-    @defer.inlineCallbacks
-    def test_reconfigService_not_reconfigurable(self) -> InlineCallbacksType[None]:
+    async def test_reconfigService_not_reconfigurable(self) -> None:
         sch1 = self.makeSched(self.Sched, 'sch1', attr='beta')
         self.new_config.schedulers = {"sch1": sch1}
 
-        yield self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
 
         self.assertIdentical(sch1.parent, self.sm)
         self.assertIdentical(sch1.master, self.master)
@@ -192,7 +187,7 @@ class SchedulerManager(unittest.TestCase):
         with assertProducesWarnings(
             DeprecatedApiWarning, message_pattern='.*raising NotImplementedError.*'
         ):
-            yield self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
+            await self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
 
         # sch1 had parameter change but is not reconfigurable, so sch1_new is now the active
         # instance
@@ -201,12 +196,11 @@ class SchedulerManager(unittest.TestCase):
         self.assertIdentical(sch1_new.parent, self.sm)
         self.assertIdentical(sch1_new.master, self.master)
 
-    @defer.inlineCallbacks
-    def test_reconfigService_not_reconfigurable_no_change(self) -> InlineCallbacksType[None]:
+    async def test_reconfigService_not_reconfigurable_no_change(self) -> None:
         sch1 = self.makeSched(self.Sched, 'sch1', attr='beta')
         self.new_config.schedulers = {"sch1": sch1}
 
-        yield self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
 
         self.assertIdentical(sch1.parent, self.sm)
         self.assertIdentical(sch1.master, self.master)
@@ -214,7 +208,7 @@ class SchedulerManager(unittest.TestCase):
         sch1_new = self.makeSched(self.Sched, 'sch1', attr='beta')
         self.new_config.schedulers = {"sch1": sch1_new}
 
-        yield self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.sm.reconfigServiceWithBuildbotConfig(self.new_config)
 
         # sch1 had its class name change, so sch1_new is now the active
         # instance

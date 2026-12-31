@@ -16,18 +16,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.data import forceschedulers
 from buildbot.schedulers.forcesched import ForceScheduler
 from buildbot.test import fakedb
 from buildbot.test.util import endpoint
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 expected_default = {
     'all_fields': [
@@ -196,27 +190,24 @@ class ForceschedulerEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     resourceTypeClass = forceschedulers.ForceScheduler
     maxDiff = None
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
         scheds = [ForceScheduler(name="defaultforce", builderNames=["builder"])]
-        self.master.allSchedulers = lambda: scheds
+        self.master.allSchedulers = lambda: scheds  # type: ignore[attr-defined]
         for sched in scheds:
-            yield sched.setServiceParent(self.master)
-        yield self.master.db.insert_test_data([
+            await sched.setServiceParent(self.master)
+        await self.master.db.insert_test_data([
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
         ])
-        yield self.master.startService()
+        await self.master.startService()
 
-    @defer.inlineCallbacks
-    def test_get_existing(self) -> InlineCallbacksType[None]:
-        res = yield self.callGet(('forceschedulers', "defaultforce"))
+    async def test_get_existing(self) -> None:
+        res = await self.callGet(('forceschedulers', "defaultforce"))
         self.validateData(res)
         self.assertEqual(res, expected_default)
 
-    @defer.inlineCallbacks
-    def test_get_missing(self) -> InlineCallbacksType[None]:
-        res = yield self.callGet(('forceschedulers', 'foo'))
+    async def test_get_missing(self) -> None:
+        res = await self.callGet(('forceschedulers', 'foo'))
         self.assertEqual(res, None)
 
 
@@ -225,19 +216,17 @@ class ForceSchedulersEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     resourceTypeClass = forceschedulers.ForceScheduler
     maxDiff = None
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
         scheds = [ForceScheduler(name="defaultforce", builderNames=["builder"])]
-        self.master.allSchedulers = lambda: scheds
+        self.master.allSchedulers = lambda: scheds  # type: ignore[attr-defined]
         for sched in scheds:
-            yield sched.setServiceParent(self.master)
-        yield self.master.db.insert_test_data([
+            await sched.setServiceParent(self.master)
+        await self.master.db.insert_test_data([
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
         ])
-        yield self.master.startService()
+        await self.master.startService()
 
-    @defer.inlineCallbacks
-    def test_get_existing(self) -> InlineCallbacksType[None]:
-        res = yield self.callGet(('forceschedulers',))
+    async def test_get_existing(self) -> None:
+        res = await self.callGet(('forceschedulers',))
         self.assertEqual(res, [expected_default])

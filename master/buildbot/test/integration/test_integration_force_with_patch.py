@@ -16,18 +16,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
-
 from buildbot.process.results import FAILURE
 from buildbot.process.results import SUCCESS
 from buildbot.steps.source.base import Source
 from buildbot.test.util.decorators import skipUnlessPlatformIs
 from buildbot.test.util.integration import RunMasterBase
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import async_to_deferred
 
 # a simple patch which adds a Makefile
 PATCH = b"""diff --git a/Makefile b/Makefile
@@ -44,19 +38,18 @@ index 0000000..8a5cf80
 class MySource(Source):
     """A source class which only applies the patch"""
 
-    @defer.inlineCallbacks
-    def run_vc(
+    @async_to_deferred
+    async def run_vc(
         self, branch: str | None, revision: str | None, patch: tuple[int, bytes, str] | None
-    ) -> InlineCallbacksType[int]:
-        self.stdio_log = yield self.addLogForRemoteCommands("stdio")
+    ) -> int:
+        self.stdio_log = await self.addLogForRemoteCommands("stdio")
         if patch:
-            yield self.patch(patch)
+            await self.patch(patch)
         return SUCCESS
 
 
 class ShellMaster(RunMasterBase):
-    @defer.inlineCallbacks
-    def setup_config(self) -> InlineCallbacksType[None]:
+    async def setup_config(self) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -78,23 +71,21 @@ class ShellMaster(RunMasterBase):
         f.addStep(steps.ShellCommand(command=["make"]))
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
 
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
     @skipUnlessPlatformIs("posix")  # make is not installed on windows
-    @defer.inlineCallbacks
-    def test_shell(self) -> InlineCallbacksType[None]:
-        yield self.setup_config()
-        build = yield self.doForceBuild(
+    async def test_shell(self) -> None:
+        await self.setup_config()
+        build = await self.doForceBuild(
             wantSteps=True, wantLogs=True, forceParams={'foo_patch_body': PATCH}
         )
         self.assertEqual(build['buildid'], 1)
         # if makefile was not properly created, we would have a failure
         self.assertEqual(build['results'], SUCCESS)
 
-    @defer.inlineCallbacks
-    def test_shell_no_patch(self) -> InlineCallbacksType[None]:
-        yield self.setup_config()
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+    async def test_shell_no_patch(self) -> None:
+        await self.setup_config()
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
         # if no patch, the source step is happy, but the make step cannot find makefile
         self.assertEqual(build['steps'][1]['results'], SUCCESS)

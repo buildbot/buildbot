@@ -17,7 +17,6 @@ from __future__ import annotations
 import datetime
 import json
 import re
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
@@ -33,16 +32,12 @@ from buildbot.util import bytes2unicode
 from buildbot.www import auth
 from buildbot.www import ws
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class WsResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = master = yield self.make_master(url="h:/a/b/", wantMq=True, wantGraphql=True)
-        self.ws = ws.WsResource(master)
+        self.master = master = await self.make_master(url="h:/a/b/", wantMq=True, wantGraphql=True)
+        self.ws = ws.WsResource(master)  # type: ignore[arg-type]
         self.proto = self.ws._factory.buildProtocol("me")
         self.proto.sendMessage = mock.Mock(spec=self.proto.sendMessage)
 
@@ -152,8 +147,7 @@ class WsResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             payload, self.master.www.site.session_secret, algorithm=auth.SESSION_SECRET_ALGORITHM
         )
 
-    @defer.inlineCallbacks
-    def test_on_connect_no_ssl(self) -> InlineCallbacksType[None]:
+    async def test_on_connect_no_ssl(self) -> None:
         self.master.www = mock.Mock()
         self.master.www.authz = mock.Mock()
         self.master.www.authz.assertUserAllowed = mock.Mock(return_value=defer.succeed(None))
@@ -169,13 +163,12 @@ class WsResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             params={},
             extensions=[],
         )
-        yield self.proto.onConnect(request)
+        await self.proto.onConnect(request)
         self.master.www.authz.assertUserAllowed.assert_called_once_with(
             ('masters',), 'get', {}, {'anonymous': True}
         )
 
-    @defer.inlineCallbacks
-    def test_on_connect_with_token(self) -> InlineCallbacksType[None]:
+    async def test_on_connect_with_token(self) -> None:
         self.master.www = mock.Mock()
         self.master.www.site = mock.Mock()
         self.master.www.site.session_secret = 'secret_with_enough_length_for_jwt'
@@ -196,13 +189,12 @@ class WsResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             extensions=[],
         )
 
-        yield self.proto.onConnect(request)
+        await self.proto.onConnect(request)
         self.master.www.authz.assertUserAllowed.assert_called_once_with(
             ('masters',), 'get', {}, {'some': 'payload'}
         )
 
-    @defer.inlineCallbacks
-    def test_on_connect_with_expired_token(self) -> InlineCallbacksType[None]:
+    async def test_on_connect_with_expired_token(self) -> None:
         self.master.www = mock.Mock()
         self.master.www.site = mock.Mock()
         self.master.www.site.session_secret = 'secret_with_enough_length_for_jwt'
@@ -224,11 +216,10 @@ class WsResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         )
 
         with self.assertRaises(ConnectionDeny) as cm:
-            yield self.proto.onConnect(request)
+            await self.proto.onConnect(request)
         self.assertEqual(cm.exception.args, (403, 'Forbidden'))
 
-    @defer.inlineCallbacks
-    def test_on_connect_invalid_token(self) -> InlineCallbacksType[None]:
+    async def test_on_connect_invalid_token(self) -> None:
         self.master.www = mock.Mock()
         self.master.www.site = mock.Mock()
         self.master.www.site.session_secret = 'secret_with_enough_length_for_jwt'
@@ -247,12 +238,11 @@ class WsResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         )
 
         with self.assertRaises(ConnectionDeny) as cm:
-            yield self.proto.onConnect(request)
+            await self.proto.onConnect(request)
         self.assertEqual(cm.exception.args, (403, 'Forbidden'))
         self.assertEqual(len(self.flushLoggedErrors(jwt.exceptions.DecodeError)), 1)
 
-    @defer.inlineCallbacks
-    def test_on_connect_with_ssl(self) -> InlineCallbacksType[None]:
+    async def test_on_connect_with_ssl(self) -> None:
         self.master.www = mock.Mock()
         self.master.www.site = mock.Mock()
         self.master.www.site.session_secret = 'secret_with_enough_length_for_jwt'
@@ -274,13 +264,12 @@ class WsResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             extensions=[],
         )
 
-        yield self.proto.onConnect(request)
+        await self.proto.onConnect(request)
         self.master.www.authz.assertUserAllowed.assert_called_once_with(
             ('masters',), 'get', {}, {'some': 'payload'}
         )
 
-    @defer.inlineCallbacks
-    def test_on_connect_different_path(self) -> InlineCallbacksType[None]:
+    async def test_on_connect_different_path(self) -> None:
         self.master.www = mock.Mock()
         self.master.www.site = mock.Mock()
         self.master.www.site.session_secret = 'secret_with_enough_length_for_jwt'
@@ -301,13 +290,12 @@ class WsResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             extensions=[],
         )
 
-        yield self.proto.onConnect(request)
+        await self.proto.onConnect(request)
         self.master.www.authz.assertUserAllowed.assert_called_once_with(
             ('masters',), 'get', {}, {'some': 'payload'}
         )
 
-    @defer.inlineCallbacks
-    def test_on_connect_direct_connection_deny(self) -> InlineCallbacksType[None]:
+    async def test_on_connect_direct_connection_deny(self) -> None:
         self.master.www = mock.Mock()
         self.master.www.site = mock.Mock()
         self.master.www.site.session_secret = 'secret_with_enough_length_for_jwt'
@@ -329,7 +317,7 @@ class WsResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         )
 
         with self.assertRaises(ConnectionDeny) as cm:
-            yield self.proto.onConnect(request)
+            await self.proto.onConnect(request)
         self.assertEqual(cm.exception.args, (403, 'Forbidden'))
 
 

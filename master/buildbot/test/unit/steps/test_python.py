@@ -18,7 +18,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot import config
@@ -31,7 +30,7 @@ from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import TestBuildStepMixin
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 log_output_success = """\
 Making output directory...
@@ -574,8 +573,7 @@ class TestSphinx(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         self.expect_outcome(result=SUCCESS, state_string="sphinx 0 warnings")
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_warnings(self) -> InlineCallbacksType[None]:
+    async def test_warnings(self) -> None:
         self.setup_step(python.Sphinx(sphinx_builddir="_build"))
         self.expect_commands(
             ExpectShell(workdir='wkdir', command=['sphinx-build', '.', '_build'])
@@ -584,7 +582,7 @@ class TestSphinx(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         )
         self.expect_outcome(result=WARNINGS, state_string="sphinx 2 warnings (warnings)")
         self.expect_log_file("warnings", warnings)
-        yield self.run_step()
+        await self.run_step()
 
         self.assertEqual(self.get_nth_step(0).statistics, {'warnings': 2})
 
