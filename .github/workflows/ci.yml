@@ -131,7 +131,7 @@ jobs:
           uv pip install $pkgs
 
       - name: "Run tests"
-        run: "python -m twisted.trial --reporter=text --rterrors buildbot.test buildbot_worker.test"
+        run: "python -m twisted.trial -j4 --reporter=text --rterrors buildbot.test buildbot_worker.test"
         timeout-minutes: 30
 
   dev-virtualenv:
@@ -149,7 +149,7 @@ jobs:
           sync-args: "--group docs"
 
       - name: "Run tests"
-        run: "python -m twisted.trial --reporter=text --rterrors buildbot.test buildbot_worker.test"
+        run: "python -m twisted.trial -j4 --reporter=text --rterrors buildbot.test buildbot_worker.test"
         timeout-minutes: 30
 
   worker-interop:
@@ -278,7 +278,8 @@ jobs:
           python -c "import win32api"
 
       - name: "Run tests for ${{ matrix.python-version }}"
-        run: "python -m twisted.trial --reporter=text --rterrors buildbot.test buildbot_worker.test"
+        # trial -j doesn't work on Windows
+        run: "python -m twisted.trial ${{ startsWith(matrix.os, 'ubuntu-') && '-j4' || '' }} --reporter=text --rterrors buildbot.test buildbot_worker.test"
         timeout-minutes: 30
 
   sandboxed-worker:
