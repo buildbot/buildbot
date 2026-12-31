@@ -1,0 +1,1 @@
+``buildbot try`` with SVN or Bazaar no longer passes the base revision as ``b'1234'`` to the ``diff`` command, which made the patch come out empty (:issue:`6800`).
