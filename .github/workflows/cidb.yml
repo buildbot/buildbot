@@ -11,6 +11,10 @@ on:
         required: true
         default: 'master'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.branch || github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
