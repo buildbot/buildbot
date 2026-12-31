@@ -117,6 +117,12 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
         self.master.mq.callConsumer(('builds', str(id), 'finished'), build)
         await self.master.mq.wait_consumed()
 
+    async def test_canceller_with_keyword_arguments(self) -> None:
+        canceller = FailingBuildsetCanceller(name='canceller', filters=[])
+        await canceller.setServiceParent(self.master)
+        self.assertEqual(canceller.name, 'canceller')
+        self.assertTrue(canceller.configured)
+
     async def test_cancel_buildrequests_ss_filter_does_not_match(self) -> None:
         self.canceller = FailingBuildsetCanceller(
             'canceller',

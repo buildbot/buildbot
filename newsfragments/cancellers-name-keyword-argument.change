@@ -1,0 +1,2 @@
+Subclasses of ``OldBuildCanceller`` and ``FailingBuildsetCanceller`` that override ``checkConfig`` or ``reconfigService`` must no longer declare ``name`` or pass it to the parent method.
+These services now reject unknown arguments instead of ignoring them.
