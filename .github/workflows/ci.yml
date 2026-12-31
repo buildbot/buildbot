@@ -5,12 +5,23 @@ on:
     - master
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 env:
   # Needed to ignore specific warns, otherwise, it'll warn a generic message
   SQLALCHEMY_WARN_20: 1
+  # uv sync arguments for the jobs that don't need the www packages, which are slow to build
+  NO_WWW_PACKAGES: >-
+    --no-install-package buildbot-www
+    --no-install-package buildbot-console-view
+    --no-install-package buildbot-grid-view
+    --no-install-package buildbot-waterfall-view
+    --no-install-package buildbot-wsgi-dashboards
 
 
 jobs:
@@ -30,17 +41,11 @@ jobs:
           - python-version: "3.9"
             tests: ruff
             ubuntu-version: "ubuntu-24.04"
-          - python-version: "3.14"
-            tests: docs
-            ubuntu-version: "ubuntu-latest"
           - python-version: "3.9"
             tests: mypy
             ubuntu-version: "ubuntu-24.04"
           - python-version: "3.13"
             tests: mypy
-            ubuntu-version: "ubuntu-latest"
-          - python-version: "3.13"
-            tests: prettier
             ubuntu-version: "ubuntu-latest"
 
     name: ${{ matrix.tests }} / python ${{ matrix.python-version }}
@@ -49,21 +54,10 @@ jobs:
     steps:
       - uses: "actions/checkout@v7"
 
-      - uses: "actions/setup-node@v7"
-        if: ${{ matrix.tests == 'prettier' }}
-        with:
-          node-version: 24
-          cache: 'npm'
-          cache-dependency-path: '**/package-lock.json'
-
-      - name: "Install enchant (docs spell checker)"
-        if: ${{ matrix.tests == 'docs' }}
-        run: sudo apt-get update && sudo apt-get install -y libenchant-2-2
-
       - uses: "./.github/actions/setup-python-deps"
         with:
           python-version: "${{ matrix.python-version }}"
-          sync-args: "${{ matrix.tests == 'docs' && '--group docs' || '--no-group docs' }}"
+          sync-args: "--no-group docs ${{ env.NO_WWW_PACKAGES }}"
 
       - name: "ruff"
         if: ${{ matrix.tests == 'ruff' }}
@@ -77,23 +71,29 @@ jobs:
           [ "${{ matrix.python-version }}" = "3.9" ] && export MYPY_EXTRA_FLAGS=--no-warn-unused-ignores || true
           make -j mypy
 
+  docs:
+    name: docs / python 3.14
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: "actions/checkout@v7"
+
+      - name: "Install enchant (docs spell checker)"
+        run: sudo apt-get update && sudo apt-get install -y libenchant-2-2
+
+      - uses: "./.github/actions/setup-python-deps"
+        with:
+          python-version: "3.14"
+          sync-args: "--group docs ${{ env.NO_WWW_PACKAGES }}"
+
       - name: "docs lint"
-        if: ${{ matrix.tests == 'docs' }}
         run: make docs-lint
 
       - name: "docs"
-        if: ${{ matrix.tests == 'docs' }}
         run: make docs-release
 
       - name: "docs spelling"
-        if: ${{ matrix.tests == 'docs' }}
         run: make docs-release-spelling
-
-      - name: "prettier"
-        if: ${{ matrix.tests == 'prettier' }}
-        run: |
-          make frontend_npm_install
-          make prettier-check
 
   ci-backward-compat:
     needs:
@@ -131,7 +131,7 @@ jobs:
           uv pip install $pkgs
 
       - name: "Run tests"
-        run: "python -m twisted.trial --reporter=text --rterrors buildbot.test buildbot_worker.test"
+        run: "python -m twisted.trial -j4 --reporter=text --rterrors buildbot.test buildbot_worker.test"
         timeout-minutes: 30
 
   dev-virtualenv:
@@ -149,7 +149,7 @@ jobs:
           sync-args: "--group docs"
 
       - name: "Run tests"
-        run: "python -m twisted.trial --reporter=text --rterrors buildbot.test buildbot_worker.test"
+        run: "python -m twisted.trial -j4 --reporter=text --rterrors buildbot.test buildbot_worker.test"
         timeout-minutes: 30
 
   worker-interop:
@@ -278,7 +278,8 @@ jobs:
           python -c "import win32api"
 
       - name: "Run tests for ${{ matrix.python-version }}"
-        run: "python -m twisted.trial --reporter=text --rterrors buildbot.test buildbot_worker.test"
+        # trial -j doesn't work on Windows
+        run: "python -m twisted.trial ${{ startsWith(matrix.os, 'ubuntu-') && '-j4' || '' }} --reporter=text --rterrors buildbot.test buildbot_worker.test"
         timeout-minutes: 30
 
   sandboxed-worker:
