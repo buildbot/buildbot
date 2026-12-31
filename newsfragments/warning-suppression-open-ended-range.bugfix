@@ -1,0 +1,1 @@
+The ``suppressionList`` argument of :bb:step:`Compile` and other warning-counting steps now respects a line number range with only ``START`` or only ``END`` set. Previously such a range was ignored, and matching warnings on all lines were suppressed.
