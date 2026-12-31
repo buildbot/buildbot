@@ -15,6 +15,13 @@ permissions:
 env:
   # Needed to ignore specific warns, otherwise, it'll warn a generic message
   SQLALCHEMY_WARN_20: 1
+  # uv sync arguments for the jobs that don't need the www packages, which are slow to build
+  NO_WWW_PACKAGES: >-
+    --no-install-package buildbot-www
+    --no-install-package buildbot-console-view
+    --no-install-package buildbot-grid-view
+    --no-install-package buildbot-waterfall-view
+    --no-install-package buildbot-wsgi-dashboards
 
 
 jobs:
@@ -34,9 +41,6 @@ jobs:
           - python-version: "3.9"
             tests: ruff
             ubuntu-version: "ubuntu-24.04"
-          - python-version: "3.14"
-            tests: docs
-            ubuntu-version: "ubuntu-latest"
           - python-version: "3.9"
             tests: mypy
             ubuntu-version: "ubuntu-24.04"
@@ -50,21 +54,10 @@ jobs:
     steps:
       - uses: "actions/checkout@v7"
 
-      - name: "Install enchant (docs spell checker)"
-        if: ${{ matrix.tests == 'docs' }}
-        run: sudo apt-get update && sudo apt-get install -y libenchant-2-2
-
       - uses: "./.github/actions/setup-python-deps"
         with:
           python-version: "${{ matrix.python-version }}"
-          # linting doesn't need the www packages, which are slow to build
-          sync-args: >-
-            ${{ matrix.tests == 'docs' && '--group docs' || '--no-group docs' }}
-            --no-install-package buildbot-www
-            --no-install-package buildbot-console-view
-            --no-install-package buildbot-grid-view
-            --no-install-package buildbot-waterfall-view
-            --no-install-package buildbot-wsgi-dashboards
+          sync-args: "--no-group docs ${{ env.NO_WWW_PACKAGES }}"
 
       - name: "ruff"
         if: ${{ matrix.tests == 'ruff' }}
@@ -78,16 +71,28 @@ jobs:
           [ "${{ matrix.python-version }}" = "3.9" ] && export MYPY_EXTRA_FLAGS=--no-warn-unused-ignores || true
           make -j mypy
 
+  docs:
+    name: docs / python 3.14
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: "actions/checkout@v7"
+
+      - name: "Install enchant (docs spell checker)"
+        run: sudo apt-get update && sudo apt-get install -y libenchant-2-2
+
+      - uses: "./.github/actions/setup-python-deps"
+        with:
+          python-version: "3.14"
+          sync-args: "--group docs ${{ env.NO_WWW_PACKAGES }}"
+
       - name: "docs lint"
-        if: ${{ matrix.tests == 'docs' }}
         run: make docs-lint
 
       - name: "docs"
-        if: ${{ matrix.tests == 'docs' }}
         run: make docs-release
 
       - name: "docs spelling"
-        if: ${{ matrix.tests == 'docs' }}
         run: make docs-release-spelling
 
   ci-backward-compat:
