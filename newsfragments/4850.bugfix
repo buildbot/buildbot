@@ -1,0 +1,1 @@
+Log files attached by `MailNotifier` no longer have an extra ``h``, ``o`` or ``e`` at the start of each line (:issue:`4850`).
