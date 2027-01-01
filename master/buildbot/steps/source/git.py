@@ -280,8 +280,8 @@ class Git(Source, GitStepMixin):
 
         yield self._fetchOrFallback()
 
-        yield self._syncSubmodule(None)
-        yield self._updateSubmodule(None)
+        yield self._syncSubmodule()
+        yield self._updateSubmodule()
 
     @defer.inlineCallbacks
     def clean(self) -> InlineCallbacksType[int]:
@@ -368,7 +368,7 @@ class Git(Source, GitStepMixin):
             self.workdir = old_workdir
 
     @defer.inlineCallbacks
-    def parseGotRevision(self, _: Any = None) -> InlineCallbacksType[int]:
+    def parseGotRevision(self) -> InlineCallbacksType[int]:
         stdout = yield self._dovccmd(['rev-parse', 'HEAD'], collectStdout=True)
         revision = stdout.strip()
         if oid_object_format(revision) is None:
@@ -379,7 +379,7 @@ class Git(Source, GitStepMixin):
         return RC_SUCCESS
 
     @defer.inlineCallbacks
-    def parseCommitDescription(self, _: Any = None) -> InlineCallbacksType[int]:
+    def parseCommitDescription(self) -> InlineCallbacksType[int]:
         # dict() should not return here
         if isinstance(self.getDescription, bool) and not self.getDescription:
             return RC_SUCCESS
@@ -501,7 +501,7 @@ class Git(Source, GitStepMixin):
 
     @defer.inlineCallbacks
     def _fetch(
-        self, _: Any, shallowClone: bool | int, abandonOnFailure: bool = True
+        self, shallowClone: bool | int, abandonOnFailure: bool = True
     ) -> InlineCallbacksType[int | None]:
         res = yield self._ensurePartialCloneConfig(abandonOnFailure)
         if res != RC_SUCCESS:
@@ -568,7 +568,7 @@ class Git(Source, GitStepMixin):
         return res
 
     @defer.inlineCallbacks
-    def _fetchOrFallback(self, _: Any = None) -> InlineCallbacksType[int]:
+    def _fetchOrFallback(self) -> InlineCallbacksType[int]:
         """
         Handles fallbacks for failure of fetch,
         wrapper for self._fetch
@@ -576,12 +576,11 @@ class Git(Source, GitStepMixin):
 
         abandonOnFailure = not self.retryFetch and not self.clobberOnFailure
 
-        res = yield self._fetch(None, shallowClone=self.shallow, abandonOnFailure=abandonOnFailure)
+        res = yield self._fetch(shallowClone=self.shallow, abandonOnFailure=abandonOnFailure)
         if res == RC_SUCCESS:
             return res
         if self.retryFetch:
             res = yield self._fetch(
-                None,
                 shallowClone=self.shallow,
                 abandonOnFailure=not self.clobberOnFailure,
             )
@@ -640,7 +639,7 @@ class Git(Source, GitStepMixin):
         res = yield self._dovccmd(command, abandonOnFailure=(abandonOnFailure and shallowClone))  # type: ignore[arg-type]
 
         if switchToBranch:
-            res = yield self._fetch(None, shallowClone=shallowClone)
+            res = yield self._fetch(shallowClone=shallowClone)
         elif use_sparse and res == RC_SUCCESS:
             # Clone used --no-checkout; configure sparse paths then materialize HEAD.
             yield self._sparse_checkout()
@@ -719,14 +718,14 @@ class Git(Source, GitStepMixin):
         return changes[-1].revision
 
     @defer.inlineCallbacks
-    def _syncSubmodule(self, _: Any = None) -> InlineCallbacksType[int]:
+    def _syncSubmodule(self) -> InlineCallbacksType[int]:
         rc = RC_SUCCESS
         if self.submodules:
             rc = yield self._dovccmd(['submodule', 'sync'])
         return rc
 
     @defer.inlineCallbacks
-    def _updateSubmodule(self, _: Any = None) -> InlineCallbacksType[int]:
+    def _updateSubmodule(self) -> InlineCallbacksType[int]:
         rc = RC_SUCCESS
         if self.submodules:
             vccmd = ['submodule', 'update', '--init', '--recursive']
@@ -741,7 +740,7 @@ class Git(Source, GitStepMixin):
         return rc
 
     @defer.inlineCallbacks
-    def _cleanSubmodule(self, _: Any = None) -> InlineCallbacksType[int]:
+    def _cleanSubmodule(self) -> InlineCallbacksType[int]:
         rc = RC_SUCCESS
         if self.submodules:
             subcommand = 'git clean -f -f -d'
