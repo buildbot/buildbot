@@ -4000,17 +4000,6 @@ class TestGit(
         )
         return self.run_step()
 
-    def test_mode_full_copy_shallow(self) -> None:
-        with self.assertRaisesConfigError(
-            "in mode 'full' shallow only possible with method 'clobber'"
-        ):
-            self.stepClass(
-                repourl='http://github.com/buildbot/buildbot.git',
-                mode='full',
-                method='copy',
-                shallow=True,
-            )
-
     def test_mode_incremental_no_existing_repo(self) -> defer.Deferred[None]:
         self.setup_step(
             self.stepClass(repourl='http://github.com/buildbot/buildbot.git', mode='incremental')
@@ -5619,6 +5608,53 @@ class TestGit(
         self.expect_outcome(result=EXCEPTION)
         await self.run_step()
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
+
+    @parameterized.expand([
+        ('incremental', {'mode': 'incremental'}),
+        ('incremental_with_method', {'mode': 'incremental', 'method': 'fresh'}),
+        ('full_default_method', {'mode': 'full'}),
+        ('full_fresh', {'mode': 'full', 'method': 'fresh'}),
+        ('full_clean', {'mode': 'full', 'method': 'clean'}),
+        ('full_clobber', {'mode': 'full', 'method': 'clobber'}),
+        ('full_copy', {'mode': 'full', 'method': 'copy'}),
+    ])
+    def test_config_shallow_accepted(self, name: str, kwargs: dict[str, Any]) -> None:
+        self.stepClass(repourl='http://github.com/buildbot/buildbot.git', shallow=True, **kwargs)
+
+    async def test_mode_full_fresh_shallow_existing_repo(self) -> None:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git', mode='full', shallow=True
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--depth',
+                    '1',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'FETCH_HEAD']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        await self.run_step()
 
 
 class TestGitPush(

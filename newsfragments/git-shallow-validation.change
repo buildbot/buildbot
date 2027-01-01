@@ -1,0 +1,1 @@
+:bb:step:`Git` now accepts ``shallow`` with every ``mode`` and ``method``. It was rejected with an explicit ``method``, except ``clobber`` in ``full`` mode.

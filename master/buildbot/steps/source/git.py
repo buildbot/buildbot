@@ -192,10 +192,6 @@ class Git(Source, GitStepMixin):
             if isinstance(self.method, str):
                 if self.mode == 'full' and self.method not in _FULL_METHODS:
                     bbconfig.error("Git: invalid method for mode 'full'.")
-                if self.shallow and (self.mode != 'full' or self.method != 'clobber'):
-                    bbconfig.error(
-                        "Git: in mode 'full' shallow only possible with method 'clobber'."
-                    )
         if self.sparse_checkout is not None and (
             not isinstance(self.sparse_checkout, (list, tuple))
             or not self.sparse_checkout
