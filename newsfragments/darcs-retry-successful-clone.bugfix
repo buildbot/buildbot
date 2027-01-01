@@ -1,0 +1,1 @@
+:bb:step:`Darcs` with ``retry`` no longer removes and repeats a clone that succeeded.

@@ -177,7 +177,8 @@ class Darcs(Source):
             command.append('.darcs-context')
 
         command.append(cast(str, self.repourl))
-        yield self._dovccmd(command, abandonOnFailure=abandonOnFailure, wkdir='.')
+        res = yield self._dovccmd(command, abandonOnFailure=abandonOnFailure, wkdir='.')
+        return res
 
     @defer.inlineCallbacks
     def _checkout(self) -> InlineCallbacksType[Any]:
