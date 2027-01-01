@@ -1,0 +1,2 @@
+Fixed the :bb:step:`Git` step leaving a detached ``HEAD`` after cloning a given revision of a branch, which made :bb:step:`GitCommit` fail.
+It now ends on the local branch, as when it updates an existing repository.

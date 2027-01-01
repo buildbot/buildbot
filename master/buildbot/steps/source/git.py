@@ -575,18 +575,15 @@ class Git(Source, GitStepMixin):
         """Clone, then check out the revision and the submodules."""
         await self._clone()
         use_sparse = self._should_sparse_checkout()
-        if use_sparse:
-            if await self._sparse_checkout() != RC_SUCCESS:
-                raise buildstep.BuildStepFailed()
+        if use_sparse and await self._sparse_checkout() != RC_SUCCESS:
+            raise buildstep.BuildStepFailed()
 
         res: int | None = RC_SUCCESS
         if not self._clone_selects_branch():
             res = await self._checkout(self.revision or 'FETCH_HEAD')
         # otherwise the clone has already checked out the tip of the branch
-        elif use_sparse:
+        elif self.revision or use_sparse:
             res = await self._checkout(self.revision or 'HEAD')
-        elif self.revision:
-            res = await self._dovccmd(['checkout', '-f', self.revision], abandonOnFailure=False)
         if res != RC_SUCCESS:
             raise buildstep.BuildStepFailed()
 

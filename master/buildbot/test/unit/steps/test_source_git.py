@@ -6117,6 +6117,7 @@ class TestGit(
         await self.run_step()
 
     @parameterized.expand([
+        ('plain', 'test-branch', None, ['--branch', 'test-branch'], [], 0),
         (
             'sparse',
             'test-branch',
@@ -6155,6 +6156,7 @@ class TestGit(
         commands_before_checkout: list[list[str]],
         checkout_rc: int,
     ) -> None:
+        # a clone ends on the local branch like an update
         self.setup_step(
             self.stepClass(
                 repourl='http://github.com/buildbot/buildbot.git',
