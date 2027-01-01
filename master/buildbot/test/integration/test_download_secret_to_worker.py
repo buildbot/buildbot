@@ -90,13 +90,10 @@ class DownloadSecretsBase(RunMasterBase):
         ('keep', False),
         ('remove', True),
     ])
-    @defer.inlineCallbacks
-    def test_transfer_secrets_relative_to_workdir(
-        self, name: str, remove: bool
-    ) -> InlineCallbacksType[None]:
-        yield self.setup_config('secret_path', 'some data', remove=remove)
+    async def test_transfer_secrets_relative_to_workdir(self, name: str, remove: bool) -> None:
+        await self.setup_config('secret_path', 'some data', remove=remove)
 
-        build = yield self.doForceBuild(wantProperties=True)
+        build = await self.doForceBuild(wantProperties=True)
 
         path = os.path.join(build['properties']['builddir'][0], 'build', 'secret_path')
         self.assertEqual(os.path.exists(path), not remove)
