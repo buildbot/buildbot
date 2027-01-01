@@ -4710,6 +4710,63 @@ class TestGit(
         self.expect_no_property('commit-description')
         return self.run_step()
 
+    @async_to_deferred
+    async def test_mode_full_method_renders_empty(self) -> None:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method=Interpolate('%(prop:method)s'),  # type: ignore[arg-type]
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
+        )
+        self.expect_outcome(result=EXCEPTION)
+        await self.run_step()
+        self.assertEqual(len(self.flushLoggedErrors(ValueError)), 1)
+
+    def test_getDescription_connection_lost(self) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='incremental',
+                getDescription=True,
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'FETCH_HEAD']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'describe', 'HEAD']).error(
+                error.ConnectionLost()
+            ),
+        )
+        self.expect_outcome(result=RETRY)
+        return self.run_step()
+
     def setup_getDescription_test(
         self,
         setup_args: dict[str, Any],
@@ -4911,15 +4968,17 @@ class TestGit(
         self.setup_getDescription_test(setup_args={'debug': False}, output_args=[])
         return self.run_step()
 
-    def test_getDescription_long(self) -> None:
+    def test_getDescription_long(self) -> defer.Deferred[None]:
         self.setup_getDescription_test(setup_args={'long': True}, output_args=['--long'])
+        return self.run_step()
 
     def test_getDescription_long_false(self) -> defer.Deferred[None]:
         self.setup_getDescription_test(setup_args={'long': False}, output_args=[])
         return self.run_step()
 
-    def test_getDescription_always(self) -> None:
+    def test_getDescription_always(self) -> defer.Deferred[None]:
         self.setup_getDescription_test(setup_args={'always': True}, output_args=['--always'])
+        return self.run_step()
 
     def test_getDescription_always_false(self) -> defer.Deferred[None]:
         self.setup_getDescription_test(setup_args={'always': False}, output_args=[])

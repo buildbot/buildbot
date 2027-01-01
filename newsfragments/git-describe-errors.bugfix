@@ -1,0 +1,1 @@
+The :bb:step:`Git` step with ``getDescription`` no longer ignores a lost worker connection or an unexpected error during ``git describe``.
