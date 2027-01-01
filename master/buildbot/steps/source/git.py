@@ -258,7 +258,7 @@ class Git(Source, GitStepMixin):
             return
         elif action == "clone":
             log.msg("No git repo present, making full clone")
-            yield self._fullCloneOrFallback(self.shallow)
+            yield self._fullCloneOrFallback()
         elif self.method == 'clean':
             yield self.clean()
         elif self.method == 'fresh':
@@ -275,7 +275,7 @@ class Git(Source, GitStepMixin):
             return
         elif action == "clone":
             log.msg("No git repo present, making full clone")
-            yield self._fullCloneOrFallback(shallowClone=self.shallow)
+            yield self._fullCloneOrFallback()
             return
 
         yield self._fetchOrFallback()
@@ -322,7 +322,7 @@ class Git(Source, GitStepMixin):
     @defer.inlineCallbacks
     def clobber(self) -> InlineCallbacksType[None]:
         yield self._doClobber()
-        res = yield self._fullClone(shallowClone=self.shallow)
+        res = yield self._fullClone()
         if res != RC_SUCCESS:
             raise buildstep.BuildStepFailed
 
@@ -334,7 +334,7 @@ class Git(Source, GitStepMixin):
             yield self._fetchOrFallback()
         else:
             yield self._doClobber()
-            yield self._fullCloneOrFallback(shallowClone=self.shallow)
+            yield self._fullCloneOrFallback()
         yield self._syncSubmodule()
         yield self._updateSubmodule()
         yield self._cleanSubmodule()
@@ -501,7 +501,8 @@ class Git(Source, GitStepMixin):
 
     @defer.inlineCallbacks
     def _fetch(
-        self, shallowClone: bool | int, abandonOnFailure: bool = True
+        self,
+        abandonOnFailure: bool = True,
     ) -> InlineCallbacksType[int | None]:
         res = yield self._ensurePartialCloneConfig(abandonOnFailure)
         if res != RC_SUCCESS:
@@ -526,8 +527,8 @@ class Git(Source, GitStepMixin):
 
         if fetch_required:
             command = ['fetch', '-f']
-            if shallowClone:
-                command += ['--depth', str(int(shallowClone))]
+            if self.shallow:
+                command += ['--depth', str(int(self.shallow))]
             if self.filters and self.supportsFilters:
                 for filter in self.filters:
                     command += ['--filter', filter]
@@ -576,14 +577,11 @@ class Git(Source, GitStepMixin):
 
         abandonOnFailure = not self.retryFetch and not self.clobberOnFailure
 
-        res = yield self._fetch(shallowClone=self.shallow, abandonOnFailure=abandonOnFailure)
+        res = yield self._fetch(abandonOnFailure=abandonOnFailure)
         if res == RC_SUCCESS:
             return res
         if self.retryFetch:
-            res = yield self._fetch(
-                shallowClone=self.shallow,
-                abandonOnFailure=not self.clobberOnFailure,
-            )
+            res = yield self._fetch(abandonOnFailure=not self.clobberOnFailure)
             if res == RC_SUCCESS:
                 return res
         if self.clobberOnFailure:
@@ -595,7 +593,7 @@ class Git(Source, GitStepMixin):
         raise buildstep.BuildStepFailed()
 
     @defer.inlineCallbacks
-    def _clone(self, shallowClone: bool | int) -> InlineCallbacksType[int | None]:
+    def _clone(self) -> InlineCallbacksType[int | None]:
         """Retry if clone failed"""
 
         command = ['clone']
@@ -612,8 +610,8 @@ class Git(Source, GitStepMixin):
                 command += ['--branch', self.branch]
         if no_checkout:
             command += ['--no-checkout']
-        if shallowClone:
-            command += ['--depth', str(int(shallowClone))]
+        if self.shallow:
+            command += ['--depth', str(int(self.shallow))]
         if self.reference:
             command += ['--reference', self.reference]
         if self.origin:
@@ -636,10 +634,10 @@ class Git(Source, GitStepMixin):
         else:
             abandonOnFailure = True
         # If it's a shallow clone abort build step
-        res = yield self._dovccmd(command, abandonOnFailure=(abandonOnFailure and shallowClone))  # type: ignore[arg-type]
+        res = yield self._dovccmd(command, abandonOnFailure=abandonOnFailure and bool(self.shallow))
 
         if switchToBranch:
-            res = yield self._fetch(shallowClone=shallowClone)
+            res = yield self._fetch()
         elif use_sparse and res == RC_SUCCESS:
             # Clone used --no-checkout; configure sparse paths then materialize HEAD.
             yield self._sparse_checkout()
@@ -660,25 +658,28 @@ class Git(Source, GitStepMixin):
 
                 df: defer.Deferred[Any] = defer.Deferred()
                 df.addCallback(lambda _: self._doClobber())
-                df.addCallback(lambda _: self._clone(shallowClone))
+                df.addCallback(lambda _: self._clone())
                 reactor.callLater(delay, df.callback, None)  # type: ignore[attr-defined]
                 res = yield df
 
         return res
 
     @defer.inlineCallbacks
-    def _fullClone(self, shallowClone: bool | int = False) -> InlineCallbacksType[int | None]:
+    def _fullClone(self) -> InlineCallbacksType[int | None]:
         """Perform full clone and checkout to the revision if specified
         In the case of shallow clones if any of the step fail abort whole build step.
         """
-        res = yield self._clone(shallowClone)
+        res = yield self._clone()
         if res != RC_SUCCESS:
             return res
 
         # If revision specified checkout that revision.
         # Skip when sparse checkout already checked out the revision in _clone.
         if self.revision and not self._should_sparse_checkout():
-            res = yield self._dovccmd(['checkout', '-f', self.revision], shallowClone)  # type: ignore[arg-type]
+            res = yield self._dovccmd(
+                ['checkout', '-f', self.revision],
+                abandonOnFailure=bool(self.shallow),
+            )
             # the submodule update below would otherwise overwrite the failure
             if res != RC_SUCCESS:
                 return res
@@ -689,19 +690,19 @@ class Git(Source, GitStepMixin):
             cmdArgs = ["submodule", "update", "--init", "--recursive"]
             if self.remoteSubmodules:
                 cmdArgs.append("--remote")
-            if shallowClone:
-                cmdArgs.extend(["--depth", str(int(shallowClone))])
-            res = yield self._dovccmd(cmdArgs, shallowClone)  # type: ignore[arg-type]
+            if self.shallow:
+                cmdArgs.extend(["--depth", str(int(self.shallow))])
+            res = yield self._dovccmd(cmdArgs, abandonOnFailure=bool(self.shallow))
 
         return res
 
     @defer.inlineCallbacks
-    def _fullCloneOrFallback(self, shallowClone: bool | int) -> InlineCallbacksType[int | None]:
+    def _fullCloneOrFallback(self) -> InlineCallbacksType[int | None]:
         """Wrapper for _fullClone(). In the case of failure, if clobberOnFailure
         is set to True remove the build directory and try a full clone again.
         """
 
-        res = yield self._fullClone(shallowClone)
+        res = yield self._fullClone()
         if res != RC_SUCCESS:
             if not self.clobberOnFailure:
                 raise buildstep.BuildStepFailed()
