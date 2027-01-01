@@ -1290,17 +1290,13 @@ class Model(base.DBConnectorComponent):
     async def _check_revision_known(self) -> None:
         # raise outside of the thread, because the pool logs a traceback for exceptions
         def thd(conn: sa.engine.Connection) -> str | None:
-            context = alembic.runtime.migration.MigrationContext.configure(conn)
-            current_rev = context.get_current_revision()
+            return alembic.runtime.migration.MigrationContext.configure(conn).get_current_revision()
 
-            known_revs = {s.revision for s in self.alembic_get_scripts().walk_revisions()}
-            return None if current_rev in known_revs else current_rev
-
-        unknown_rev = await self.db.pool.do(thd)
-        if unknown_rev is not None:
-            raise DowngradeNotSupportedError(
-                unknown_rev, self.alembic_get_scripts().get_current_head()
-            )
+        current_rev = await self.db.pool.do(thd)
+        scripts = self.alembic_get_scripts()
+        known_revs = {s.revision for s in scripts.walk_revisions()}
+        if current_rev is not None and current_rev not in known_revs:
+            raise DowngradeNotSupportedError(current_rev, scripts.get_current_head())
 
     # returns a Deferred that returns None
     def create(self) -> defer.Deferred[None]:
