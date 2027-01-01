@@ -463,7 +463,7 @@ class BitbucketAuth(OAuth2Auth):
             if email.get('is_primary', False):
                 user['email'] = email['email']
                 break
-        orgs = self.get(c, '/user/workspaces?role=member')
+        orgs = self.get(c, '/user/workspaces')
         return {
             "full_name": user['display_name'],
             "email": user['email'],
