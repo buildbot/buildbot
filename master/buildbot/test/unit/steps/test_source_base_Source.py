@@ -15,17 +15,26 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
+from parameterized import parameterized
 from twisted.trial import unittest
 
+from buildbot.process import remotetransfer
 from buildbot.process import results
 from buildbot.steps.source import Source
 from buildbot.test.reactor import TestReactorMixin
+from buildbot.test.steps import ExpectDownloadFile
+from buildbot.test.steps import ExpectRemoteRef
+from buildbot.test.steps import ExpectRmdir
+from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import TestBuildStepMixin
 from buildbot.test.util import sourcesteps
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -36,6 +45,14 @@ if TYPE_CHECKING:
 class OldStyleSourceStep(Source):
     def startVC(self) -> None:
         self.finished(results.SUCCESS)  # type: ignore[attr-defined]
+
+
+class PatchOnlySource(Source):
+    @async_to_deferred
+    async def run_vc(self, branch: str | None, revision: str | None, patch: Any) -> int:
+        self.stdio_log = await self.addLogForRemoteCommands('stdio')
+        await self.patch(patch)
+        return results.SUCCESS
 
 
 class TestSource(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCase):
@@ -99,6 +116,53 @@ class TestSource(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCas
         self.assertEqual(
             step.run_vc.mock.call_args, (('other-branch', 'revision', (1, b'patch\xf8')), {})
         )
+
+    @parameterized.expand([
+        ('subdir', 'sub', 'wkdir/sub'),
+        ('source_root', '.', 'wkdir'),
+        ('parent', '..', 'wkdir'),
+        ('parent_of_subdir', 'sub/../other', 'wkdir'),
+        ('sibling', '../other', 'wkdir'),
+        ('sibling_same_prefix', '../wkdir2', 'wkdir'),
+        ('master_directory', '../../{master_dir.name}/wkdir/sub', 'wkdir'),
+        ('absolute', '{master_dir}/wkdir/sub', 'wkdir'),
+    ])
+    async def test_patch_root(self, _name: str, root: str, patch_workdir: str) -> None:
+        # the fake worker uses posix paths: drop the drive when the master runs on Windows
+        master_dir = PurePosixPath('/', *Path.cwd().parts[1:])
+        root = root.format(master_dir=master_dir)
+        self.setup_step(PatchOnlySource(), patch=(1, 'patch', root))
+        self.expect_commands(
+            *(
+                ExpectDownloadFile(
+                    blocksize=32768,
+                    maxsize=None,
+                    reader=ExpectRemoteRef(remotetransfer.StringFileReader),
+                    workerdest=workerdest,
+                    workdir=workdir,
+                    mode=None,
+                ).exit(0)
+                for workerdest, workdir in (
+                    ('.buildbot-diff', patch_workdir),
+                    ('.buildbot-patched', 'wkdir'),
+                )
+            ),
+            ExpectShell(
+                workdir=patch_workdir,
+                command=[
+                    'patch',
+                    '-p1',
+                    '--remove-empty-files',
+                    '--force',
+                    '--forward',
+                    '-i',
+                    '.buildbot-diff',
+                ],
+            ).exit(0),
+            ExpectRmdir(dir=f'{patch_workdir}/.buildbot-diff', log_environ=True).exit(0),
+        )
+        self.expect_outcome(result=results.SUCCESS)
+        await self.run_step()
 
     def test_start_alwaysUseLatest_False_no_branch(self) -> None:
         step = self.setup_step(Source())

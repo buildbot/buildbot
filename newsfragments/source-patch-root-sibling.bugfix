@@ -1,0 +1,1 @@
+Source steps no longer apply a patch outside the source directory for some patch roots, such as ``../build2`` when the source directory is ``build``. The patch root must be a relative path without ``..``.

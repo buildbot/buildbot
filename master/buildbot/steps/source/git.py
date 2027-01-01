@@ -220,6 +220,13 @@ class Git(Source, GitStepMixin):
 
             if patched:
                 yield self._dovccmd(['clean', '-f', '-f', '-d', '-x'])
+                if self.submodules:
+                    yield self._dovccmd([
+                        'submodule',
+                        'foreach',
+                        '--recursive',
+                        'git clean -f -f -d -x',
+                    ])
 
             yield self._git_auth.download_auth_files_if_needed(auth_workdir)
 

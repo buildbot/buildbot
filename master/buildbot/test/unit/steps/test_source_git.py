@@ -1970,6 +1970,62 @@ class TestGit(
         )
         return self.run_step()
 
+    async def test_mode_incremental_patch_root(self) -> None:
+        self.setup_step(
+            self.stepClass(repourl='http://github.com/buildbot/buildbot.git', mode='incremental'),
+            patch=(1, 'patch', 'subdir'),
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'FETCH_HEAD']).exit(0),
+            ExpectDownloadFile(
+                blocksize=32768,
+                maxsize=None,
+                reader=ExpectRemoteRef(remotetransfer.StringFileReader),
+                workerdest='.buildbot-diff',
+                workdir='wkdir/subdir',
+                mode=None,
+            ).exit(0),
+            ExpectDownloadFile(
+                blocksize=32768,
+                maxsize=None,
+                reader=ExpectRemoteRef(remotetransfer.StringFileReader),
+                workerdest='.buildbot-patched',
+                workdir='wkdir',
+                mode=None,
+            ).exit(0),
+            ExpectShell(workdir='wkdir/subdir', command=['git', 'update-index', '--refresh']).exit(
+                0
+            ),
+            ExpectShell(
+                workdir='wkdir/subdir',
+                command=['git', 'apply', '--index', '-p', '1'],
+                initial_stdin='patch',
+            ).exit(0),
+            ExpectRmdir(dir='wkdir/subdir/.buildbot-diff', log_environ=True).exit(0),
+            ExpectShell(workdir='wkdir/subdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        await self.run_step()
+
     def test_mode_full_clean_patch_worker_2_16(self) -> defer.Deferred[None]:
         self.setup_build(worker_version={'*': '2.16'})
         self.setup_step(
