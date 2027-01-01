@@ -102,6 +102,7 @@ class TestRemoveWorkerFileSecretCommand30(TestBuildStepMixin, TestReactorMixin, 
                 (os.path.join(self.temp_path, "pathB"), "somethingmore"),
             ]),
         )
+        self.change_worker_system(os.name)
 
         self.expect_commands(
             ExpectRmdir(
@@ -142,6 +143,7 @@ class TestRemoveFileSecretToWorkerCommand(
                 (os.path.join(self.temp_path, "pathB"), "somethingmore"),
             ])
         )
+        self.change_worker_system(os.name)
         self.expect_commands(
             ExpectRmfile(path=os.path.join(self.temp_path, "pathA"), log_environ=False).exit(0),
             ExpectRmfile(path=os.path.join(self.temp_path, "pathB"), log_environ=False).exit(0),
