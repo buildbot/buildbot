@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Callable
 from typing import Literal
 from typing import cast
 
@@ -56,43 +57,55 @@ DISALLOW_TRANSPORTS_CONFIG = [
     for protocol in ('', 'file.', 'git.', 'http.', 'https.', 'ssh.')
     for arg in ('-c', f'protocol.{protocol}allow=never')
 ]
+_FULL_METHODS = ('clean', 'fresh', 'clobber', 'copy')
 
 
-def isTrueOrIsExactlyZero(v: Any) -> bool:
-    # nonzero values are true...
-    if v:
-        return True
-
-    # ... and True for the number zero, but we have to
-    # explicitly guard against v==False, since
-    # isinstance(False, int) is surprisingly True
-    if isinstance(v, int) and v is not False:
-        return True
-
-    # all other false-ish values are false
-    return False
+def _flag_if_truthy(flag_name: str, value: Any) -> list[str]:
+    if value:
+        return [f"--{flag_name}"]
+    return []
 
 
-git_describe_flags = [
+def _flag_or_option(flag_name: str, value: Any) -> list[str]:
+    if value is True or value == '':
+        return [f"--{flag_name}"]
+    if value:
+        return [f"--{flag_name}={value}"]
+    return []
+
+
+def _parameter(flag_name: str, value: Any) -> list[str]:
+    if value:
+        return [f"--{flag_name}", value]
+    return []
+
+
+def _parameter_equal(flag_name: str, value: Any) -> list[str]:
+    # 0 is a valid number, but False disables the option
+    if value or (isinstance(value, int) and value is not False):
+        return [f"--{flag_name}={value}"]
+    return []
+
+
+_GIT_DESCRIBE_FLAGS: dict[str, Callable[[str, Any], list[str]]] = {
     # on or off
-    ('all', lambda v: ['--all'] if v else None),
-    ('always', lambda v: ['--always'] if v else None),
-    ('contains', lambda v: ['--contains'] if v else None),
-    ('debug', lambda v: ['--debug'] if v else None),
-    ('long', lambda v: ['--long'] if v else None),
-    ('exact-match', lambda v: ['--exact-match'] if v else None),
-    ('tags', lambda v: ['--tags'] if v else None),
-    ('first-parent', lambda v: ['--first-parent'] if v else None),
+    'all': _flag_if_truthy,
+    'always': _flag_if_truthy,
+    'contains': _flag_if_truthy,
+    'debug': _flag_if_truthy,
+    'long': _flag_if_truthy,
+    'exact-match': _flag_if_truthy,
+    'tags': _flag_if_truthy,
+    'first-parent': _flag_if_truthy,
     # string parameter
-    ('match', lambda v: ['--match', v] if v else None),
-    ('exclude', lambda v: ['--exclude', v] if v else None),
+    'match': _parameter,
+    'exclude': _parameter,
     # numeric parameter
-    ('abbrev', lambda v: [f'--abbrev={v}'] if isTrueOrIsExactlyZero(v) else None),
-    ('candidates', lambda v: [f'--candidates={v}'] if isTrueOrIsExactlyZero(v) else None),
+    'abbrev': _parameter_equal,
+    'candidates': _parameter_equal,
     # optional string parameter
-    ('dirty', lambda v: ['--dirty'] if (v is True or v == '') else None),
-    ('dirty', lambda v: [f'--dirty={v}'] if (v and v is not True) else None),
-]
+    'dirty': _flag_or_option,
+}
 
 
 class Git(Source, GitStepMixin):
@@ -168,24 +181,19 @@ class Git(Source, GitStepMixin):
             git_credentials,
         )
 
+        self._validate_config()
+
+    def _validate_config(self) -> None:
         if isinstance(self.mode, str):
             if not self._hasAttrGroupMember('mode', self.mode):
                 bbconfig.error(
                     f"Git: mode must be {' or '.join(self._listAttrGroupMembers('mode'))}"
                 )
             if isinstance(self.method, str):
-                if self.mode == 'full' and self.method not in [
-                    'clean',
-                    'fresh',
-                    'clobber',
-                    'copy',
-                    None,
-                ]:
+                if self.mode == 'full' and self.method not in _FULL_METHODS:
                     bbconfig.error("Git: invalid method for mode 'full'.")
-                if self.shallow and (self.mode != 'full' or self.method != 'clobber'):
-                    bbconfig.error(
-                        "Git: in mode 'full' shallow only possible with method 'clobber'."
-                    )
+        if self.filters is not None and not isinstance(self.filters, (list, tuple)):
+            bbconfig.error("Git: filters must be a list.")
         if self.sparse_checkout is not None and (
             not isinstance(self.sparse_checkout, (list, tuple))
             or not self.sparse_checkout
@@ -194,6 +202,10 @@ class Git(Source, GitStepMixin):
             bbconfig.error("Git: sparse_checkout must be a non-empty list of paths.")
         if not isinstance(self.getDescription, (bool, dict)):
             bbconfig.error("Git: getDescription must be a boolean or a dict.")
+        if isinstance(self.getDescription, dict):
+            unknown_keys = sorted(map(str, self.getDescription.keys() - _GIT_DESCRIBE_FLAGS.keys()))
+            if unknown_keys:
+                bbconfig.error(f"Git: unknown getDescription keys: {', '.join(unknown_keys)}")
 
     @defer.inlineCallbacks
     def run_vc(
@@ -214,12 +226,7 @@ class Git(Source, GitStepMixin):
             if not gitInstalled:
                 raise WorkerSetupError("git is not installed on worker")
 
-            if self.sparse_checkout and not self.supports_sparse_checkout:
-                msg = (
-                    "Git versions < 2.35.0 don't support sparse-checkout; ignoring sparse_checkout"
-                )
-                twlog.warn(msg)
-                yield self.stdio_log.addHeader(msg + "\n")
+            yield self._warn_ignored_options()
 
             patched = yield self.sourcedirIsPatched()
 
@@ -243,6 +250,17 @@ class Git(Source, GitStepMixin):
             return SUCCESS
         finally:
             yield self._git_auth.remove_auth_files_if_needed(auth_workdir)
+
+    async def _warn_ignored_options(self) -> None:
+        for name, is_set, supported, version in [
+            ('progress', self._progress, self.supportsProgress, '1.7.2'),
+            ('filters', self.filters, self.supportsFilters, '2.27.0'),
+            ('sparse_checkout', self.sparse_checkout, self.supports_sparse_checkout, '2.35.0'),
+        ]:
+            if is_set and not supported:
+                msg = f"Git versions < {version} don't support {name}; ignoring it"
+                twlog.warn(msg)
+                await self.stdio_log.addHeader(msg + "\n")
 
     @defer.inlineCallbacks
     def mode_full(self) -> InlineCallbacksType[None]:
@@ -381,11 +399,8 @@ class Git(Source, GitStepMixin):
 
         cmd = ['describe']
         if isinstance(self.getDescription, dict):
-            for flag_name, flag_func in git_describe_flags:
-                flag_val = self.getDescription.get(flag_name, None)
-                flag_args = flag_func(flag_val)
-                if flag_args:
-                    cmd.extend(flag_args)
+            for flag_name, flag_func in _GIT_DESCRIBE_FLAGS.items():
+                cmd.extend(flag_func(flag_name, self.getDescription.get(flag_name)))
         # 'git describe' takes a commitish as an argument for all options
         # *except* --dirty
         if not any(arg.startswith('--dirty') for arg in cmd):
@@ -492,6 +507,19 @@ class Git(Source, GitStepMixin):
                 abandonOnFailure=False,
             )
 
+    def _download_options(self) -> list[str]:
+        """The options that git clone and git fetch share."""
+        options = []
+        if self.shallow:
+            options += ['--depth', str(int(self.shallow))]
+        if self.filters and self.supportsFilters:
+            for filter in self.filters:
+                options += ['--filter', filter]
+        # without output, a long download can be killed by the step timeout
+        if self._progress and self.supportsProgress:
+            options.append('--progress')
+        return options
+
     @defer.inlineCallbacks
     def _fetch(
         self,
@@ -520,24 +548,9 @@ class Git(Source, GitStepMixin):
 
         if fetch_required:
             command = ['fetch', '-f']
-            if self.shallow:
-                command += ['--depth', str(int(self.shallow))]
-            if self.filters and self.supportsFilters:
-                for filter in self.filters:
-                    command += ['--filter', filter]
             if self.tags:
                 command.append("--tags")
-
-            # If the 'progress' option is set, tell git fetch to output
-            # progress information to the log. This can solve issues with
-            # long fetches killed due to lack of output, but only works
-            # with Git 1.7.2 or later.
-            if self._progress:
-                if self.supportsProgress:
-                    command.append('--progress')
-                else:
-                    log.msg("Git versions < 1.7.2 don't support progress")
-
+            command += self._download_options()
             # '--' keeps a repository or branch that starts with '-' from being parsed as an
             # option such as --upload-pack, which would run a command on the worker.
             command += ['--', self.repourl, self.branch]
@@ -603,25 +616,12 @@ class Git(Source, GitStepMixin):
                 command += ['--branch', self.branch]
         if no_checkout:
             command += ['--no-checkout']
-        if self.shallow:
-            command += ['--depth', str(int(self.shallow))]
         if self.reference:
             command += ['--reference', self.reference]
         if self.origin:
             command += ['--origin', self.origin]
-        if self.filters:
-            if self.supportsFilters:
-                for filter in self.filters:
-                    command += ['--filter', filter]
-            else:
-                log.msg("Git versions < 2.27.0 don't support filters on clone")
-        command += [self.repourl, '.']
+        command += [self.repourl, '.', *self._download_options()]
 
-        if self._progress:
-            if self.supportsProgress:
-                command.append('--progress')
-            else:
-                log.msg("Git versions < 1.7.2 don't support progress")
         if self.retry:
             abandonOnFailure = self.retry[1] <= 0
         else:
@@ -728,6 +728,8 @@ class Git(Source, GitStepMixin):
                 vccmd.extend(["--checkout"])
             if self.remoteSubmodules:
                 vccmd.extend(["--remote"])
+            if self.shallow:
+                vccmd.extend(["--depth", str(int(self.shallow))])
 
             rc = yield self._dovccmd(vccmd)
         return rc

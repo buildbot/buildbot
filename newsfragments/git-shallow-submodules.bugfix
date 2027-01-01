@@ -1,0 +1,1 @@
+Fixed the :bb:step:`Git` step with ``shallow`` and ``submodules=True`` fetching the full history of submodules when updating an existing checkout.

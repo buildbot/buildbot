@@ -1,0 +1,1 @@
+:bb:step:`Git` now says in the step log when the worker's Git is too old for the ``filters`` or ``progress`` options and ignores them.
