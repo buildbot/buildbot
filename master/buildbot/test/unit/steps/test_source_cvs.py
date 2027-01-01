@@ -655,7 +655,7 @@ class TestCVS(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCase):
 
         self.expect_outcome(result=SUCCESS)
         self.expect_property('got_revision', '2012-09-09 12:00:39 +0000', 'CVS')
-        return self.run_step()
+        return self.run_retried_step(2)
 
     def test_mode_full_copy(self) -> defer.Deferred[None]:
         step = cvs.CVS(

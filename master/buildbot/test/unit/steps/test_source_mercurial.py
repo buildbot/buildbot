@@ -534,7 +534,7 @@ class TestMercurial(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.Test
             .exit(0),
         )
         self.expect_outcome(result=SUCCESS)
-        return self.run_step()
+        return self.run_retried_step(2)
 
     def test_mode_incremental_no_existing_repo_dirname(self) -> defer.Deferred[None]:
         self.setup_step(

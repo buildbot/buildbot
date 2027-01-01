@@ -20,10 +20,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from typing import Any
-from typing import cast
 
 from twisted.internet import defer
-from twisted.internet import reactor
 from twisted.python import log
 
 from buildbot.config import ConfigErrors
@@ -34,8 +32,6 @@ from buildbot.process.results import SUCCESS
 from buildbot.steps.source.base import Source
 
 if TYPE_CHECKING:
-    from twisted.internet.interfaces import IReactorTime
-
     from buildbot.util.twisted import InlineCallbacksType
 
 
@@ -99,7 +95,7 @@ class Monotone(Source):
                 raise WorkerSetupError("Monotone is not installed on worker")
 
             yield self._checkDb()
-            yield self._retryPull()
+            yield self._retry_checkout(self._pull)
 
             # If we're not throwing away the workdir, check if it's
             # somehow patched or modified and revert.
@@ -246,35 +242,13 @@ class Monotone(Source):
         command.extend(['--branch', self.branch])  # type: ignore[list-item]
         return self._dovccmd(command, workdir=self.workdir, abandonOnFailure=abandonOnFailure)
 
-    def _pull(self, abandonOnFailure: bool = False) -> defer.Deferred[Any]:
+    def _pull(self) -> defer.Deferred[Any]:
         command = ['mtn', 'pull', self.sourcedata, '--db', self.database]
         if self.progress:
             command.extend(['--ticker=dot'])
         else:
             command.extend(['--ticker=none'])
-        d = self._dovccmd(command, workdir='.', abandonOnFailure=abandonOnFailure)
-        return d
-
-    @defer.inlineCallbacks
-    def _retryPull(self) -> InlineCallbacksType[Any]:
-        if self.retry:
-            abandonOnFailure = self.retry[1] <= 0
-        else:
-            abandonOnFailure = True
-
-        res = yield self._pull(abandonOnFailure)
-        if self.retry:
-            delay, repeats = self.retry
-            if self.stopped or res == 0 or repeats <= 0:
-                return res
-            else:
-                log.msg(f"Checkout failed, trying {repeats} more times after {delay} seconds")
-                self.retry = (delay, repeats - 1)
-                df: defer.Deferred[Any] = defer.Deferred()
-                df.addCallback(lambda _: self._retryPull())
-                cast("IReactorTime", reactor).callLater(delay, df.callback, None)
-                yield df
-        return None
+        return self._dovccmd(command, workdir='.', abandonOnFailure=False)
 
     @defer.inlineCallbacks
     def parseGotRevision(self) -> InlineCallbacksType[int]:

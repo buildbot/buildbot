@@ -412,7 +412,7 @@ class TestBzr(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCase):
         )
         self.expect_outcome(result=SUCCESS)
         self.expect_property('got_revision', '100', 'Bzr')
-        return self.run_step()
+        return self.run_retried_step(2)
 
     def test_mode_full_clobber_revision(self) -> defer.Deferred[None]:
         self.setup_step(

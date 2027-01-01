@@ -19,6 +19,7 @@ from typing import Any
 from unittest import mock
 
 from buildbot.test.steps import TestBuildStepMixin
+from buildbot.util.twisted import async_to_deferred
 
 
 class SourceStepMixin(TestBuildStepMixin):
@@ -57,3 +58,15 @@ class SourceStepMixin(TestBuildStepMixin):
         ss.changes = []
         self.build.getSourceStamp = lambda x=None: ss  # type: ignore[method-assign,misc]
         return step
+
+    @async_to_deferred
+    async def run_retried_step(self, repeats: int) -> None:
+        """
+        Run a step set up with C{retry=(0, repeats)} whose first checkout fails, and check that
+        its log announces the retry.
+        """
+        await self.run_step()
+        self.assertIn(
+            f'Checkout failed, trying {repeats} more times after 0 seconds\n',
+            self.get_nth_step(0).logs['stdio'].header,  # type: ignore[attr-defined]
+        )

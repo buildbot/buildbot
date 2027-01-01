@@ -256,7 +256,7 @@ class TestDarcs(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCase
         )
         self.expect_outcome(result=SUCCESS)
         self.expect_property('got_revision', 'Tue Aug 20 09:18:41 IST 2013 abc@gmail.com', 'Darcs')
-        return self.run_step()
+        return self.run_retried_step(2)
 
     async def test_mode_full_clobber_retry_successful_clone(self) -> None:
         self.setup_step(
