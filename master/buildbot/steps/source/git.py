@@ -728,6 +728,8 @@ class Git(Source, GitStepMixin):
                 vccmd.extend(["--checkout"])
             if self.remoteSubmodules:
                 vccmd.extend(["--remote"])
+            if self.shallow:
+                vccmd.extend(["--depth", str(int(self.shallow))])
 
             rc = yield self._dovccmd(vccmd)
         return rc
