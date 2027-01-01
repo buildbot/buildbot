@@ -519,7 +519,9 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
                         {'email': 'bar@foo', 'is_primary': True},
                     ]
                 },  # /user/emails
-                {"values": [{'slug': 'hello'}, {'slug': 'grp'}]},  # /workspaces?role=member
+                {
+                    "values": [{'workspace': {'slug': 'hello'}}, {'workspace': {'slug': 'grp'}}]
+                },  # /user/workspaces
             ]
         )
         res = await auth.verifyCode("code!")
@@ -532,6 +534,13 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             },
             res,
         )
+        self.assertEqual(
+            [call.args[1] for call in auth.get.call_args_list],
+            ['/user', '/user/emails', '/user/workspaces'],
+        )
+        session = auth.get.call_args.args[0]
+        self.assertEqual(session.headers['Authorization'], 'Bearer TOK3N')
+        self.assertNotIn('access_token', session.params)
 
     async def test_loginResource(self) -> None:
         auth = await self.setup_github_auth()
