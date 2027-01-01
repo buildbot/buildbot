@@ -57,6 +57,7 @@ DISALLOW_TRANSPORTS_CONFIG = [
     for protocol in ('', 'file.', 'git.', 'http.', 'https.', 'ssh.')
     for arg in ('-c', f'protocol.{protocol}allow=never')
 ]
+_FULL_METHODS = ('clean', 'fresh', 'clobber', 'copy')
 
 
 def _flag_if_truthy(flag_name: str, value: Any) -> list[str]:
@@ -180,19 +181,16 @@ class Git(Source, GitStepMixin):
             git_credentials,
         )
 
+        self._validate_config()
+
+    def _validate_config(self) -> None:
         if isinstance(self.mode, str):
             if not self._hasAttrGroupMember('mode', self.mode):
                 bbconfig.error(
                     f"Git: mode must be {' or '.join(self._listAttrGroupMembers('mode'))}"
                 )
             if isinstance(self.method, str):
-                if self.mode == 'full' and self.method not in [
-                    'clean',
-                    'fresh',
-                    'clobber',
-                    'copy',
-                    None,
-                ]:
+                if self.mode == 'full' and self.method not in _FULL_METHODS:
                     bbconfig.error("Git: invalid method for mode 'full'.")
                 if self.shallow and (self.mode != 'full' or self.method != 'clobber'):
                     bbconfig.error(
