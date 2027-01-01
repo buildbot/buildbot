@@ -4931,15 +4931,17 @@ class TestGit(
         self.setup_getDescription_test(setup_args={'debug': False}, output_args=[])
         return self.run_step()
 
-    def test_getDescription_long(self) -> None:
+    def test_getDescription_long(self) -> defer.Deferred[None]:
         self.setup_getDescription_test(setup_args={'long': True}, output_args=['--long'])
+        return self.run_step()
 
     def test_getDescription_long_false(self) -> defer.Deferred[None]:
         self.setup_getDescription_test(setup_args={'long': False}, output_args=[])
         return self.run_step()
 
-    def test_getDescription_always(self) -> None:
+    def test_getDescription_always(self) -> defer.Deferred[None]:
         self.setup_getDescription_test(setup_args={'always': True}, output_args=['--always'])
+        return self.run_step()
 
     def test_getDescription_always_false(self) -> defer.Deferred[None]:
         self.setup_getDescription_test(setup_args={'always': False}, output_args=[])
