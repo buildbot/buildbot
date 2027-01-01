@@ -2,7 +2,7 @@
 requires = [
     "hatchling>=1.27",
     "hatch-vcs>=0.5",
-    "hatch-jupyter-builder>=0.9.1",
+    "hatch-jupyter-builder>=0.10.0",
 ]
 build-backend = "hatchling.build"
 
