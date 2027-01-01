@@ -1,0 +1,2 @@
+``GoogleAuth``, ``GitLabAuth`` and custom subclasses of ``OAuth2Auth`` now send the access token in the ``Authorization: Bearer`` header instead of the ``access_token`` query parameter, which could end up in the logs.
+Subclasses whose provider only accepts the query parameter need to override ``createSessionFromToken``.
