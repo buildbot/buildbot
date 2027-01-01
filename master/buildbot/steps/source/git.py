@@ -96,6 +96,7 @@ git_describe_flags = [
 
 class Git(Source, GitStepMixin):
     name = 'git'
+    branch: str
     stdio_log: StreamLog
     renderables = ["repourl", "reference", "branch", "codebase", "mode", "method", "origin"]
 
@@ -545,7 +546,7 @@ class Git(Source, GitStepMixin):
 
             # '--' keeps a repository or branch that starts with '-' from being parsed as an
             # option such as --upload-pack, which would run a command on the worker.
-            command += ['--', self.repourl, self.branch]  # type: ignore[list-item]
+            command += ['--', self.repourl, self.branch]
             res = yield self._dovccmd(command, abandonOnFailure=abandonOnFailure)
             if res != RC_SUCCESS:
                 return res
@@ -562,7 +563,7 @@ class Git(Source, GitStepMixin):
         # Rename the branch if needed.
         if res == RC_SUCCESS and self.branch != 'HEAD':
             # Ignore errors
-            yield self._dovccmd(['checkout', '-B', self.branch], abandonOnFailure=False)  # type: ignore[list-item]
+            yield self._dovccmd(['checkout', '-B', self.branch], abandonOnFailure=False)
 
         return res
 
@@ -603,13 +604,13 @@ class Git(Source, GitStepMixin):
         use_sparse = self._should_sparse_checkout()
         no_checkout = use_sparse
         if self.supportsBranch and self.branch != 'HEAD':
-            if self.branch.startswith('refs/'):  # type: ignore[union-attr]
+            if self.branch.startswith('refs/'):
                 # we can't choose this branch from 'git clone' directly; we
                 # must do so after the clone
                 no_checkout = True
             else:
                 switchToBranch = False
-                command += ['--branch', self.branch]  # type: ignore[list-item]
+                command += ['--branch', self.branch]
         if no_checkout:
             command += ['--no-checkout']
         if shallowClone:
@@ -647,7 +648,7 @@ class Git(Source, GitStepMixin):
             res = yield self._dovccmd(['checkout', '-f', rev])
             if res == RC_SUCCESS and self.branch != 'HEAD':
                 yield self._dovccmd(
-                    ['checkout', '-B', self.branch],  # type: ignore[list-item]
+                    ['checkout', '-B', self.branch],
                     abandonOnFailure=False,
                 )
 
