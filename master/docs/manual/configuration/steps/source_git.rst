@@ -76,6 +76,8 @@ The Git step takes the following arguments:
    Combined with ``filters`` (for example ``['blob:none']``), this can download only the selected directory tree.
    If the option is later removed, Buildbot disables the sparse checkout it configured.
    If sparse checkout was set up outside of Buildbot, it is left untouched.
+   If configuring the sparse checkout fails in an existing repository, Buildbot handles this like a failed fetch.
+   Git may reject a path that is not a directory there, but accept it in a new clone: with ``clobberOnFailure``, such a path causes a new clone on every build.
    This requires git version 2.35 or higher.
    See `Git's sparse-checkout documentation <https://git-scm.com/docs/git-sparse-checkout/2.37.0>`_
 
