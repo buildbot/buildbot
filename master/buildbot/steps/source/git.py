@@ -507,6 +507,19 @@ class Git(Source, GitStepMixin):
                 abandonOnFailure=False,
             )
 
+    def _download_options(self) -> list[str]:
+        """The options that git clone and git fetch share."""
+        options = []
+        if self.shallow:
+            options += ['--depth', str(int(self.shallow))]
+        if self.filters and self.supportsFilters:
+            for filter in self.filters:
+                options += ['--filter', filter]
+        # without output, a long download can be killed by the step timeout
+        if self._progress and self.supportsProgress:
+            options.append('--progress')
+        return options
+
     @defer.inlineCallbacks
     def _fetch(
         self,
@@ -535,21 +548,9 @@ class Git(Source, GitStepMixin):
 
         if fetch_required:
             command = ['fetch', '-f']
-            if self.shallow:
-                command += ['--depth', str(int(self.shallow))]
-            if self.filters and self.supportsFilters:
-                for filter in self.filters:
-                    command += ['--filter', filter]
             if self.tags:
                 command.append("--tags")
-
-            # If the 'progress' option is set, tell git fetch to output
-            # progress information to the log. This can solve issues with
-            # long fetches killed due to lack of output, but only works
-            # with Git 1.7.2 or later.
-            if self._progress and self.supportsProgress:
-                command.append('--progress')
-
+            command += self._download_options()
             # '--' keeps a repository or branch that starts with '-' from being parsed as an
             # option such as --upload-pack, which would run a command on the worker.
             command += ['--', self.repourl, self.branch]
@@ -615,19 +616,12 @@ class Git(Source, GitStepMixin):
                 command += ['--branch', self.branch]
         if no_checkout:
             command += ['--no-checkout']
-        if self.shallow:
-            command += ['--depth', str(int(self.shallow))]
         if self.reference:
             command += ['--reference', self.reference]
         if self.origin:
             command += ['--origin', self.origin]
-        if self.filters and self.supportsFilters:
-            for filter in self.filters:
-                command += ['--filter', filter]
-        command += [self.repourl, '.']
+        command += [self.repourl, '.', *self._download_options()]
 
-        if self._progress and self.supportsProgress:
-            command.append('--progress')
         if self.retry:
             abandonOnFailure = self.retry[1] <= 0
         else:
