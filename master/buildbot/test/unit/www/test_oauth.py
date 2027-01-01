@@ -300,6 +300,14 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             res,
         )
 
+    async def test_session_sends_token_in_header(self) -> None:
+        auth = await self.setup_google_auth()
+        session = auth.createSessionFromToken({'access_token': 'TOK3N'})
+        request = session.prepare_request(requests.Request('GET', 'https://api.test/userinfo'))
+        self.assertEqual(request.url, 'https://api.test/userinfo')
+        self.assertEqual(request.headers['Authorization'], 'Bearer TOK3N')
+        self.assertEqual(request.headers['User-Agent'], f'buildbot/{buildbot.version}')
+
     async def test_GithubVerifyCode(self) -> None:
         auth = await self.setup_github_auth()
 
@@ -311,7 +319,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             test.assertEqual(
                 self.headers,
                 {
-                    'Authorization': 'token TOK3N',
+                    'Authorization': 'Bearer TOK3N',
                     'User-Agent': f'buildbot/{buildbot.version}',
                 },
             )

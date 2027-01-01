@@ -153,8 +153,11 @@ class OAuth2Auth(auth.AuthBase):
             raise Error(503, msg)
 
     def createSessionFromToken(self, token: dict[str, Any]) -> requests.Session:
-        s: requests.Session = requests.Session()
-        s.params = {'access_token': token['access_token']}
+        s = requests.Session()
+        s.headers = {
+            'Authorization': 'Bearer ' + token['access_token'],
+            'User-Agent': f'buildbot/{buildbot.version}',
+        }
         s.verify = self.ssl_verify
         return s
 
@@ -340,15 +343,6 @@ class GitHubAuth(OAuth2Auth):
             "groups": [org['login'] for org in orgs],
         }
 
-    def createSessionFromToken(self, token: dict[str, Any]) -> requests.Session:
-        s = requests.Session()
-        s.headers = {
-            'Authorization': 'token ' + token['access_token'],
-            'User-Agent': f'buildbot/{buildbot.version}',
-        }
-        s.verify = self.ssl_verify
-        return s
-
     def getUserInfoFromOAuthClient_v4(self, c: requests.Session) -> dict[str, Any]:
         graphql_query = textwrap.dedent("""
             query {
@@ -471,12 +465,6 @@ class BitbucketAuth(OAuth2Auth):
             "groups": [org['workspace']['slug'] for org in orgs["values"]],
         }
 
-    def createSessionFromToken(self, token: dict[str, Any]) -> requests.Session:
-        s: requests.Session = requests.Session()
-        s.headers = {'Authorization': 'Bearer ' + token['access_token']}
-        s.verify = self.ssl_verify
-        return s
-
 
 class KeyCloakAuth(OAuth2Auth):
     name = "KeyCloak"
@@ -492,15 +480,6 @@ class KeyCloakAuth(OAuth2Auth):
         self.tokenUri = f"{uri}/realms/{realm}/protocol/openid-connect/token"
         self.resourceEndpoint = f"{uri}/realms/{realm}"
         super().__init__(client_id, client_secret, **kwargs)
-
-    def createSessionFromToken(self, token: dict[str, Any]) -> requests.Session:
-        s = requests.Session()
-        s.headers = {
-            'Authorization': 'Bearer ' + token['access_token'],
-            'User-Agent': f'buildbot/{buildbot.version}',
-        }
-        s.verify = self.ssl_verify
-        return s
 
     def getUserInfoFromOAuthClient(self, c: requests.Session) -> dict[str, Any]:
         user = self.get(c, "/protocol/openid-connect/userinfo")
