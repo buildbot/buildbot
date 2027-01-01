@@ -244,12 +244,11 @@ class Source(buildstep.BuildStep, CompositeStepMixin):
         # sourcedirIsPatched looks for the marker at the source root, not the patch root
         source_root = self.workdir
         if root:
-            workdir_root = self.build.path_module.join(self.workdir, root)
-            workdir_root_abspath = self.build.path_module.abspath(workdir_root)
-            workdir_abspath = self.build.path_module.abspath(self.workdir)
-
-            if workdir_root_abspath.startswith(workdir_abspath):
-                self.workdir = workdir_root
+            assert self.build.path_cls is not None
+            # only the worker can resolve "..", as the directory before it may be a symlink
+            root_path = self.build.path_cls(root)
+            if not root_path.anchor and '..' not in root_path.parts:
+                self.workdir = str(self.build.path_cls(self.workdir) / root_path)
 
         yield self.downloadFileContentToWorker('.buildbot-diff', diff)
         yield self.downloadFileContentToWorker(
