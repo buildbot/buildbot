@@ -5088,6 +5088,13 @@ class TestGit(
                 getDescription=["list"],  # type: ignore[arg-type]
             )
 
+    def test_config_get_description_unknown_keys(self) -> None:
+        with self.assertRaisesConfigError("Git: unknown getDescription keys: exact_match, tag"):
+            self.stepClass(
+                repourl="http://github.com/buildbot/buildbot.git",
+                getDescription={'tag': True, 'always': True, 'exact_match': False},
+            )
+
     def test_config_invalid_method_with_full(self) -> None:
         with self.assertRaisesConfigError("Git: invalid method for mode 'full'."):
             self.stepClass(

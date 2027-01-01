@@ -200,6 +200,10 @@ class Git(Source, GitStepMixin):
             bbconfig.error("Git: sparse_checkout must be a non-empty list of paths.")
         if not isinstance(self.getDescription, (bool, dict)):
             bbconfig.error("Git: getDescription must be a boolean or a dict.")
+        if isinstance(self.getDescription, dict):
+            unknown_keys = sorted(map(str, self.getDescription.keys() - _GIT_DESCRIBE_FLAGS.keys()))
+            if unknown_keys:
+                bbconfig.error(f"Git: unknown getDescription keys: {', '.join(unknown_keys)}")
 
     @defer.inlineCallbacks
     def run_vc(
