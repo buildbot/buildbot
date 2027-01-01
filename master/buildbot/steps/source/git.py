@@ -766,8 +766,10 @@ class Git(Source, GitStepMixin):
 
     async def _sourcedirIsUpdatable(self) -> Literal['update', 'clone', 'clobber']:
         if self.workerVersionIsOlderThan('listdir', '2.16'):
-            git_path = self.build.path_module.join(self.workdir, '.git')  # type: ignore[union-attr]
-            exists = await self.pathExists(git_path)
+            assert self.build is not None
+            assert self.build.path_cls is not None
+            git_path = self.build.path_cls(self.workdir) / '.git'
+            exists = await self.pathExists(str(git_path))
 
             if exists:
                 return "update"
