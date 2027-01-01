@@ -876,6 +876,40 @@ class WarningCountingShellCommand(
             """)
         return self.do_test_suppressions(step, None, stdout, 2, exp_warning_log)
 
+    async def test_suppressions_open_ended_line_range(self) -> None:
+        def warningExtractor(
+            step: shell.WarningCountingShellCommand, line: str, match: re.Match[str]
+        ) -> tuple[str, str | None, str]:
+            file, lineNo, text = line.split(':', 2)
+            return file, lineNo or None, text
+
+        supps = (
+            ("abc.c", ".*", 100, None),
+            ("def.c", ".*", None, 22),
+        )
+        step = shell.WarningCountingShellCommand(
+            command=['make'],
+            suppressionList=supps,
+            warningExtractor=warningExtractor,
+        )
+        stdout = textwrap.dedent("""\
+            abc.c:99: warning: seen 1
+            abc.c:100: warning: unseen
+            abc.c:200: warning: unseen
+            abc.c:: warning: seen 2
+            def.c:1: warning: unseen
+            def.c:22: warning: unseen
+            def.c:23: warning: seen 3
+            def.c:: warning: seen 4
+            """)
+        exp_warning_log = textwrap.dedent("""\
+            abc.c:99: warning: seen 1
+            abc.c:: warning: seen 2
+            def.c:23: warning: seen 3
+            def.c:: warning: seen 4
+            """)
+        await self.do_test_suppressions(step, None, stdout, 4, exp_warning_log)
+
     def test_suppressions_suppressionsRenderableParameter(self) -> defer.Deferred[None]:
         def warningExtractor(
             step: shell.WarningCountingShellCommand, line: str, match: re.Match[str]
