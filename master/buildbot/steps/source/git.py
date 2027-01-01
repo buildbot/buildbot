@@ -29,6 +29,7 @@ from buildbot import config as bbconfig
 from buildbot.interfaces import WorkerSetupError
 from buildbot.process import buildstep
 from buildbot.process import remotecommand
+from buildbot.process.results import SUCCESS
 from buildbot.steps.source.base import Source
 from buildbot.steps.worker import CompositeStepMixin
 from buildbot.util.git import RC_SUCCESS
@@ -238,8 +239,8 @@ class Git(Source, GitStepMixin):
             if patch:
                 yield self.patch(patch)
             yield self.parseGotRevision()
-            res = yield self.parseCommitDescription()
-            return res
+            yield self.parseCommitDescription()
+            return SUCCESS
         finally:
             yield self._git_auth.remove_auth_files_if_needed(auth_workdir)
 
@@ -284,7 +285,7 @@ class Git(Source, GitStepMixin):
         yield self._updateSubmodule()
 
     @defer.inlineCallbacks
-    def clean(self) -> InlineCallbacksType[int]:
+    def clean(self) -> InlineCallbacksType[None]:
         clean_command = ['clean', '-f', '-f', '-d']
         rc = yield self._dovccmd(
             clean_command,
@@ -297,12 +298,10 @@ class Git(Source, GitStepMixin):
                 )
                 # clobber's full clone initializes submodules itself
                 yield self.clobber()
-                return RC_SUCCESS
+                return
             raise buildstep.BuildStepFailed
 
-        rc = yield self._fetchOrFallback()
-        if rc != RC_SUCCESS:
-            raise buildstep.BuildStepFailed
+        yield self._fetchOrFallback()
         rc = yield self._syncSubmodule()
         if rc != RC_SUCCESS:
             raise buildstep.BuildStepFailed
@@ -317,7 +316,6 @@ class Git(Source, GitStepMixin):
             rc = yield self._dovccmd(clean_command)
             if rc != RC_SUCCESS:
                 raise buildstep.BuildStepFailed
-        return RC_SUCCESS
 
     @defer.inlineCallbacks
     def clobber(self) -> InlineCallbacksType[None]:
@@ -342,7 +340,7 @@ class Git(Source, GitStepMixin):
             yield self._dovccmd(clean_command)
 
     @defer.inlineCallbacks
-    def copy(self) -> InlineCallbacksType[int]:
+    def copy(self) -> InlineCallbacksType[None]:
         yield self.runRmdir(self.workdir, abandonOnFailure=False, timeout=self.timeout)
 
         old_workdir = self.workdir
@@ -363,12 +361,11 @@ class Git(Source, GitStepMixin):
             yield self.runCommand(cmd)
             if cmd.didFail():
                 raise buildstep.BuildStepFailed()
-            return RC_SUCCESS
         finally:
             self.workdir = old_workdir
 
     @defer.inlineCallbacks
-    def parseGotRevision(self) -> InlineCallbacksType[int]:
+    def parseGotRevision(self) -> InlineCallbacksType[None]:
         stdout = yield self._dovccmd(['rev-parse', 'HEAD'], collectStdout=True)
         revision = stdout.strip()
         if oid_object_format(revision) is None:
@@ -376,13 +373,11 @@ class Git(Source, GitStepMixin):
         log.msg(f"Got Git revision {revision}")
         self.updateSourceProperty('got_revision', revision)
 
-        return RC_SUCCESS
-
     @defer.inlineCallbacks
-    def parseCommitDescription(self) -> InlineCallbacksType[int]:
+    def parseCommitDescription(self) -> InlineCallbacksType[None]:
         # dict() should not return here
         if isinstance(self.getDescription, bool) and not self.getDescription:
-            return RC_SUCCESS
+            return
 
         cmd = ['describe']
         if isinstance(self.getDescription, dict):
@@ -402,8 +397,6 @@ class Git(Source, GitStepMixin):
             self.updateSourceProperty('commit-description', desc)
         except Exception:
             pass
-
-        return RC_SUCCESS
 
     def _get_auth_data_workdir(self) -> str:
         if self.method == 'copy' and self.mode == 'full':
@@ -569,7 +562,7 @@ class Git(Source, GitStepMixin):
         return res
 
     @defer.inlineCallbacks
-    def _fetchOrFallback(self) -> InlineCallbacksType[int]:
+    def _fetchOrFallback(self) -> InlineCallbacksType[None]:
         """
         Handles fallbacks for failure of fetch,
         wrapper for self._fetch
@@ -579,17 +572,17 @@ class Git(Source, GitStepMixin):
 
         res = yield self._fetch(abandonOnFailure=abandonOnFailure)
         if res == RC_SUCCESS:
-            return res
+            return
         if self.retryFetch:
             res = yield self._fetch(abandonOnFailure=not self.clobberOnFailure)
             if res == RC_SUCCESS:
-                return res
+                return
         if self.clobberOnFailure:
             yield self.stdio_log.addHeader(
                 "fetch or checkout failed, clobbering because clobberOnFailure is set\n"
             )
             yield self.clobber()
-            return RC_SUCCESS
+            return
         raise buildstep.BuildStepFailed()
 
     @defer.inlineCallbacks
@@ -697,7 +690,7 @@ class Git(Source, GitStepMixin):
         return res
 
     @defer.inlineCallbacks
-    def _fullCloneOrFallback(self) -> InlineCallbacksType[int | None]:
+    def _fullCloneOrFallback(self) -> InlineCallbacksType[None]:
         """Wrapper for _fullClone(). In the case of failure, if clobberOnFailure
         is set to True remove the build directory and try a full clone again.
         """
@@ -706,8 +699,7 @@ class Git(Source, GitStepMixin):
         if res != RC_SUCCESS:
             if not self.clobberOnFailure:
                 raise buildstep.BuildStepFailed()
-            res = yield self.clobber()
-        return res
+            yield self.clobber()
 
     @defer.inlineCallbacks
     def _doClobber(self) -> InlineCallbacksType[None]:
