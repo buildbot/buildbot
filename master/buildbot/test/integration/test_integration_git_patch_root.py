@@ -55,7 +55,9 @@ class GitPatchRoot(RunMasterBase):
         repo.commit('initial')
         return repo
 
-    async def setup_config(self, repo: TestGitRepository, root: str) -> None:
+    async def setup_config(
+        self, repo: TestGitRepository, root: str, submodules: bool = False
+    ) -> None:
         f = BuildFactory()
         f.addStep(
             steps.Git(
@@ -63,6 +65,9 @@ class GitPatchRoot(RunMasterBase):
                 branch='main',
                 mode='incremental',
                 codebase='foo',
+                submodules=submodules,
+                # the submodule is cloned from a local path
+                config={'protocol.file.allow': 'always'},
             )
         )
         f.addStep(
@@ -94,5 +99,25 @@ class GitPatchRoot(RunMasterBase):
         await self.setup_config(repo, 'sub')
         await self.assert_build_sees(
             'f.txt patched', {'foo_patch_body': PATCH, 'foo_patch_subdir': 'sub'}
+        )
+        await self.assert_build_sees('f.txt original', {})
+
+    @skipUnlessPlatformIs('posix')
+    async def test_submodule(self) -> None:
+        top = Path(os.path.abspath(self.mktemp()))
+        lib = self.create_repository(top / 'lib', '.')
+        repo = self.create_repository(top / 'repo', 'sub')
+        repo.exec_git([
+            '-c',
+            'protocol.file.allow=always',
+            'submodule',
+            'add',
+            str(lib.repository_path),
+            'mod',
+        ])
+        repo.commit('add submodule')
+        await self.setup_config(repo, 'mod', submodules=True)
+        await self.assert_build_sees(
+            'f.txt patched', {'foo_patch_body': PATCH, 'foo_patch_subdir': 'mod'}
         )
         await self.assert_build_sees('f.txt original', {})
