@@ -399,7 +399,7 @@ class Git(Source, GitStepMixin):
             pass
 
     def _get_auth_data_workdir(self) -> str:
-        if self.method == 'copy' and self.mode == 'full':
+        if self.method == 'copy':
             return self.srcdir
         return self.workdir
 
@@ -744,13 +744,9 @@ class Git(Source, GitStepMixin):
         return rc
 
     def _getMethod(self) -> str | None:
-        if self.method is not None and self.mode != 'incremental':
-            return self.method
-        elif self.mode == 'incremental':
+        if self.mode == 'incremental':
             return None
-        elif self.method is None and self.mode == 'full':
-            return 'fresh'
-        return None
+        return 'fresh' if self.method is None else self.method
 
     @defer.inlineCallbacks
     def applyPatch(self, patch: Any) -> InlineCallbacksType[int]:

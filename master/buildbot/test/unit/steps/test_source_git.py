@@ -4710,6 +4710,26 @@ class TestGit(
         self.expect_no_property('commit-description')
         return self.run_step()
 
+    @async_to_deferred
+    async def test_mode_full_method_renders_empty(self) -> None:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method=Interpolate('%(prop:method)s'),  # type: ignore[arg-type]
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
+        )
+        self.expect_outcome(result=EXCEPTION)
+        await self.run_step()
+        self.assertEqual(len(self.flushLoggedErrors(ValueError)), 1)
+
     def setup_getDescription_test(
         self,
         setup_args: dict[str, Any],
