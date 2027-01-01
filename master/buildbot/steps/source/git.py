@@ -144,7 +144,7 @@ class Git(Source, GitStepMixin):
         self.sparse_checkout = sparse_checkout
         self.clobberOnFailure = clobberOnFailure
         self.mode = mode
-        self.prog = progress
+        self._progress = progress
         self.getDescription = getDescription
         self.config = config
         self.srcdir = 'source'
@@ -538,7 +538,7 @@ class Git(Source, GitStepMixin):
             # progress information to the log. This can solve issues with
             # long fetches killed due to lack of output, but only works
             # with Git 1.7.2 or later.
-            if self.prog:
+            if self._progress:
                 if self.supportsProgress:
                     command.append('--progress')
                 else:
@@ -627,7 +627,7 @@ class Git(Source, GitStepMixin):
                 log.msg("Git versions < 2.27.0 don't support filters on clone")
         command += [self.repourl, '.']
 
-        if self.prog:
+        if self._progress:
             if self.supportsProgress:
                 command.append('--progress')
             else:
