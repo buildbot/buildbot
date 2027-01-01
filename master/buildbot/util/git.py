@@ -377,6 +377,8 @@ class AbstractGitAuth(ComparableMixin):
             'fetch',
             'ls-remote',
             'push',
+            # fetches missing blobs in a partial clone
+            'sparse-checkout',
             'submodule',
         ]
         if git_command in git_commands_that_need_auth:
