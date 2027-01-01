@@ -86,6 +86,18 @@ class DownloadSecretsBase(RunMasterBase):
             with open(path, encoding='utf-8') as f:
                 self.assertEqual(f.read(), data)
 
+    @parameterized.expand([
+        ('keep', False),
+        ('remove', True),
+    ])
+    async def test_transfer_secrets_relative_to_workdir(self, name: str, remove: bool) -> None:
+        await self.setup_config('secret_path', 'some data', remove=remove)
+
+        build = await self.doForceBuild(wantProperties=True)
+
+        path = os.path.join(build['properties']['builddir'][0], 'build', 'secret_path')
+        self.assertEqual(os.path.exists(path), not remove)
+
 
 class DownloadSecretsBasePb(DownloadSecretsBase):
     proto = "pb"

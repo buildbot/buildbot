@@ -1,0 +1,1 @@
+``withSecrets`` now removes secret files that were given a path relative to the build's working directory. They were left on the worker after the build (:issue:`6589`).
