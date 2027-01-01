@@ -5095,6 +5095,13 @@ class TestGit(
                 getDescription={'tag': True, 'always': True, 'exact_match': False},
             )
 
+    def test_config_filters_not_list(self) -> None:
+        with self.assertRaisesConfigError("Git: filters must be a list."):
+            self.stepClass(
+                repourl="http://github.com/buildbot/buildbot.git",
+                filters='blob:none',  # type: ignore[arg-type]
+            )
+
     def test_config_invalid_method_with_full(self) -> None:
         with self.assertRaisesConfigError("Git: invalid method for mode 'full'."):
             self.stepClass(

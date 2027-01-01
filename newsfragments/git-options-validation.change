@@ -1,1 +1,1 @@
-:bb:step:`Git` now rejects unknown ``getDescription`` keys, which it ignored.
+:bb:step:`Git` now rejects unknown ``getDescription`` keys, which it ignored, and ``filters`` that is not a list.

@@ -192,6 +192,8 @@ class Git(Source, GitStepMixin):
             if isinstance(self.method, str):
                 if self.mode == 'full' and self.method not in _FULL_METHODS:
                     bbconfig.error("Git: invalid method for mode 'full'.")
+        if self.filters is not None and not isinstance(self.filters, (list, tuple)):
+            bbconfig.error("Git: filters must be a list.")
         if self.sparse_checkout is not None and (
             not isinstance(self.sparse_checkout, (list, tuple))
             or not self.sparse_checkout
