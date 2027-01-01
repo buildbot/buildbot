@@ -26,9 +26,11 @@ from buildbot.db import connector
 from buildbot.db import exceptions
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
+from buildbot.test.util import db
+from buildbot.test.util import logging
 
 
-class TestDBConnector(TestReactorMixin, unittest.TestCase):
+class TestDBConnector(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
     """
     Basic tests of the DBConnector class - all start with an empty DB
     """
@@ -63,6 +65,17 @@ class TestDBConnector(TestReactorMixin, unittest.TestCase):
         await self.startService()
 
         self.assertTrue(self.db.cleanup_timer.running)
+
+    async def test_setup_check_version_newer(self) -> None:
+        self.setUpLogging()
+        db_url = 'sqlite:///' + os.path.abspath(self.mktemp())
+        self.db_url = db_url
+        db.create_database_from_newer_version(db_url)
+        newest = self.db.model.alembic_get_scripts().get_current_head()
+        with self.assertRaisesRegex(exceptions.DatabaseNotReadyError, f'(?s)999.*{newest}'):
+            await self.startService(check_version=True)
+        self.assertLogged('999')
+        self.assertNotLogged('upgrade-master')
 
     def test_doCleanup_unconfigured(self) -> None:
         self.db.changes.pruneChanges = mock.Mock(return_value=defer.succeed(None))  # type: ignore[method-assign]

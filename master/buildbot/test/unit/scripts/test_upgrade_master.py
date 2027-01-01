@@ -31,6 +31,7 @@ from buildbot.db import model
 from buildbot.scripts import base
 from buildbot.scripts import upgrade_master
 from buildbot.test.reactor import TestReactorMixin
+from buildbot.test.util import db
 from buildbot.test.util import dirs
 from buildbot.test.util import misc
 from buildbot.test.util import www
@@ -212,3 +213,17 @@ class TestUpgradeMasterFunctions(
             sys.stderr.getvalue(),  # type: ignore[union-attr]
         )
         self.assertIn("o noz", sys.stderr.getvalue())  # type: ignore[union-attr]
+
+    async def test_upgradeMaster_newer_database(self) -> None:
+        db_url = 'sqlite:///' + os.path.abspath(os.path.join('test', 'state.sqlite'))
+        db.create_database_from_newer_version(db_url)
+        master_cfg = config_master.MasterConfig()
+        master_cfg.db.db_url = db_url
+        self.patch(sys, 'stderr', StringIO())
+
+        ret = await upgrade_master._upgradeMaster(mkconfig(basedir='test', quiet=True), master_cfg)
+
+        self.assertEqual(ret, 1)
+        stderr = sys.stderr.getvalue()  # type: ignore[union-attr]
+        self.assertIn('999', stderr)
+        self.assertNotIn('Traceback', stderr)

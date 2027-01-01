@@ -101,6 +101,25 @@ class TestCopyDb(misc.StdoutAssertionsMixin, dirs.DirsMixin, TestReactorMixin, u
         # complain
         self.flushLoggedErrors()
 
+    async def test_newer_source_database(self) -> None:
+        db_url = 'sqlite:///' + os.path.abspath(os.path.join('basedir', 'state.sqlite'))
+        db.create_database_from_newer_version(db_url)
+        self.create_master_cfg(db_url=db_url)
+
+        res = await copydb._copy_database_in_reactor(get_script_config())
+
+        self.assertEqual(res, 1)
+        self.assertInStdout('999')
+        self.assertNotIn('upgrade-master', self.getStdout())
+
+    async def test_outdated_source_database(self) -> None:
+        self.create_master_cfg(db_url='sqlite:///state.sqlite')
+
+        res = await copydb._copy_database_in_reactor(get_script_config())
+
+        self.assertEqual(res, 1)
+        self.assertInStdout('buildbot upgrade-master ' + os.path.abspath('basedir'))
+
 
 class TestCopyDbRealDb(misc.StdoutAssertionsMixin, RunMasterBase, dirs.DirsMixin, TestReactorMixin):
     INITIAL_DB_URL = 'sqlite:///tmp.sqlite'
