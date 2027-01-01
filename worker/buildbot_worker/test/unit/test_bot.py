@@ -227,6 +227,23 @@ class FakeMasterFile:
         pass
 
 
+class FakeRemoteCommand(FakeRemote):
+    """
+    A fake remote command that records its disconnect callbacks. The connection keeps a real
+    RemoteReference alive until they are removed.
+    """
+
+    def __init__(self, original: object, disconnect_callbacks: list[Any]) -> None:
+        super().__init__(original)
+        self.disconnect_callbacks = disconnect_callbacks
+
+    def notifyOnDisconnect(self, what: Any) -> None:
+        self.disconnect_callbacks.append(what)
+
+    def dontNotifyOnDisconnect(self, what: Any) -> None:
+        self.disconnect_callbacks.remove(what)
+
+
 class FakeBot(pb.BotPbLike):
     WorkerForBuilder = pb.WorkerForBuilderPbLike
 
@@ -308,10 +325,7 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
             ],
         )
 
-    @async_to_deferred
-    async def check_references_released(
-        self, command: str, args: dict[str, Any], remote_arg: str | None = None
-    ) -> None:
+    def disable_gc(self) -> None:
         # The master keeps an object for as long as the worker has a reference to it, so the
         # references must go away without the help of the garbage collector.
         gc.collect()
@@ -319,9 +333,16 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
             gc.disable()
             self.addCleanup(gc.enable)
 
+    @async_to_deferred
+    async def check_references_released(
+        self, command: str, args: dict[str, Any], remote_arg: str | None = None
+    ) -> None:
+        self.disable_gc()
+
         st = FakeStep()
-        command_ref = FakeRemote(st)
-        refs = [weakref.ref(command_ref)]
+        disconnect_callbacks: list[Any] = []
+        command_ref = FakeRemoteCommand(st, disconnect_callbacks)
+        refs: list[weakref.ref[FakeRemote]] = [weakref.ref(command_ref)]
         if remote_arg is not None:
             master_file = FakeRemote(FakeMasterFile())
             refs.append(weakref.ref(master_file))
@@ -336,6 +357,7 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
         await task.deferLater(cast("IReactorTime", reactor), 0, lambda: None)
 
         self.assertEqual(st.actions[-1], ['complete', None])
+        self.assertEqual(disconnect_callbacks, [])
         self.assertEqual([ref() for ref in refs], [None] * len(refs))
 
     def test_references_released_shell(self) -> defer.Deferred[None]:
@@ -393,12 +415,12 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
             .update('wait', True)
         )
 
+        self.disable_gc()
+
         st = FakeStep()
-        command_ref = FakeRemote(st)
-        # RemoteReference keeps the callback, and with it itself, until the connection is lost
-        callbacks: list[Any] = []
-        self.patch(command_ref, 'notifyOnDisconnect', callbacks.append)
-        self.patch(command_ref, 'dontNotifyOnDisconnect', callbacks.remove)
+        disconnect_callbacks: list[Any] = []
+        command_ref = FakeRemoteCommand(st, disconnect_callbacks)
+        ref = weakref.ref(command_ref)
         await self.wfb.callRemote(
             "startCommand",
             command_ref,
@@ -406,13 +428,15 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
             "shell",
             {"command": ['sleep', '10'], "workdir": 'workdir'},
         )
-        self.assertEqual(len(callbacks), 1)
+        del command_ref
+        self.assertEqual(len(disconnect_callbacks), 1)
 
         # this is what the bot does when the master removes the builder
         await defer.maybeDeferred(self.bot.builders['wfb'].disownServiceParent)
         await task.deferLater(cast("IReactorTime", reactor), 0, lambda: None)
 
-        self.assertEqual(callbacks, [])
+        self.assertEqual(disconnect_callbacks, [])
+        self.assertIsNone(ref())
         self.assertEqual(st.actions, [['update', [[{'header': 'headers\n'}, 0]]]])
 
     @async_to_deferred
