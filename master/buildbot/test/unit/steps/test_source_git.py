@@ -435,6 +435,65 @@ class TestGit(
         self.expect_outcome(result=FAILURE)
         await self.run_step()
 
+    async def test_sparse_checkout_existing_repo_uses_ssh_key(self) -> None:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='incremental',
+                sparse_checkout=['src/component'],
+                sshPrivateKey='sshkey',
+            )
+        )
+        ssh_workdir = '/wrk/.bldr.wkdir.buildbot'
+        ssh_key_path = '/wrk/.bldr.wkdir.buildbot/ssh-key'
+        ssh_config = ['-c', f'core.sshCommand=ssh -o "BatchMode=yes" -i "{ssh_key_path}"']
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 2.35.0')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectMkdir(dir=ssh_workdir, log_environ=True).exit(0),
+            ExpectDownloadFile(
+                blocksize=32768,
+                maxsize=None,
+                reader=ExpectRemoteRef(remotetransfer.StringFileReader),
+                workerdest=ssh_key_path,
+                workdir=ssh_workdir,
+                mode=0o400,
+            ).exit(0),
+            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    *ssh_config,
+                    'fetch',
+                    '-f',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', *ssh_config, 'sparse-checkout', 'set', '--cone', 'src/component'],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', 'buildbot.sparseCheckout', 'true'],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir', command=['git', *ssh_config, 'checkout', '-f', 'FETCH_HEAD']
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+            ExpectRmdir(dir=ssh_workdir, log_environ=True).exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        await self.run_step()
+
     def test_sparse_checkout_invalid(self) -> None:
         with self.assertRaisesConfigError("Git: sparse_checkout must be a non-empty list of paths"):
             self.stepClass(
