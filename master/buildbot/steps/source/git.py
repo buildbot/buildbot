@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Literal
 from typing import cast
 
 from twisted.internet import defer
@@ -763,11 +764,10 @@ class Git(Source, GitStepMixin):
         res = yield self._dovccmd(['apply', '--index', '-p', str(patch[0])], initialStdin=patch[1])
         return res
 
-    @defer.inlineCallbacks
-    def _sourcedirIsUpdatable(self) -> InlineCallbacksType[str]:
+    async def _sourcedirIsUpdatable(self) -> Literal['update', 'clone', 'clobber']:
         if self.workerVersionIsOlderThan('listdir', '2.16'):
             git_path = self.build.path_module.join(self.workdir, '.git')  # type: ignore[union-attr]
-            exists = yield self.pathExists(git_path)
+            exists = await self.pathExists(git_path)
 
             if exists:
                 return "update"
@@ -776,7 +776,7 @@ class Git(Source, GitStepMixin):
 
         cmd = remotecommand.RemoteCommand('listdir', {'dir': self.workdir})
         cmd.useLog(self.stdio_log, False)
-        yield self.runCommand(cmd)
+        await self.runCommand(cmd)
 
         if 'files' not in cmd.updates:
             # no files - directory doesn't exist
