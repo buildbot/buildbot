@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Callable
 from typing import Literal
 from typing import cast
 
@@ -58,41 +59,52 @@ DISALLOW_TRANSPORTS_CONFIG = [
 ]
 
 
-def isTrueOrIsExactlyZero(v: Any) -> bool:
-    # nonzero values are true...
-    if v:
-        return True
-
-    # ... and True for the number zero, but we have to
-    # explicitly guard against v==False, since
-    # isinstance(False, int) is surprisingly True
-    if isinstance(v, int) and v is not False:
-        return True
-
-    # all other false-ish values are false
-    return False
+def _flag_if_truthy(flag_name: str, value: Any) -> list[str]:
+    if value:
+        return [f"--{flag_name}"]
+    return []
 
 
-git_describe_flags = [
+def _flag_or_option(flag_name: str, value: Any) -> list[str]:
+    if value is True or value == '':
+        return [f"--{flag_name}"]
+    if value:
+        return [f"--{flag_name}={value}"]
+    return []
+
+
+def _parameter(flag_name: str, value: Any) -> list[str]:
+    if value:
+        return [f"--{flag_name}", value]
+    return []
+
+
+def _parameter_equal(flag_name: str, value: Any) -> list[str]:
+    # 0 is a valid number, but False disables the option
+    if value or (isinstance(value, int) and value is not False):
+        return [f"--{flag_name}={value}"]
+    return []
+
+
+_GIT_DESCRIBE_FLAGS: dict[str, Callable[[str, Any], list[str]]] = {
     # on or off
-    ('all', lambda v: ['--all'] if v else None),
-    ('always', lambda v: ['--always'] if v else None),
-    ('contains', lambda v: ['--contains'] if v else None),
-    ('debug', lambda v: ['--debug'] if v else None),
-    ('long', lambda v: ['--long'] if v else None),
-    ('exact-match', lambda v: ['--exact-match'] if v else None),
-    ('tags', lambda v: ['--tags'] if v else None),
-    ('first-parent', lambda v: ['--first-parent'] if v else None),
+    'all': _flag_if_truthy,
+    'always': _flag_if_truthy,
+    'contains': _flag_if_truthy,
+    'debug': _flag_if_truthy,
+    'long': _flag_if_truthy,
+    'exact-match': _flag_if_truthy,
+    'tags': _flag_if_truthy,
+    'first-parent': _flag_if_truthy,
     # string parameter
-    ('match', lambda v: ['--match', v] if v else None),
-    ('exclude', lambda v: ['--exclude', v] if v else None),
+    'match': _parameter,
+    'exclude': _parameter,
     # numeric parameter
-    ('abbrev', lambda v: [f'--abbrev={v}'] if isTrueOrIsExactlyZero(v) else None),
-    ('candidates', lambda v: [f'--candidates={v}'] if isTrueOrIsExactlyZero(v) else None),
+    'abbrev': _parameter_equal,
+    'candidates': _parameter_equal,
     # optional string parameter
-    ('dirty', lambda v: ['--dirty'] if (v is True or v == '') else None),
-    ('dirty', lambda v: [f'--dirty={v}'] if (v and v is not True) else None),
-]
+    'dirty': _flag_or_option,
+}
 
 
 class Git(Source, GitStepMixin):
@@ -381,11 +393,8 @@ class Git(Source, GitStepMixin):
 
         cmd = ['describe']
         if isinstance(self.getDescription, dict):
-            for flag_name, flag_func in git_describe_flags:
-                flag_val = self.getDescription.get(flag_name, None)
-                flag_args = flag_func(flag_val)
-                if flag_args:
-                    cmd.extend(flag_args)
+            for flag_name, flag_func in _GIT_DESCRIBE_FLAGS.items():
+                cmd.extend(flag_func(flag_name, self.getDescription.get(flag_name)))
         # 'git describe' takes a commitish as an argument for all options
         # *except* --dirty
         if not any(arg.startswith('--dirty') for arg in cmd):
