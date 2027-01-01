@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from buildbot.interfaces import IMaybeRenderableType
     from buildbot.interfaces import IRenderable
     from buildbot.process.buildrequest import TempChange
+    from buildbot.process.log import StreamLog
     from buildbot.util.twisted import InlineCallbacksType
 
 twlog = Logger()
@@ -95,6 +96,7 @@ git_describe_flags = [
 
 class Git(Source, GitStepMixin):
     name = 'git'
+    stdio_log: StreamLog
     renderables = ["repourl", "reference", "branch", "codebase", "mode", "method", "origin"]
 
     def __init__(
@@ -215,7 +217,7 @@ class Git(Source, GitStepMixin):
                     "Git versions < 2.35.0 don't support sparse-checkout; ignoring sparse_checkout"
                 )
                 twlog.warn(msg)
-                yield self.stdio_log.addHeader(msg + "\n")  # type: ignore[attr-defined]
+                yield self.stdio_log.addHeader(msg + "\n")
 
             patched = yield self.sourcedirIsPatched()
 
@@ -289,7 +291,7 @@ class Git(Source, GitStepMixin):
         )
         if rc != RC_SUCCESS:
             if self.clobberOnFailure:
-                yield self.stdio_log.addHeader(  # type: ignore[attr-defined]
+                yield self.stdio_log.addHeader(
                     "git clean failed, clobbering because clobberOnFailure is set\n"
                 )
                 # clobber's full clone initializes submodules itself
@@ -585,7 +587,7 @@ class Git(Source, GitStepMixin):
             if res == RC_SUCCESS:
                 return res
         if self.clobberOnFailure:
-            yield self.stdio_log.addHeader(  # type: ignore[attr-defined]
+            yield self.stdio_log.addHeader(
                 "fetch or checkout failed, clobbering because clobberOnFailure is set\n"
             )
             yield self.clobber()
@@ -1036,7 +1038,7 @@ class GitCommit(buildstep.BuildStep, GitStepMixin, CompositeStepMixin):
         rc = yield self._dovccmd(cmd, abandonOnFailure=False)
 
         if rc != RC_SUCCESS:
-            yield self.stdio_log.addStderr("You are in detached HEAD")  # type: ignore[attr-defined]  # type: ignore[attr-defined]
+            yield self.stdio_log.addStderr("You are in detached HEAD")
             raise buildstep.BuildStepFailed
 
     @defer.inlineCallbacks
