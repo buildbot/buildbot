@@ -222,19 +222,19 @@ class SVN(Source):
         abandonOnFailure: bool = True,
     ) -> InlineCallbacksType[str | tuple[str, str] | int]:
         assert command, "No command specified"
-        command.extend(['--non-interactive', '--no-auth-cache'])
+        full_command = ['svn', *command, '--non-interactive', '--no-auth-cache']
         if self.username:
-            command.extend(['--username', self.username])
+            full_command.extend(['--username', self.username])
         if self.password is not None:
-            command.extend(['--password', self.password])
+            full_command.extend(['--password', self.password])
         if self.depth:
-            command.extend(['--depth', self.depth])
+            full_command.extend(['--depth', self.depth])
         if self.extra_args:
-            command.extend(self.extra_args)
+            full_command.extend(self.extra_args)
 
         cmd = remotecommand.RemoteShellCommand(
             self.workdir,
-            ['svn', *command],
+            full_command,
             env=self.env,
             logEnviron=self.logEnviron,
             timeout=self.timeout,
