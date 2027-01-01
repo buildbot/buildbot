@@ -765,31 +765,28 @@ class Git(Source, GitStepMixin):
         return res
 
     async def _sourcedirIsUpdatable(self) -> Literal['update', 'clone', 'clobber']:
+        assert self.build is not None
+        assert self.build.path_cls is not None
+        git_path = self.build.path_cls(self.workdir) / '.git'
+        updatable = await self.pathExists(str(git_path))
+        if updatable:
+            return "update"
+
         if self.workerVersionIsOlderThan('listdir', '2.16'):
-            assert self.build is not None
-            assert self.build.path_cls is not None
-            git_path = self.build.path_cls(self.workdir) / '.git'
-            exists = await self.pathExists(str(git_path))
-
-            if exists:
-                return "update"
-
             return "clone"
 
         cmd = remotecommand.RemoteCommand('listdir', {'dir': self.workdir})
         cmd.useLog(self.stdio_log, False)
         await self.runCommand(cmd)
 
-        if 'files' not in cmd.updates:
-            # no files - directory doesn't exist
-            return "clone"
-        files = cmd.updates['files'][0]
+        # there is no 'files' update when the directory does not exist
+        files = cmd.updates.get('files', [[]])[0]
+        # stat also fails on a .git that exists but is not reachable
         if '.git' in files:
             return "update"
-        elif files:
+        if files:
             return "clobber"
-        else:
-            return "clone"
+        return "clone"
 
 
 class GitPush(buildstep.BuildStep, GitStepMixin, CompositeStepMixin):

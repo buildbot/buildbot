@@ -23,7 +23,6 @@ from twisted.trial import unittest
 from buildbot.process.results import SUCCESS
 from buildbot.steps.source import gitlab
 from buildbot.test.reactor import TestReactorMixin
-from buildbot.test.steps import ExpectListdir
 from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import ExpectStat
 from buildbot.test.util import config
@@ -78,7 +77,7 @@ class TestGitLab(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             # here we always ignore revision, and fetch the merge branch
             ExpectShell(

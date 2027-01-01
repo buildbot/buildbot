@@ -25,7 +25,6 @@ if TYPE_CHECKING:
 from buildbot.process.results import SUCCESS
 from buildbot.steps.source import gerrit
 from buildbot.test.reactor import TestReactorMixin
-from buildbot.test.steps import ExpectListdir
 from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import ExpectStat
 from buildbot.test.util import config
@@ -53,7 +52,7 @@ class TestGerrit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -93,7 +92,7 @@ class TestGerrit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -133,7 +132,7 @@ class TestGerrit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -176,7 +175,7 @@ class TestGerrit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -221,7 +220,7 @@ class TestGerrit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',

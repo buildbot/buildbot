@@ -1,0 +1,1 @@
+The :bb:step:`Git` step no longer lists the whole work directory when it already contains a repository.
