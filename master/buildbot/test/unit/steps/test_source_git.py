@@ -4730,6 +4730,43 @@ class TestGit(
         await self.run_step()
         self.assertEqual(len(self.flushLoggedErrors(ValueError)), 1)
 
+    def test_getDescription_connection_lost(self) -> defer.Deferred[None]:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='incremental',
+                getDescription=True,
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'FETCH_HEAD']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'describe', 'HEAD']).error(
+                error.ConnectionLost()
+            ),
+        )
+        self.expect_outcome(result=RETRY)
+        return self.run_step()
+
     def setup_getDescription_test(
         self,
         setup_args: dict[str, Any],

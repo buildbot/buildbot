@@ -393,10 +393,10 @@ class Git(Source, GitStepMixin):
 
         try:
             stdout = yield self._dovccmd(cmd, collectStdout=True)
-            desc = stdout.strip()
-            self.updateSourceProperty('commit-description', desc)
-        except Exception:
-            pass
+        except buildstep.BuildStepFailed:
+            # the repository may have no tag to describe the revision with
+            return
+        self.updateSourceProperty('commit-description', stdout.strip())
 
     def _get_auth_data_workdir(self) -> str:
         if self.method == 'copy':
