@@ -226,12 +226,7 @@ class Git(Source, GitStepMixin):
             if not gitInstalled:
                 raise WorkerSetupError("git is not installed on worker")
 
-            if self.sparse_checkout and not self.supports_sparse_checkout:
-                msg = (
-                    "Git versions < 2.35.0 don't support sparse-checkout; ignoring sparse_checkout"
-                )
-                twlog.warn(msg)
-                yield self.stdio_log.addHeader(msg + "\n")
+            yield self._warn_ignored_options()
 
             patched = yield self.sourcedirIsPatched()
 
@@ -255,6 +250,17 @@ class Git(Source, GitStepMixin):
             return SUCCESS
         finally:
             yield self._git_auth.remove_auth_files_if_needed(auth_workdir)
+
+    async def _warn_ignored_options(self) -> None:
+        for name, is_set, supported, version in [
+            ('progress', self._progress, self.supportsProgress, '1.7.2'),
+            ('filters', self.filters, self.supportsFilters, '2.27.0'),
+            ('sparse_checkout', self.sparse_checkout, self.supports_sparse_checkout, '2.35.0'),
+        ]:
+            if is_set and not supported:
+                msg = f"Git versions < {version} don't support {name}; ignoring it"
+                twlog.warn(msg)
+                await self.stdio_log.addHeader(msg + "\n")
 
     @defer.inlineCallbacks
     def mode_full(self) -> InlineCallbacksType[None]:
@@ -541,11 +547,8 @@ class Git(Source, GitStepMixin):
             # progress information to the log. This can solve issues with
             # long fetches killed due to lack of output, but only works
             # with Git 1.7.2 or later.
-            if self._progress:
-                if self.supportsProgress:
-                    command.append('--progress')
-                else:
-                    log.msg("Git versions < 1.7.2 don't support progress")
+            if self._progress and self.supportsProgress:
+                command.append('--progress')
 
             # '--' keeps a repository or branch that starts with '-' from being parsed as an
             # option such as --upload-pack, which would run a command on the worker.
@@ -618,19 +621,13 @@ class Git(Source, GitStepMixin):
             command += ['--reference', self.reference]
         if self.origin:
             command += ['--origin', self.origin]
-        if self.filters:
-            if self.supportsFilters:
-                for filter in self.filters:
-                    command += ['--filter', filter]
-            else:
-                log.msg("Git versions < 2.27.0 don't support filters on clone")
+        if self.filters and self.supportsFilters:
+            for filter in self.filters:
+                command += ['--filter', filter]
         command += [self.repourl, '.']
 
-        if self._progress:
-            if self.supportsProgress:
-                command.append('--progress')
-            else:
-                log.msg("Git versions < 1.7.2 don't support progress")
+        if self._progress and self.supportsProgress:
+            command.append('--progress')
         if self.retry:
             abandonOnFailure = self.retry[1] <= 0
         else:

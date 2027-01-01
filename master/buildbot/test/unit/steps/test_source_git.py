@@ -20,6 +20,8 @@ from typing import Any
 from parameterized import parameterized
 from twisted.internet import defer
 from twisted.internet import error
+from twisted.logger import LogLevel
+from twisted.logger import capturedLogs
 from twisted.trial import unittest
 
 from buildbot import config as bbconfig
@@ -203,6 +205,60 @@ class TestGit(
         )
         self.expect_outcome(result=SUCCESS)
         return self.run_step()
+
+    @parameterized.expand([
+        ('progress', '1.7.1', {'progress': True}, '1.7.2'),
+        ('filters', '2.26.0', {'filters': ['tree:0']}, '2.27.0'),
+        ('sparse_checkout', '2.34.0', {'sparse_checkout': ['src/component']}, '2.35.0'),
+    ])
+    async def test_option_ignored_by_old_git_is_logged(
+        self, name: str, git_version: str, kwargs: dict[str, Any], required_version: str
+    ) -> None:
+        step = self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='incremental',
+                **{'progress': False, **kwargs},
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout(f'git version {git_version}')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'FETCH_HEAD']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        with capturedLogs() as captured:
+            await self.run_step()
+        message = f"Git versions < {required_version} don't support {name}; ignoring it"
+        self.assertEqual(
+            [
+                line
+                for line in step.logs['stdio'].header.splitlines()
+                if line.startswith('Git versions <')
+            ],
+            [message],
+        )
+        self.assertIn(
+            (LogLevel.warn, message),
+            [(event.get('log_level'), event.get('log_format')) for event in captured],
+        )
 
     def test_mode_full_sparse_checkout_2_35(self) -> defer.Deferred[None]:
         self.setup_step(
