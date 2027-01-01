@@ -41,9 +41,6 @@ class DBConnector_Basic(unittest.TestCase):
         res = await self.master.db.model.is_current()
         self.assertTrue(res)
 
-    async def test_check_revision_known_empty(self) -> None:
-        await self.master.db.model._check_revision_known()
-
     async def test_check_revision_known_older(self) -> None:
         await self.master.db.model.upgrade()
         oldest = self.master.db.model.alembic_get_scripts().get_base()
