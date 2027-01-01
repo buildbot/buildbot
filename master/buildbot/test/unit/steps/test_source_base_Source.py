@@ -22,11 +22,15 @@ from typing import Any
 from unittest import mock
 
 from parameterized import parameterized
+from twisted.internet import defer
+from twisted.internet import error
+from twisted.python import failure
 from twisted.trial import unittest
 
 from buildbot.process import remotetransfer
 from buildbot.process import results
 from buildbot.steps.source import Source
+from buildbot.test.fake.logfile import FakeLogFile
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.steps import ExpectDownloadFile
 from buildbot.test.steps import ExpectRemoteRef
@@ -38,8 +42,6 @@ from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-    from twisted.internet import defer
 
 
 class OldStyleSourceStep(Source):
@@ -53,6 +55,20 @@ class PatchOnlySource(Source):
         self.stdio_log = await self.addLogForRemoteCommands('stdio')
         await self.patch(patch)
         return results.SUCCESS
+
+
+class FailingCheckoutSource(Source):
+    checkouts = 0
+
+    @async_to_deferred
+    async def run_vc(self, branch: str | None, revision: str | None, patch: Any) -> int:
+        self.stdio_log = await self.addLogForRemoteCommands('stdio')
+        await self._retry_checkout(self._checkout)
+        return results.SUCCESS
+
+    async def _checkout(self) -> int:
+        self.checkouts += 1
+        return 1
 
 
 class TestSource(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCase):
@@ -69,6 +85,41 @@ class TestSource(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCas
 
         wrapper.mock = m  # type: ignore[attr-defined]
         return wrapper
+
+    @parameterized.expand([
+        ('stop', 'stop it'),
+        ('connection_lost', failure.Failure(error.ConnectionLost())),
+    ])
+    async def test_interrupt_ends_retry_wait(
+        self, name: str, reason: str | failure.Failure
+    ) -> None:
+        step = self.setup_step(FailingCheckoutSource(workdir='build', retry=(600, 3)))
+        self.expect_outcome(result=results.EXCEPTION)
+
+        d = self.run_step()
+        self.assertNoResult(d)
+        await step.interrupt(reason)
+
+        # the reactor is not advanced by the retry delay
+        self.successResultOf(d)
+        self.assertEqual(step.checkouts, 1)
+        self.assertEqual(self.reactor.getDelayedCalls(), [])
+
+    async def test_interrupt_during_retry_announcement(self) -> None:
+        announced: defer.Deferred[None] = defer.Deferred()
+        self.patch(FakeLogFile, 'addHeader', lambda log, text: announced)
+        step = self.setup_step(FailingCheckoutSource(workdir='build', retry=(600, 3)))
+        self.expect_outcome(result=results.EXCEPTION)
+
+        d = self.run_step()
+        await step.interrupt('stop it')
+        self.assertNoResult(d)
+        announced.callback(None)
+
+        # the reactor is not advanced by the retry delay
+        self.successResultOf(d)
+        self.assertEqual(step.checkouts, 1)
+        self.assertEqual(self.reactor.getDelayedCalls(), [])
 
     def test_start_alwaysUseLatest_True(self) -> None:
         step = self.setup_step(

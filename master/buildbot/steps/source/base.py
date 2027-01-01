@@ -19,6 +19,7 @@ from typing import Any
 from typing import cast
 
 from twisted.internet import defer
+from twisted.internet import task
 from twisted.python import log
 
 from buildbot.process import buildstep
@@ -26,12 +27,13 @@ from buildbot.process import properties
 from buildbot.process import remotecommand
 from buildbot.process.results import FAILURE
 from buildbot.steps.worker import CompositeStepMixin
-from buildbot.util import asyncSleep
 from buildbot.util import bytes2unicode
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
     from collections.abc import Callable
+
+    from twisted.python.failure import Failure
 
     from buildbot.process.buildrequest import TempChange
     from buildbot.process.buildrequest import TempSourceStamp
@@ -152,6 +154,7 @@ class Source(buildstep.BuildStep, CompositeStepMixin):
         self.env = env
         self.timeout = timeout
         self.retry = retry
+        self._retry_wait: defer.Deferred[None] | None = None
 
     def _hasAttrGroupMember(self, attrGroup: str, attr: str) -> bool:
         """
@@ -273,6 +276,12 @@ class Source(buildstep.BuildStep, CompositeStepMixin):
             raise buildstep.BuildStepFailed()
         return cast(int, cmd.rc)
 
+    def interrupt(self, reason: str | Failure) -> defer.Deferred[None]:
+        d = super().interrupt(reason)
+        if self._retry_wait is not None:
+            self._retry_wait.cancel()
+        return d
+
     async def _retry_checkout(
         self,
         checkout: Callable[[], Awaitable[Any]],
@@ -286,11 +295,18 @@ class Source(buildstep.BuildStep, CompositeStepMixin):
         delay, repeats = self.retry or (0, 0)
         for attempt in range(max(repeats, 0) + 1):
             if attempt:
+                # started before the announcement, so that interrupt() can already cancel it
+                self._retry_wait = task.deferLater(self.master.reactor, delay)
                 await self.stdio_log.addHeader(  # type: ignore[attr-defined]
                     f"Checkout failed, trying {repeats - attempt + 1} more times "
                     f"after {delay} seconds\n"
                 )
-                await asyncSleep(delay, reactor=self.master.reactor)
+                try:
+                    await self._retry_wait
+                except defer.CancelledError:
+                    break
+                finally:
+                    self._retry_wait = None
                 if clobber is not None:
                     await clobber()
             rc = await checkout()
