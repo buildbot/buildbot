@@ -18,7 +18,6 @@ from __future__ import annotations
 import os
 from unittest import mock
 
-import sqlalchemy as sa
 from twisted.internet import defer
 from twisted.trial import unittest
 
@@ -27,6 +26,7 @@ from buildbot.db import connector
 from buildbot.db import exceptions
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
+from buildbot.test.util import db
 from buildbot.test.util import logging
 
 
@@ -70,11 +70,7 @@ class TestDBConnector(TestReactorMixin, logging.LoggingMixin, unittest.TestCase)
         self.setUpLogging()
         db_url = 'sqlite:///' + os.path.abspath(self.mktemp())
         self.db_url = db_url
-        engine = sa.create_engine(db_url)
-        with engine.begin() as conn:
-            conn.execute(sa.text('create table alembic_version (version_num varchar(32))'))
-            conn.execute(sa.text("insert into alembic_version values ('999')"))
-        engine.dispose()
+        db.create_database_from_newer_version(db_url)
         newest = self.db.model.alembic_get_scripts().get_current_head()
         with self.assertRaisesRegex(exceptions.DatabaseNotReadyError, f'(?s)999.*{newest}'):
             await self.startService(check_version=True)

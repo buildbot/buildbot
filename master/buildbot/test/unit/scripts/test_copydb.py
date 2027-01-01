@@ -20,7 +20,6 @@ import platform
 import textwrap
 from typing import Any
 
-import sqlalchemy as sa
 from twisted.trial import unittest
 
 from buildbot.config import BuilderConfig
@@ -104,11 +103,7 @@ class TestCopyDb(misc.StdoutAssertionsMixin, dirs.DirsMixin, TestReactorMixin, u
 
     async def test_newer_source_database(self) -> None:
         db_url = 'sqlite:///' + os.path.abspath(os.path.join('basedir', 'state.sqlite'))
-        engine = sa.create_engine(db_url)
-        with engine.begin() as conn:
-            conn.execute(sa.text('create table alembic_version (version_num varchar(32))'))
-            conn.execute(sa.text("insert into alembic_version values ('999')"))
-        engine.dispose()
+        db.create_database_from_newer_version(db_url)
         self.create_master_cfg(db_url=db_url)
 
         res = await copydb._copy_database_in_reactor(get_script_config())

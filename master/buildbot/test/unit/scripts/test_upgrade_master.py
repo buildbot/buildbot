@@ -21,7 +21,6 @@ from io import StringIO
 from typing import Any
 from unittest import mock
 
-import sqlalchemy as sa
 from twisted.internet import defer
 from twisted.trial import unittest
 
@@ -32,6 +31,7 @@ from buildbot.db import model
 from buildbot.scripts import base
 from buildbot.scripts import upgrade_master
 from buildbot.test.reactor import TestReactorMixin
+from buildbot.test.util import db
 from buildbot.test.util import dirs
 from buildbot.test.util import misc
 from buildbot.test.util import www
@@ -216,11 +216,7 @@ class TestUpgradeMasterFunctions(
 
     async def test_upgradeMaster_newer_database(self) -> None:
         db_url = 'sqlite:///' + os.path.abspath(os.path.join('test', 'state.sqlite'))
-        engine = sa.create_engine(db_url)
-        with engine.begin() as conn:
-            conn.execute(sa.text('create table alembic_version (version_num varchar(32))'))
-            conn.execute(sa.text("insert into alembic_version values ('999')"))
-        engine.dispose()
+        db.create_database_from_newer_version(db_url)
         master_cfg = config_master.MasterConfig()
         master_cfg.db.db_url = db_url
         self.patch(sys, 'stderr', StringIO())
