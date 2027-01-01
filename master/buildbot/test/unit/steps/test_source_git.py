@@ -260,14 +260,21 @@ class TestGit(
             [(event.get('log_level'), event.get('log_format')) for event in captured],
         )
 
-    def test_mode_full_sparse_checkout_2_35(self) -> defer.Deferred[None]:
+    @parameterized.expand([
+        ('no_revision', None, 'HEAD'),
+        ('revision', 'abcdef01', 'abcdef01'),
+    ])
+    def test_mode_full_sparse_checkout_2_35(
+        self, name: str, revision: str | None, checkout: str
+    ) -> defer.Deferred[None]:
         self.setup_step(
             self.stepClass(
                 repourl='http://github.com/buildbot/buildbot.git',
                 mode='full',
                 method='clean',
                 sparse_checkout=['src/component'],
-            )
+            ),
+            {'revision': revision} if revision else None,
         )
         self.expect_commands(
             ExpectShell(workdir='wkdir', command=['git', '--version'])
@@ -295,7 +302,7 @@ class TestGit(
                 workdir='wkdir',
                 command=['git', 'config', 'buildbot.sparseCheckout', 'true'],
             ).exit(0),
-            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'HEAD']).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', checkout]).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
             .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
             .exit(0),
@@ -350,6 +357,47 @@ class TestGit(
         )
         self.expect_outcome(result=SUCCESS)
         return self.run_step()
+
+    async def test_sparse_checkout_revision_failure_does_not_retry(self) -> None:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='clobber',
+                sparse_checkout=['src/component'],
+                retry=(10, 1),
+            ),
+            {'revision': 'abcdef01'},
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 2.35.0')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    '--no-checkout',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'sparse-checkout', 'set', '--cone', 'src/component'],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=['git', 'config', 'buildbot.sparseCheckout', 'true'],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'abcdef01']).exit(1),
+        )
+        self.expect_outcome(result=FAILURE)
+        await self.run_step()
 
     def test_mode_full_clean_sparse_checkout_existing_repo(self) -> defer.Deferred[None]:
         self.setup_step(
@@ -4457,8 +4505,64 @@ class TestGit(
         )
         return self.run_step()
 
-    def test_mode_full_fresh_retry(self) -> defer.Deferred[None]:
+    async def test_clone_interrupted_does_not_retry(self) -> None:
         self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='clobber',
+                retry=(10, 1),
+            )
+        )
+        clone = ExpectShell(
+            workdir='wkdir',
+            command=['git', 'clone', 'http://github.com/buildbot/buildbot.git', '.', '--progress'],
+        ).exit(1)
+        clone.interrupted = True
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            clone,
+        )
+        self.interrupt_nth_remote_command(3)
+        self.expect_outcome(result=EXCEPTION)
+        # the reactor is not advanced: waiting for a retry would hang here
+        await self.run_step()
+
+    async def test_clone_negative_retry_clones_once(self) -> None:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='clobber',
+                retry=(10, -1),
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(1),
+        )
+        self.expect_outcome(result=FAILURE)
+        await self.run_step()
+
+    async def test_mode_full_fresh_retry(self) -> None:
+        step = self.setup_step(
             self.stepClass(
                 repourl='http://github.com/buildbot/buildbot.git',
                 mode='full',
@@ -4513,7 +4617,12 @@ class TestGit(
         self.expect_property(
             'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
         )
-        return self.run_step()
+        await self.run_step()
+        for repeats in (2, 1):
+            self.assertIn(
+                f'Checkout failed, trying {repeats} more times after 0 seconds\n',
+                step.logs['stdio'].header,
+            )
 
     def test_mode_full_fresh_clobberOnFailure_clones_once(self) -> defer.Deferred[None]:
         self.setup_step(
@@ -5764,7 +5873,7 @@ class TestGit(
         await self.run_step()
 
     async def test_mode_incremental_refs_branch_clone_fails_retry(self) -> None:
-        self.setup_step(
+        step = self.setup_step(
             self.stepClass(
                 repourl='http://github.com/buildbot/buildbot.git',
                 mode='incremental',
@@ -5798,6 +5907,9 @@ class TestGit(
         self.assertNoResult(d)
         self.reactor.advance(1)
         await d
+        self.assertIn(
+            'Checkout failed, trying 1 more times after 10 seconds\n', step.logs['stdio'].header
+        )
 
     @parameterized.expand([
         ('incremental', {'mode': 'incremental'}),

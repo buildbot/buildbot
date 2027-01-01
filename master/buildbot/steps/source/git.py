@@ -32,7 +32,6 @@ from buildbot.process import remotecommand
 from buildbot.process.results import SUCCESS
 from buildbot.steps.source.base import Source
 from buildbot.steps.worker import CompositeStepMixin
-from buildbot.util import asyncSleep
 from buildbot.util.git import RC_SUCCESS
 from buildbot.util.git import GitStepMixin
 from buildbot.util.git import oid_object_format
@@ -596,9 +595,7 @@ class Git(Source, GitStepMixin):
         raise buildstep.BuildStepFailed()
 
     @defer.inlineCallbacks
-    def _clone(self) -> InlineCallbacksType[int | None]:
-        """Retry if clone failed"""
-
+    def _clone(self) -> InlineCallbacksType[None]:
         command = ['clone']
         switchToBranch = self.branch != 'HEAD'
         use_sparse = self._should_sparse_checkout()
@@ -619,40 +616,24 @@ class Git(Source, GitStepMixin):
             command += ['--origin', self.origin]
         command += [self.repourl, '.', *self._download_options()]
 
-        res = yield self._dovccmd(command, abandonOnFailure=False)
+        yield self._retry_checkout(
+            lambda: self._dovccmd(command, abandonOnFailure=False), self._doClobber
+        )
 
-        if switchToBranch and res == RC_SUCCESS:
-            res = yield self._fetch()
-        elif use_sparse and res == RC_SUCCESS:
+        if switchToBranch:
+            yield self._fetch()
+        elif use_sparse:
             # Clone used --no-checkout; configure sparse paths then materialize HEAD.
             yield self._sparse_checkout()
             rev = self.revision or 'HEAD'
-            res = yield self._dovccmd(['checkout', '-f', rev])
-            if res == RC_SUCCESS and self.branch != 'HEAD':
-                yield self._dovccmd(
-                    ['checkout', '-B', self.branch],
-                    abandonOnFailure=False,
-                )
-
-        done = self.stopped or res == RC_SUCCESS  # or shallow clone??
-        if self.retry and not done:
-            delay, repeats = self.retry
-            if repeats > 0:
-                log.msg(f"Checkout failed, trying {repeats} more times after {delay} seconds")
-                self.retry = (delay, repeats - 1)
-
-                yield asyncSleep(delay, reactor=self.master.reactor)  # type: ignore[union-attr]
-                yield self._doClobber()
-                res = yield self._clone()
-
-        return res
+            yield self._dovccmd(['checkout', '-f', rev])
+            if self.branch != 'HEAD':
+                yield self._dovccmd(['checkout', '-B', self.branch], abandonOnFailure=False)
 
     @defer.inlineCallbacks
     def _fullClone(self) -> InlineCallbacksType[None]:
         """Clone, then check out the revision and the submodules."""
-        res = yield self._clone()
-        if res != RC_SUCCESS:
-            raise buildstep.BuildStepFailed()
+        yield self._clone()
         # Skip when sparse checkout already checked out the revision in _clone.
         if self.revision and not self._should_sparse_checkout():
             yield self._dovccmd(['checkout', '-f', self.revision])

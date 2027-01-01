@@ -26,9 +26,13 @@ from buildbot.process import properties
 from buildbot.process import remotecommand
 from buildbot.process.results import FAILURE
 from buildbot.steps.worker import CompositeStepMixin
+from buildbot.util import asyncSleep
 from buildbot.util import bytes2unicode
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
+    from collections.abc import Callable
+
     from buildbot.process.buildrequest import TempChange
     from buildbot.process.buildrequest import TempSourceStamp
     from buildbot.process.log import Log
@@ -268,6 +272,33 @@ class Source(buildstep.BuildStep, CompositeStepMixin):
         if cmd.didFail():
             raise buildstep.BuildStepFailed()
         return cast(int, cmd.rc)
+
+    async def _retry_checkout(
+        self,
+        checkout: Callable[[], Awaitable[Any]],
+        clobber: Callable[[], Awaitable[Any]] | None = None,
+    ) -> None:
+        """Run ``checkout`` until it returns 0, according to ``retry``.
+
+        ``clobber`` runs before each new attempt. Fails the step if no attempt succeeds.
+        """
+        assert self.master is not None
+        delay, repeats = self.retry or (0, 0)
+        for attempt in range(max(repeats, 0) + 1):
+            if attempt:
+                await self.stdio_log.addHeader(  # type: ignore[attr-defined]
+                    f"Checkout failed, trying {repeats - attempt + 1} more times "
+                    f"after {delay} seconds\n"
+                )
+                await asyncSleep(delay, reactor=self.master.reactor)
+                if clobber is not None:
+                    await clobber()
+            rc = await checkout()
+            if rc == 0:
+                return
+            if self.stopped:
+                break
+        raise buildstep.BuildStepFailed()
 
     def sourcedirIsPatched(self) -> defer.Deferred[bool]:
         assert self.build is not None
