@@ -408,9 +408,9 @@ class WarningCountingShellCommand(buildstep.ShellMixin, CompositeStepMixin, buil
                     continue
                 if not (warnRe is None or warnRe.search(text)):
                     continue
-                if (start is not None and end is not None) and not (
-                    lineNo is not None and start <= lineNo <= end
-                ):
+                if start is not None and (lineNo is None or lineNo < start):
+                    continue
+                if end is not None and (lineNo is None or lineNo > end):
                     continue
                 return
 
@@ -658,4 +658,5 @@ class PerlModuleTest(Test):
         rc = self.observer.rc
         if rc == SUCCESS and self.observer.warnings:
             rc = WARNINGS
-        return rc
+        # the command can fail without reporting any failed test, e.g. when it cannot be started
+        return worst_status(rc, cmd.results())

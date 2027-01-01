@@ -15,9 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process.results import FAILURE
@@ -28,26 +25,21 @@ from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util.ssfilter import SourceStampFilter
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantData=True, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantMq=True, wantData=True, wantDb=True)
         self.master.mq.verifyMessages = False
 
-        yield self.insert_test_data()
+        await self.insert_test_data()
         self._cancelled_build_ids: list[int] = []
 
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def insert_test_data(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def insert_test_data(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.Master(id=92),
             fakedb.Worker(id=13, name='wrk'),
             fakedb.Builder(id=100, name='builder1'),
@@ -117,17 +109,21 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
                     {'reason': reason},
                 ))
 
-        self.master.mq.assertProductions(expected_productions)
+        self.master.mq.assertProductions(expected_productions)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def send_build_finished(self, id: int, results: int) -> InlineCallbacksType[None]:
-        build = yield self.master.data.get(('builds', str(id)))
+    async def send_build_finished(self, id: int, results: int) -> None:
+        build = await self.master.data.get(('builds', str(id)))
         build['results'] = results
         self.master.mq.callConsumer(('builds', str(id), 'finished'), build)
-        yield self.master.mq.wait_consumed()
+        await self.master.mq.wait_consumed()
 
-    @defer.inlineCallbacks
-    def test_cancel_buildrequests_ss_filter_does_not_match(self) -> InlineCallbacksType[None]:
+    async def test_canceller_with_keyword_arguments(self) -> None:
+        canceller = FailingBuildsetCanceller(name='canceller', filters=[])
+        await canceller.setServiceParent(self.master)
+        self.assertEqual(canceller.name, 'canceller')
+        self.assertTrue(canceller.configured)
+
+    async def test_cancel_buildrequests_ss_filter_does_not_match(self) -> None:
         self.canceller = FailingBuildsetCanceller(
             'canceller',
             [
@@ -138,12 +134,11 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
                 ),
             ],
         )
-        yield self.canceller.setServiceParent(self.master)
-        yield self.send_build_finished(500, FAILURE)
+        await self.canceller.setServiceParent(self.master)
+        await self.send_build_finished(500, FAILURE)
         self.assert_cancelled([])
 
-    @defer.inlineCallbacks
-    def test_cancel_buildrequests_builder_filter_does_not_match(self) -> InlineCallbacksType[None]:
+    async def test_cancel_buildrequests_builder_filter_does_not_match(self) -> None:
         self.canceller = FailingBuildsetCanceller(
             'canceller',
             [
@@ -154,12 +149,11 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
                 ),
             ],
         )
-        yield self.canceller.setServiceParent(self.master)
-        yield self.send_build_finished(500, FAILURE)
+        await self.canceller.setServiceParent(self.master)
+        await self.send_build_finished(500, FAILURE)
         self.assert_cancelled([])
 
-    @defer.inlineCallbacks
-    def test_cancel_buildrequests_not_failure(self) -> InlineCallbacksType[None]:
+    async def test_cancel_buildrequests_not_failure(self) -> None:
         self.canceller = FailingBuildsetCanceller(
             'canceller',
             [
@@ -170,12 +164,11 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
                 ),
             ],
         )
-        yield self.canceller.setServiceParent(self.master)
-        yield self.send_build_finished(500, SUCCESS)
+        await self.canceller.setServiceParent(self.master)
+        await self.send_build_finished(500, SUCCESS)
         self.assert_cancelled([])
 
-    @defer.inlineCallbacks
-    def test_cancel_buildrequests_matches(self) -> InlineCallbacksType[None]:
+    async def test_cancel_buildrequests_matches(self) -> None:
         self.canceller = FailingBuildsetCanceller(
             'canceller',
             [
@@ -186,22 +179,21 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
                 ),
             ],
         )
-        yield self.canceller.setServiceParent(self.master)
-        yield self.send_build_finished(500, FAILURE)
+        await self.canceller.setServiceParent(self.master)
+        await self.send_build_finished(500, FAILURE)
         # Buildrequest cancelling happens in BotMaster and this test uses a fake one that does
         # not implement build cancelling after buildrequest cancels
         self.assert_cancelled([('breq', 401), ('breq', 402)])
 
-    @defer.inlineCallbacks
-    def test_cancel_buildrequests_matches_any_builder(self) -> InlineCallbacksType[None]:
+    async def test_cancel_buildrequests_matches_any_builder(self) -> None:
         self.canceller = FailingBuildsetCanceller(
             'canceller',
             [
                 (['builder1'], None, SourceStampFilter(branch_eq=['branch1'])),
             ],
         )
-        yield self.canceller.setServiceParent(self.master)
-        yield self.send_build_finished(500, FAILURE)
+        await self.canceller.setServiceParent(self.master)
+        await self.send_build_finished(500, FAILURE)
         # Buildrequest cancelling happens in BotMaster and this test uses a fake one that does
         # not implement build cancelling after buildrequest cancels
         self.assert_cancelled([('breq', 401), ('breq', 402)])

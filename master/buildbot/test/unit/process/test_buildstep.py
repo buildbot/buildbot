@@ -70,7 +70,6 @@ if TYPE_CHECKING:
     from buildbot.interfaces import IBuildStep
     from buildbot.interfaces import IProperties
     from buildbot.process.build import Build
-    from buildbot.util.twisted import InlineCallbacksType
     from buildbot.worker.base import AbstractWorker
     from buildbot.worker.protocols.base import Connection
 
@@ -128,9 +127,9 @@ class TestBuildStep(
             self.testcase = testcase
             self.lock_accesses = lock_accesses
 
-        @defer.inlineCallbacks
-        def run(self) -> InlineCallbacksType[int]:
-            locks = yield get_real_locks_from_accesses(self.lock_accesses, self.build)  # type: ignore[arg-type]
+        @async_to_deferred
+        async def run(self) -> int:
+            locks = await get_real_locks_from_accesses(self.lock_accesses, self.build)  # type: ignore[arg-type]
 
             self.testcase.assertFalse(locks[0][0].isAvailable(self.testcase, self.lock_accesses[0]))  # type: ignore[union-attr, index]
             self.testcase.assertFalse(locks[1][0].isAvailable(self.testcase, self.lock_accesses[1]))  # type: ignore[union-attr, index]
@@ -226,8 +225,7 @@ class TestBuildStep(
             self.record_target.append(self.arg)  # type: ignore[union-attr]
             return SUCCESS
 
-    @defer.inlineCallbacks
-    def test_arg_changes(self) -> InlineCallbacksType[None]:
+    async def test_arg_changes(self) -> None:
         try:
             recorded_arg = []  # type: ignore[var-annotated]
 
@@ -235,7 +233,7 @@ class TestBuildStep(
             self.setup_step(step)
 
             self.expect_outcome(result=SUCCESS)
-            yield self.run_step()
+            await self.run_step()
 
             self.assertEqual(recorded_arg, ["orig"])
         except ConfigErrors as e:
@@ -245,8 +243,7 @@ class TestBuildStep(
                 e.errors[0],
             )
 
-    @defer.inlineCallbacks
-    def test_arg_changes_set_step_arg(self) -> InlineCallbacksType[None]:
+    async def test_arg_changes_set_step_arg(self) -> None:
         recorded_arg = []  # type: ignore[var-annotated]
 
         step = self.RecordingBuildStep(record_target=recorded_arg, arg="orig")
@@ -254,7 +251,7 @@ class TestBuildStep(
         self.setup_step(step)
 
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
         self.assertEqual(recorded_arg, ["changed"])
 
@@ -276,8 +273,7 @@ class TestBuildStep(
         bs.setProperty("x", "abc", "test", runtime=True)  # type: ignore[attr-defined]
         props.setProperty.assert_called_with("x", "abc", "test", runtime=True)
 
-    @defer.inlineCallbacks
-    def test_renderableLocks(self) -> InlineCallbacksType[None]:
+    async def test_renderableLocks(self) -> None:
         master_lock = locks.MasterLock("masterlock")
         worker_lock = locks.WorkerLock("workerlock")
 
@@ -295,7 +291,7 @@ class TestBuildStep(
             self.LockBuildStep(testcase=self, lock_accesses=lock_accesses, locks=rendered_locks)
         )
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
         self.assertEqual(len(lock_accesses), 2)
 
@@ -317,8 +313,7 @@ class TestBuildStep(
         self.assertEqual(repr(buildstep.BuildStep(name="me")), 'BuildStep(name=' + repr("me") + ')')
         self.assertEqual(repr(NewStyleStep(name="me")), 'NewStyleStep(name=' + repr("me") + ')')
 
-    @defer.inlineCallbacks
-    def test_regularLocks(self) -> InlineCallbacksType[None]:
+    async def test_regularLocks(self) -> None:
         master_lock = locks.MasterLock("masterlock")
         worker_lock = locks.WorkerLock("workerlock")
         lock_accesses = [
@@ -330,7 +325,7 @@ class TestBuildStep(
             self.LockBuildStep(testcase=self, lock_accesses=lock_accesses, locks=lock_accesses)
         )
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
         self.assertTrue(
             self.get_nth_step(0)._locks_to_acquire[0][0].isAvailable(self, lock_accesses[0])
@@ -339,8 +334,7 @@ class TestBuildStep(
             self.get_nth_step(0)._locks_to_acquire[1][0].isAvailable(self, lock_accesses[1])
         )
 
-    @defer.inlineCallbacks
-    def test_regular_locks_skip_step(self) -> InlineCallbacksType[None]:
+    async def test_regular_locks_skip_step(self) -> None:
         # BuildStep should not try to acquire locks when it's skipped
         lock = locks.MasterLock("masterlock")
         lock_access = locks.LockAccess(lock, "exclusive")
@@ -349,14 +343,13 @@ class TestBuildStep(
             buildstep.BuildStep(locks=[locks.LockAccess(lock, "counting")], doStepIf=False)
         )
 
-        locks_list = yield get_real_locks_from_accesses([lock_access], self.build)  # type: ignore[arg-type]
+        locks_list = await get_real_locks_from_accesses([lock_access], self.build)  # type: ignore[arg-type]
         locks_list[0][0].claim(self, lock_access)
 
         self.expect_outcome(result=SKIPPED)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_acquire_multiple_locks_after_not_available(self) -> InlineCallbacksType[None]:
+    async def test_acquire_multiple_locks_after_not_available(self) -> None:
         lock1 = locks.MasterLock("masterlock1")
         lock2 = locks.MasterLock("masterlock2")
 
@@ -369,15 +362,15 @@ class TestBuildStep(
             )
         )
 
-        yield stepa._setup_locks()
-        yield stepb._setup_locks()
-        yield stepc._setup_locks()
+        await stepa._setup_locks()
+        await stepb._setup_locks()
+        await stepc._setup_locks()
 
         real_lock1 = stepc._locks_to_acquire[0][0]
         real_lock2 = stepc._locks_to_acquire[1][0]
 
-        yield stepa.acquireLocks()
-        yield stepb.acquireLocks()
+        await stepa.acquireLocks()
+        await stepb.acquireLocks()
         c_d = stepc.acquireLocks()
 
         self.assertTrue(_is_lock_owned_by_step(stepa, real_lock1))
@@ -391,34 +384,33 @@ class TestBuildStep(
         self.assertFalse(_is_lock_available_for_step(stepc, real_lock2))
 
         stepa.releaseLocks()
-        yield deferLater(self.reactor, 0, lambda: None)
+        await deferLater(self.reactor, 0, lambda: None)
 
         self.assertTrue(_is_lock_available_for_step(stepc, real_lock1))
         self.assertFalse(_is_lock_available_for_step(stepc, real_lock2))
 
         stepb.releaseLocks()
-        yield deferLater(self.reactor, 0, lambda: None)
+        await deferLater(self.reactor, 0, lambda: None)
 
         self.assertTrue(_is_lock_owned_by_step(stepc, real_lock1))
         self.assertTrue(_is_lock_owned_by_step(stepc, real_lock2))
 
-        yield c_d
+        await c_d
 
-    @defer.inlineCallbacks
-    def test_cancel_when_lock_available(self) -> InlineCallbacksType[None]:
+    async def test_cancel_when_lock_available(self) -> None:
         lock = locks.MasterLock("masterlock1")
 
         stepa = self.setup_step(self.FakeBuildStep(locks=[locks.LockAccess(lock, 'exclusive')]))
         stepb = self.setup_step(self.FakeBuildStep(locks=[locks.LockAccess(lock, 'exclusive')]))
         stepc = self.setup_step(self.FakeBuildStep(locks=[locks.LockAccess(lock, 'exclusive')]))
 
-        yield stepa._setup_locks()
-        yield stepb._setup_locks()
-        yield stepc._setup_locks()
+        await stepa._setup_locks()
+        await stepb._setup_locks()
+        await stepc._setup_locks()
 
         real_lock = stepc._locks_to_acquire[0][0]
 
-        yield stepa.acquireLocks()
+        await stepa.acquireLocks()
         b_d = stepb.acquireLocks()
         c_d = stepc.acquireLocks()
 
@@ -430,41 +422,40 @@ class TestBuildStep(
         self.assertFalse(_is_lock_available_for_step(stepc, real_lock))
 
         stepa.releaseLocks()
-        yield deferLater(self.reactor, 0, lambda: None)
+        await deferLater(self.reactor, 0, lambda: None)
 
         self.assertFalse(_is_lock_owned_by_step(stepa, real_lock))
         self.assertTrue(_is_lock_owned_by_step(stepb, real_lock))
         self.assertFalse(_is_lock_available_for_step(stepc, real_lock))
 
         _ = stepb.interrupt("cancelling")
-        yield b_d
+        await b_d
         stepb.releaseLocks()
 
         self.assertFalse(_is_lock_owned_by_step(stepa, real_lock))
         self.assertFalse(_is_lock_owned_by_step(stepb, real_lock))
         self.assertTrue(_is_lock_available_for_step(stepc, real_lock))
 
-        yield c_d
+        await c_d
 
         self.assertFalse(_is_lock_owned_by_step(stepa, real_lock))
         self.assertFalse(_is_lock_owned_by_step(stepb, real_lock))
         self.assertTrue(_is_lock_owned_by_step(stepc, real_lock))
 
-    @defer.inlineCallbacks
-    def test_cancel_when_lock_not_available(self) -> InlineCallbacksType[None]:
+    async def test_cancel_when_lock_not_available(self) -> None:
         lock = locks.MasterLock("masterlock1")
 
         stepa = self.setup_step(self.FakeBuildStep(locks=[locks.LockAccess(lock, 'exclusive')]))
         stepb = self.setup_step(self.FakeBuildStep(locks=[locks.LockAccess(lock, 'exclusive')]))
         stepc = self.setup_step(self.FakeBuildStep(locks=[locks.LockAccess(lock, 'exclusive')]))
 
-        yield stepa._setup_locks()
-        yield stepb._setup_locks()
-        yield stepc._setup_locks()
+        await stepa._setup_locks()
+        await stepb._setup_locks()
+        await stepc._setup_locks()
 
         real_lock = stepc._locks_to_acquire[0][0]
 
-        yield stepa.acquireLocks()
+        await stepa.acquireLocks()
         b_d = stepb.acquireLocks()
         c_d = stepc.acquireLocks()
 
@@ -476,39 +467,37 @@ class TestBuildStep(
         self.assertFalse(_is_lock_available_for_step(stepc, real_lock))
 
         _ = stepb.interrupt("cancelling")
-        yield b_d
+        await b_d
 
         stepa.releaseLocks()
-        yield deferLater(self.reactor, 0, lambda: None)
+        await deferLater(self.reactor, 0, lambda: None)
 
         self.assertFalse(_is_lock_owned_by_step(stepa, real_lock))
         self.assertFalse(_is_lock_owned_by_step(stepb, real_lock))
         self.assertTrue(_is_lock_owned_by_step(stepc, real_lock))
 
-        yield c_d
+        await c_d
 
         self.assertFalse(_is_lock_owned_by_step(stepa, real_lock))
         self.assertFalse(_is_lock_owned_by_step(stepb, real_lock))
         self.assertTrue(_is_lock_owned_by_step(stepc, real_lock))
 
-    @defer.inlineCallbacks
-    def test_checks_step_and_builder_locks_not_same(self) -> InlineCallbacksType[None]:
+    async def test_checks_step_and_builder_locks_not_same(self) -> None:
         lock = locks.MasterLock("masterlock1")
 
         step = self.setup_step(self.FakeBuildStep(locks=[lock.access("exclusive")]))
 
-        lock_list = yield get_real_locks_from_accesses([lock.access("counting")], self.build)  # type: ignore[arg-type]
+        lock_list = await get_real_locks_from_accesses([lock.access("counting")], self.build)  # type: ignore[arg-type]
         self.build._locks_to_acquire = lock_list
 
         with self.assertRaises(RuntimeError) as e:
-            yield step._setup_locks()
+            await step._setup_locks()
         self.assertEqual(
             e.exception.args,
             ("lock claimed by both Step and Build (<MasterLock(masterlock1, 1)>)",),
         )
 
-    @defer.inlineCallbacks
-    def test_multiple_cancel(self) -> InlineCallbacksType[None]:
+    async def test_multiple_cancel(self) -> None:
         step = self.setup_step(CustomActionBuildStep())
 
         def double_interrupt() -> int:
@@ -519,10 +508,9 @@ class TestBuildStep(
         step.action = double_interrupt  # type: ignore[attr-defined]
 
         self.expect_outcome(result=CANCELLED)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_runCommand(self) -> InlineCallbacksType[None]:
+    async def test_runCommand(self) -> None:
         bs = create_step_from_step_or_factory(buildstep.BuildStep())
         bs.worker = worker.FakeWorker(  # type: ignore[attr-defined]
             master=None
@@ -538,12 +526,11 @@ class TestBuildStep(
             return SUCCESS
 
         cmd.run = run  # type: ignore[method-assign, assignment]
-        yield bs.runCommand(cmd)  # type: ignore[attr-defined]
+        await bs.runCommand(cmd)  # type: ignore[attr-defined]
         # check that step.cmd is cleared after the command runs
         self.assertEqual(bs.cmd, None)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_run_command_after_interrupt(self) -> InlineCallbacksType[None]:
+    async def test_run_command_after_interrupt(self) -> None:
         step = self.setup_step(CustomActionBuildStep())
 
         cmd = remotecommand.RemoteShellCommand("build", ["echo", "hello"])
@@ -553,25 +540,23 @@ class TestBuildStep(
 
         cmd.run = run  # type: ignore[assignment, method-assign]
 
-        @defer.inlineCallbacks
-        def interrupt_and_run_command() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def interrupt_and_run_command() -> int:
             _ = step.interrupt('reason1')
-            res = yield step.runCommand(cmd)
+            res = await step.runCommand(cmd)
             return res
 
         step.action = interrupt_and_run_command  # type: ignore[attr-defined]
 
         self.expect_outcome(result=CANCELLED)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_lost_remote_during_interrupt(self) -> InlineCallbacksType[None]:
+    async def test_lost_remote_during_interrupt(self) -> None:
         step = self.setup_step(CustomActionBuildStep())
 
         cmd = remotecommand.RemoteShellCommand("build", ["echo", "hello"])
 
-        @defer.inlineCallbacks
-        def on_command(cmd: remotecommand.RemoteCommand) -> InlineCallbacksType[None]:
+        async def on_command(cmd: remotecommand.RemoteCommand) -> None:
             conn = cast(Any, cmd.conn)
             assert conn is not None
             conn.set_expect_interrupt()
@@ -580,8 +565,8 @@ class TestBuildStep(
             d2 = step.interrupt(failure.Failure(error.ConnectionLost()))
 
             conn.unblock_waiters()
-            yield d1
-            yield d2
+            await d1
+            await d2
 
         self.expect_commands(
             ExpectShell(workdir='build', command=['echo', 'hello'])
@@ -589,36 +574,33 @@ class TestBuildStep(
             .break_connection()
         )
 
-        @defer.inlineCallbacks
-        def run_command() -> InlineCallbacksType[None]:
-            res = yield step.runCommand(cmd)
-            return res.results()
+        @async_to_deferred
+        async def run_command() -> None:
+            res = await step.runCommand(cmd)
+            return res.results()  # type: ignore[attr-defined]
 
         step.action = run_command  # type: ignore[attr-defined]
 
         self.expect_outcome(result=RETRY)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_start_returns_SKIPPED(self) -> InlineCallbacksType[None]:
+    async def test_start_returns_SKIPPED(self) -> None:
         self.setup_step(self.SkippingBuildStep())
         self.get_nth_step(0).finished = mock.Mock()  # type: ignore[attr-defined]
         self.expect_outcome(result=SKIPPED, state_string='finished (skipped)')
-        yield self.run_step()
+        await self.run_step()
         # 837: we want to specifically avoid calling finished() if skipping
         self.get_nth_step(0).finished.assert_not_called()  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_doStepIf_false(self) -> InlineCallbacksType[None]:
+    async def test_doStepIf_false(self) -> None:
         self.setup_step(self.FakeBuildStep(doStepIf=False))
         self.get_nth_step(0).finished = mock.Mock()  # type: ignore[attr-defined]
         self.expect_outcome(result=SKIPPED, state_string='finished (skipped)')
-        yield self.run_step()
+        await self.run_step()
         # 837: we want to specifically avoid calling finished() if skipping
         self.get_nth_step(0).finished.assert_not_called()  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_doStepIf_renderable_false(self) -> InlineCallbacksType[None]:
+    async def test_doStepIf_renderable_false(self) -> None:
         @util.renderer
         def dostepif(props: IProperties) -> bool:
             return False
@@ -626,25 +608,23 @@ class TestBuildStep(
         self.setup_step(self.FakeBuildStep(doStepIf=dostepif))
         self.get_nth_step(0).finished = mock.Mock()  # type: ignore[attr-defined]
         self.expect_outcome(result=SKIPPED, state_string='finished (skipped)')
-        yield self.run_step()
+        await self.run_step()
         # 837: we want to specifically avoid calling finished() if skipping
         self.get_nth_step(0).finished.assert_not_called()  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_doStepIf_returns_false(self) -> InlineCallbacksType[None]:
+    async def test_doStepIf_returns_false(self) -> None:
         self.setup_step(self.FakeBuildStep(doStepIf=lambda step: False))
         self.get_nth_step(0).finished = mock.Mock()  # type: ignore[attr-defined]
         self.expect_outcome(result=SKIPPED, state_string='finished (skipped)')
-        yield self.run_step()
+        await self.run_step()
         # 837: we want to specifically avoid calling finished() if skipping
         self.get_nth_step(0).finished.assert_not_called()  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_doStepIf_returns_deferred_false(self) -> InlineCallbacksType[None]:
+    async def test_doStepIf_returns_deferred_false(self) -> None:
         self.setup_step(self.FakeBuildStep(doStepIf=lambda step: defer.succeed(False)))
         self.get_nth_step(0).finished = mock.Mock()  # type: ignore[attr-defined]
         self.expect_outcome(result=SKIPPED, state_string='finished (skipped)')
-        yield self.run_step()
+        await self.run_step()
         # 837: we want to specifically avoid calling finished() if skipping
         self.get_nth_step(0).finished.assert_not_called()  # type: ignore[attr-defined]
 
@@ -656,8 +636,7 @@ class TestBuildStep(
         self._setupWaterfallTest(True, True)
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_hideStepIf_Callable_False(self) -> InlineCallbacksType[None]:
+    async def test_hideStepIf_Callable_False(self) -> None:
         called = [False]
 
         def shouldHide(result: int, step: buildstep.BuildStep) -> bool:
@@ -668,11 +647,10 @@ class TestBuildStep(
 
         self._setupWaterfallTest(shouldHide, False)
 
-        yield self.run_step()
+        await self.run_step()
         self.assertTrue(called[0])
 
-    @defer.inlineCallbacks
-    def test_hideStepIf_Callable_True(self) -> InlineCallbacksType[None]:
+    async def test_hideStepIf_Callable_True(self) -> None:
         called = [False]
 
         def shouldHide(result: int, step: buildstep.BuildStep) -> bool:
@@ -683,20 +661,18 @@ class TestBuildStep(
 
         self._setupWaterfallTest(shouldHide, True)
 
-        yield self.run_step()
+        await self.run_step()
         self.assertTrue(called[0])
 
-    @defer.inlineCallbacks
-    def test_hideStepIf_fails(self) -> InlineCallbacksType[None]:
+    async def test_hideStepIf_fails(self) -> None:
         # 0/0 causes DivideByZeroError, which should be flagged as an exception
 
         self._setupWaterfallTest(lambda x, y: 0 / 0, False, expectedResult=EXCEPTION)  # type: ignore[arg-type, return-value]
         self.get_nth_step(0).addLogWithFailure = mock.Mock()  # type: ignore[method-assign]
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(len(self.flushLoggedErrors(ZeroDivisionError)), 1)
 
-    @defer.inlineCallbacks
-    def test_hideStepIf_Callable_Exception(self) -> InlineCallbacksType[None]:
+    async def test_hideStepIf_Callable_Exception(self) -> None:
         called = [False]
 
         def shouldHide(result: int, step: buildstep.BuildStep) -> bool:
@@ -713,28 +689,27 @@ class TestBuildStep(
         self.expect_hidden(True)
 
         try:
-            yield self.run_step()
+            await self.run_step()
         except Exception as e:
             log.err(e)
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
         self.assertTrue(called[0])
 
-    @defer.inlineCallbacks
-    def test_step_getLog(self) -> InlineCallbacksType[None]:
+    async def test_step_getLog(self) -> None:
         testcase = self
 
         class TestGetLogStep(buildstep.BuildStep):
-            @defer.inlineCallbacks
-            def run(self) -> InlineCallbacksType[int]:
+            @async_to_deferred
+            async def run(self) -> int:
                 testcase.assertRaises(KeyError, lambda: self.getLog('testy'))
-                log1 = yield self.addLog('testy')
+                log1 = await self.addLog('testy')
                 log2 = self.getLog('testy')
                 testcase.assertIdentical(log1, log2)
                 return SUCCESS
 
         self.setup_step(TestGetLogStep())
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
     def test_new_log_cleans_secrets(self) -> None:
         step = cast(buildstep.BuildStep, create_step_from_step_or_factory(buildstep.BuildStep()))
@@ -748,12 +723,11 @@ class TestBuildStep(
 
         self.assertEqual(_log.cleanup_text('a s3cr3t'), 'a <name>')
 
-    @defer.inlineCallbacks
-    def test_step_renders_flunkOnFailure(self) -> InlineCallbacksType[None]:
+    async def test_step_renders_flunkOnFailure(self) -> None:
         self.setup_step(TestBuildStep.FakeBuildStep(flunkOnFailure=properties.Property('fOF')))
         self.build.setProperty('fOF', 'yes', 'test')
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(self.get_nth_step(0).flunkOnFailure, 'yes')
 
     def test_hasStatistic(self) -> None:
@@ -780,8 +754,7 @@ class TestBuildStep(
         step.setStatistic('ba', 0.298)  # type: ignore[arg-type]
         self.assertEqual(step.getStatistics(), {'rbi': 13, 'ba': 0.298})
 
-    @defer.inlineCallbacks
-    def setup_summary_test(self) -> InlineCallbacksType[IBuildStep]:
+    async def setup_summary_test(self) -> IBuildStep:
         self.patch(NewStyleStep, 'getCurrentSummary', lambda self: defer.succeed({'step': 'C'}))
         self.patch(
             NewStyleStep,
@@ -793,7 +766,7 @@ class TestBuildStep(
         step.stepid = 13  # type: ignore[attr-defined]
         step.build = fakebuild.FakeBuild()  # type: ignore[attr-defined]
 
-        yield step.master.db.insert_test_data([  # type: ignore[attr-defined]
+        await step.master.db.insert_test_data([  # type: ignore[attr-defined]
             fakedb.Builder(id=77),
             fakedb.Worker(id=13, name='wrk'),
             fakedb.Master(id=88),
@@ -806,68 +779,61 @@ class TestBuildStep(
         ])
         return step
 
-    @defer.inlineCallbacks
-    def test_updateSummary_running(self) -> InlineCallbacksType[None]:
-        step = yield self.setup_summary_test()
-        step._running = True
-        step.updateSummary()
+    async def test_updateSummary_running(self) -> None:
+        step = await self.setup_summary_test()
+        step._running = True  # type: ignore[attr-defined]
+        step.updateSummary()  # type: ignore[attr-defined]
         self.reactor.advance(1)
-        step_data = yield self.master.data.get(('steps', 13))
+        step_data = await self.master.data.get(('steps', 13))
         self.assertEqual(step_data['state_string'], 'C')
 
-    @defer.inlineCallbacks
-    def test_updateSummary_running_empty_dict(self) -> InlineCallbacksType[None]:
-        step = yield self.setup_summary_test()
-        step.getCurrentSummary = lambda: {}
-        step._running = True
-        step.updateSummary()
+    async def test_updateSummary_running_empty_dict(self) -> None:
+        step = await self.setup_summary_test()
+        step.getCurrentSummary = lambda: {}  # type: ignore[attr-defined]
+        step._running = True  # type: ignore[attr-defined]
+        step.updateSummary()  # type: ignore[attr-defined]
         self.reactor.advance(1)
-        step_data = yield self.master.data.get(('steps', 13))
+        step_data = await self.master.data.get(('steps', 13))
         self.assertEqual(step_data['state_string'], 'finished')
 
-    @defer.inlineCallbacks
-    def test_updateSummary_running_not_unicode(self) -> InlineCallbacksType[None]:
-        step = yield self.setup_summary_test()
-        step.getCurrentSummary = lambda: {'step': b'bytestring'}
-        step._running = True
-        step.updateSummary()
+    async def test_updateSummary_running_not_unicode(self) -> None:
+        step = await self.setup_summary_test()
+        step.getCurrentSummary = lambda: {'step': b'bytestring'}  # type: ignore[attr-defined]
+        step._running = True  # type: ignore[attr-defined]
+        step.updateSummary()  # type: ignore[attr-defined]
         self.reactor.advance(1)
         self.assertEqual(len(self.flushLoggedErrors(TypeError)), 1)
 
-    @defer.inlineCallbacks
-    def test_updateSummary_running_not_dict(self) -> InlineCallbacksType[None]:
-        step = yield self.setup_summary_test()
-        step.getCurrentSummary = lambda: 'foo!'
-        step._running = True
-        step.updateSummary()
+    async def test_updateSummary_running_not_dict(self) -> None:
+        step = await self.setup_summary_test()
+        step.getCurrentSummary = lambda: 'foo!'  # type: ignore[attr-defined]
+        step._running = True  # type: ignore[attr-defined]
+        step.updateSummary()  # type: ignore[attr-defined]
         self.reactor.advance(1)
         self.assertEqual(len(self.flushLoggedErrors(TypeError)), 1)
 
-    @defer.inlineCallbacks
-    def test_updateSummary_finished(self) -> InlineCallbacksType[None]:
-        step = yield self.setup_summary_test()
-        step._running = False
-        step.updateSummary()
+    async def test_updateSummary_finished(self) -> None:
+        step = await self.setup_summary_test()
+        step._running = False  # type: ignore[attr-defined]
+        step.updateSummary()  # type: ignore[attr-defined]
         self.reactor.advance(1)
-        step_data = yield self.master.data.get(('steps', 13))
+        step_data = await self.master.data.get(('steps', 13))
         self.assertEqual(step_data['state_string'], 'CS')
 
-    @defer.inlineCallbacks
-    def test_updateSummary_finished_empty_dict(self) -> InlineCallbacksType[None]:
-        step = yield self.setup_summary_test()
-        step.getResultSummary = lambda: {}
-        step._running = False
-        step.updateSummary()
+    async def test_updateSummary_finished_empty_dict(self) -> None:
+        step = await self.setup_summary_test()
+        step.getResultSummary = lambda: {}  # type: ignore[attr-defined]
+        step._running = False  # type: ignore[attr-defined]
+        step.updateSummary()  # type: ignore[attr-defined]
         self.reactor.advance(1)
-        step_data = yield self.master.data.get(('steps', 13))
+        step_data = await self.master.data.get(('steps', 13))
         self.assertEqual(step_data['state_string'], 'finished')
 
-    @defer.inlineCallbacks
-    def test_updateSummary_finished_not_dict(self) -> InlineCallbacksType[None]:
-        step = yield self.setup_summary_test()
-        step.getResultSummary = lambda: 'foo!'
-        step._running = False
-        step.updateSummary()
+    async def test_updateSummary_finished_not_dict(self) -> None:
+        step = await self.setup_summary_test()
+        step.getResultSummary = lambda: 'foo!'  # type: ignore[attr-defined]
+        step._running = False  # type: ignore[attr-defined]
+        step.updateSummary()  # type: ignore[attr-defined]
         self.reactor.advance(1)
         self.assertEqual(len(self.flushLoggedErrors(TypeError)), 1)
 
@@ -953,34 +919,31 @@ class TestBuildStep(
         st.descriptionSuffix = ['bar', 'bar2']  # type: ignore[attr-defined]
         self.checkSummary(st.getResultSummary(), 'foo ing bar bar2')  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_getResultSummary_descriptionSuffix_failure(self) -> InlineCallbacksType[None]:
+    async def test_getResultSummary_descriptionSuffix_failure(self) -> None:
         st = create_step_from_step_or_factory(buildstep.BuildStep())
         st.results = FAILURE  # type: ignore[attr-defined]
         st.description = 'fooing'  # type: ignore[attr-defined]
         self.checkSummary(
-            (yield st.getBuildResultSummary()),  # type: ignore[attr-defined]
+            await st.getBuildResultSummary(),  # type: ignore[attr-defined]
             'fooing (failure)',
             'fooing (failure)',
         )
         self.checkSummary(st.getResultSummary(), 'fooing (failure)')  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_getResultSummary_descriptionSuffix_skipped(self) -> InlineCallbacksType[None]:
+    async def test_getResultSummary_descriptionSuffix_skipped(self) -> None:
         st = create_step_from_step_or_factory(buildstep.BuildStep())
         st.results = SKIPPED  # type: ignore[attr-defined]
         st.description = 'fooing'  # type: ignore[attr-defined]
-        self.checkSummary((yield st.getBuildResultSummary()), 'fooing (skipped)')  # type: ignore[attr-defined]
+        self.checkSummary(await st.getBuildResultSummary(), 'fooing (skipped)')  # type: ignore[attr-defined]
         self.checkSummary(st.getResultSummary(), 'fooing (skipped)')  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_getResultSummary_description_failure_timed_out(self) -> InlineCallbacksType[None]:
+    async def test_getResultSummary_description_failure_timed_out(self) -> None:
         st = create_step_from_step_or_factory(buildstep.BuildStep())
         st.results = FAILURE  # type: ignore[attr-defined]
         st.description = "fooing"  # type: ignore[attr-defined]
         st.timed_out = True  # type: ignore[attr-defined]
         self.checkSummary(
-            (yield st.getBuildResultSummary()),  # type: ignore[attr-defined]
+            await st.getBuildResultSummary(),  # type: ignore[attr-defined]
             "fooing (failure) (timed out)",
             "fooing (failure) (timed out)",
         )
@@ -1010,8 +973,7 @@ class TestBuildStep(
         with self.assertRaisesRegex(WorkerSetupError, "worker is too old, does not know about foo"):
             step.checkWorkerHasCommand("foo")
 
-    @defer.inlineCallbacks
-    def testRunRaisesException(self) -> InlineCallbacksType[None]:
+    async def testRunRaisesException(self) -> None:
         step = create_step_from_step_or_factory(NewStyleStep())
         step.master = mock.Mock()  # type: ignore[attr-defined]
         step.master.reactor = self.reactor  # type: ignore[attr-defined]
@@ -1026,7 +988,7 @@ class TestBuildStep(
         step.master.data.updates.addStep = lambda **kwargs: defer.succeed((0, 0, 0))  # type: ignore[attr-defined]
         step.addLogWithFailure = lambda x: defer.succeed(None)  # type: ignore[attr-defined]
         step.run = lambda: defer.fail(RuntimeError('got exception'))  # type: ignore[attr-defined]
-        res = yield step.startStep(mock.Mock())  # type: ignore[attr-defined]
+        res = await step.startStep(mock.Mock())  # type: ignore[attr-defined]
         self.assertFalse(step._running)  # type: ignore[attr-defined]
         errors = self.flushLoggedErrors()
         self.assertEqual(len(errors), 1)
@@ -1151,10 +1113,9 @@ class InterfaceTests(interfaces.InterfaceTests):
 
 
 class TestFakeItfc(TestBuildStepMixin, TestReactorMixin, InterfaceTests, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setup_test_build_step()
+        await self.setup_test_build_step()
         self.setup_step(buildstep.BuildStep())
 
 
@@ -1167,71 +1128,63 @@ class TestRealItfc(InterfaceTests, unittest.TestCase):
 
 
 class CommandMixinExample(buildstep.CommandMixin, buildstep.BuildStep):
-    @defer.inlineCallbacks
-    def run(self) -> InlineCallbacksType[int]:
-        rv = yield self.testMethod()  # type: ignore[attr-defined]
+    @async_to_deferred
+    async def run(self) -> int:
+        rv = await self.testMethod()  # type: ignore[attr-defined]
         self.method_return_value = rv
         return SUCCESS
 
 
 class TestCommandMixin(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setup_test_build_step()
+        await self.setup_test_build_step()
         self.setup_step(CommandMixinExample())
 
-    @defer.inlineCallbacks
-    def test_runRmdir(self) -> InlineCallbacksType[None]:
+    async def test_runRmdir(self) -> None:
         self.get_nth_step(0).testMethod = lambda: self.get_nth_step(0).runRmdir('/some/path')  # type: ignore[attr-defined]
         self.expect_commands(ExpectRmdir(dir='/some/path', log_environ=False).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertTrue(self.get_nth_step(0).method_return_value)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_runMkdir(self) -> InlineCallbacksType[None]:
+    async def test_runMkdir(self) -> None:
         self.get_nth_step(0).testMethod = lambda: self.get_nth_step(0).runMkdir('/some/path')  # type: ignore[attr-defined]
         self.expect_commands(ExpectMkdir(dir='/some/path', log_environ=False).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertTrue(self.get_nth_step(0).method_return_value)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_runMkdir_fails(self) -> InlineCallbacksType[None]:
+    async def test_runMkdir_fails(self) -> None:
         self.get_nth_step(0).testMethod = lambda: self.get_nth_step(0).runMkdir('/some/path')  # type: ignore[attr-defined]
         self.expect_commands(ExpectMkdir(dir='/some/path', log_environ=False).exit(1))
         self.expect_outcome(result=FAILURE)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_runMkdir_fails_no_abandon(self) -> InlineCallbacksType[None]:
+    async def test_runMkdir_fails_no_abandon(self) -> None:
         self.get_nth_step(0).testMethod = lambda: self.get_nth_step(0).runMkdir(  # type: ignore[attr-defined]
             '/some/path', abandonOnFailure=False
         )
         self.expect_commands(ExpectMkdir(dir='/some/path', log_environ=False).exit(1))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertFalse(self.get_nth_step(0).method_return_value)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_pathExists(self) -> InlineCallbacksType[None]:
+    async def test_pathExists(self) -> None:
         self.get_nth_step(0).testMethod = lambda: self.get_nth_step(0).pathExists('/some/path')  # type: ignore[attr-defined]
         self.expect_commands(ExpectStat(file='/some/path', log_environ=False).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertTrue(self.get_nth_step(0).method_return_value)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_pathExists_doesnt(self) -> InlineCallbacksType[None]:
+    async def test_pathExists_doesnt(self) -> None:
         self.get_nth_step(0).testMethod = lambda: self.get_nth_step(0).pathExists('/some/path')  # type: ignore[attr-defined]
         self.expect_commands(ExpectStat(file='/some/path', log_environ=False).exit(1))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertFalse(self.get_nth_step(0).method_return_value)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_pathExists_logging(self) -> InlineCallbacksType[None]:
+    async def test_pathExists_logging(self) -> None:
         self.get_nth_step(0).testMethod = lambda: self.get_nth_step(0).pathExists('/some/path')  # type: ignore[attr-defined]
         self.expect_commands(
             ExpectStat(file='/some/path', log_environ=False)
@@ -1239,7 +1192,7 @@ class TestCommandMixin(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
             .exit(1)
         )
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertFalse(self.get_nth_step(0).method_return_value)  # type: ignore[attr-defined]
         self.assertEqual(
             self.get_nth_step(0).getLog('stdio').header,  # type: ignore[attr-defined]
@@ -1247,9 +1200,8 @@ class TestCommandMixin(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         )
 
     def test_glob(self) -> defer.Deferred[None]:
-        @defer.inlineCallbacks
-        def testFunc() -> InlineCallbacksType[None]:
-            res = yield self.get_nth_step(0).runGlob("*.pyc")  # type: ignore[attr-defined]
+        async def testFunc() -> None:
+            res = await self.get_nth_step(0).runGlob("*.pyc")  # type: ignore[attr-defined]
             self.assertEqual(res, ["one.pyc", "two.pyc"])
 
         self.get_nth_step(0).testMethod = testFunc  # type: ignore[attr-defined]
@@ -1284,20 +1236,19 @@ class SimpleShellCommand(buildstep.ShellMixin, buildstep.BuildStep):
         kwargs = self.setupShellMixin(kwargs, prohibitArgs=prohibit_args)
         super().__init__(**kwargs)
 
-    @defer.inlineCallbacks
-    def run(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        cmd = yield self.makeRemoteShellCommand(**self.make_cmd_kwargs)
-        yield self.runCommand(cmd)
+    @async_to_deferred
+    async def run(self) -> int:
+        cmd = await self.makeRemoteShellCommand(**self.make_cmd_kwargs)
+        await self.runCommand(cmd)
         return cmd.results()
 
 
 class TestShellMixin(
     TestBuildStepMixin, config.ConfigErrorsMixin, TestReactorMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setup_test_build_step(with_secrets={"s3cr3t": "really_safe_string"})
+        await self.setup_test_build_step(with_secrets={"s3cr3t": "really_safe_string"})
 
     def test_setupShellMixin_bad_arg(self) -> None:
         mixin = SimpleShellCommand()
@@ -1322,8 +1273,7 @@ class TestShellMixin(
         self.assertEqual(MySubclass().description, None)
         self.assertEqual(MySubclass(description='charming').description, ['charming'])
 
-    @defer.inlineCallbacks
-    def test_prohibit_args(self) -> InlineCallbacksType[None]:
+    async def test_prohibit_args(self) -> None:
         self.setup_step(
             SimpleShellCommand(
                 prohibit_args=['command'], make_cmd_kwargs={'command': ['cmd', 'arg']}
@@ -1331,7 +1281,7 @@ class TestShellMixin(
         )
         self.expect_commands(ExpectShell(workdir='wkdir', command=['cmd', 'arg']).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
     def test_bad_arg_type(self) -> None:
         mixin = SimpleShellCommand()
@@ -1340,57 +1290,50 @@ class TestShellMixin(
         ):
             mixin.setupShellMixin({'usePTY': 13})
 
-    @defer.inlineCallbacks
-    def test_no_default_workdir(self) -> InlineCallbacksType[None]:
+    async def test_no_default_workdir(self) -> None:
         self.setup_step(SimpleShellCommand(command=['cmd', 'arg']), want_default_work_dir=False)
         self.expect_commands(ExpectShell(workdir='build', command=['cmd', 'arg']).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_build_workdir(self) -> InlineCallbacksType[None]:
+    async def test_build_workdir(self) -> None:
         self.setup_step(SimpleShellCommand(command=['cmd', 'arg']), want_default_work_dir=False)
         self.build.workdir = '/alternate'
         self.expect_commands(ExpectShell(workdir='/alternate', command=['cmd', 'arg']).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_build_workdir_callable(self) -> InlineCallbacksType[None]:
+    async def test_build_workdir_callable(self) -> None:
         self.setup_step(SimpleShellCommand(command=['cmd', 'arg']), want_default_work_dir=False)
         self.build.workdir = lambda x: '/alternate'  # type: ignore[assignment]
         self.expect_commands(ExpectShell(workdir='/alternate', command=['cmd', 'arg']).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_build_workdir_callable_error(self) -> InlineCallbacksType[None]:
+    async def test_build_workdir_callable_error(self) -> None:
         self.setup_step(SimpleShellCommand(command=['cmd', 'arg']), want_default_work_dir=False)
         self.build.workdir = lambda x: (  # type: ignore[assignment]
             x.nosuchattribute
         )  # will raise AttributeError
         self.expect_exception(buildstep.CallableAttributeError)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_build_workdir_renderable(self) -> InlineCallbacksType[None]:
+    async def test_build_workdir_renderable(self) -> None:
         self.setup_step(SimpleShellCommand(command=['cmd', 'arg']), want_default_work_dir=False)
         self.build.workdir = properties.Property("myproperty")  # type: ignore[assignment]
         self.build.setProperty("myproperty", "/myproperty", "test")
         self.expect_commands(ExpectShell(workdir='/myproperty', command=['cmd', 'arg']).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_step_workdir(self) -> InlineCallbacksType[None]:
+    async def test_step_workdir(self) -> None:
         self.setup_step(SimpleShellCommand(command=['cmd', 'arg'], workdir='/stepdir'))
         self.build.workdir = '/builddir'
         self.expect_commands(ExpectShell(workdir='/stepdir', command=['cmd', 'arg']).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_step_renderable_workdir(self) -> InlineCallbacksType[None]:
+    async def test_step_renderable_workdir(self) -> None:
         @renderer
         def rendered_workdir(_: IProperties) -> str:
             return '/stepdir'
@@ -1399,10 +1342,9 @@ class TestShellMixin(
         self.build.workdir = '/builddir'
         self.expect_commands(ExpectShell(workdir='/stepdir', command=['cmd', 'arg']).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_step_workdir_overridden(self) -> InlineCallbacksType[None]:
+    async def test_step_workdir_overridden(self) -> None:
         self.setup_step(
             SimpleShellCommand(
                 command=['cmd', 'arg'],
@@ -1413,18 +1355,16 @@ class TestShellMixin(
         self.build.workdir = '/builddir'
         self.expect_commands(ExpectShell(workdir='/overridden', command=['cmd', 'arg']).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_step_env_default(self) -> InlineCallbacksType[None]:
+    async def test_step_env_default(self) -> None:
         env = {'ENV': 'TRUE'}
         self.setup_step(SimpleShellCommand(command=['cmd', 'arg'], env=env))
         self.expect_commands(ExpectShell(workdir='wkdir', command=['cmd', 'arg'], env=env).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_step_env_overridden(self) -> InlineCallbacksType[None]:
+    async def test_step_env_overridden(self) -> None:
         env = {'ENV': 'TRUE'}
         env_override = {'OVERRIDE': 'TRUE'}
         self.setup_step(
@@ -1436,10 +1376,9 @@ class TestShellMixin(
             ExpectShell(workdir='wkdir', command=['cmd', 'arg'], env=env_override).exit(0)
         )
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_extra_logfile(self) -> InlineCallbacksType[None]:
+    async def test_extra_logfile(self) -> None:
         self.setup_step(
             SimpleShellCommand(command=['cmd', 'arg'], logfiles={'logname': 'logpath.log'})
         )
@@ -1452,30 +1391,27 @@ class TestShellMixin(
             .exit(0)
         )
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(self.get_nth_step(0).getLog('logname').stdout, 'logline\nlogline2\n')  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_lazy_logfiles_stdout_has_stdout(self) -> InlineCallbacksType[None]:
+    async def test_lazy_logfiles_stdout_has_stdout(self) -> None:
         self.setup_step(SimpleShellCommand(command=['cmd', 'arg'], lazylogfiles=True))
         self.expect_commands(
             ExpectShell(workdir='wkdir', command=['cmd', 'arg']).stdout("some log\n").exit(0)
         )
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(self.get_nth_step(0).getLog('stdio').stdout, 'some log\n')  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_lazy_logfiles_stdout_no_stdout(self) -> InlineCallbacksType[None]:
+    async def test_lazy_logfiles_stdout_no_stdout(self) -> None:
         # lazy log files do not apply to stdout
         self.setup_step(SimpleShellCommand(command=['cmd', 'arg'], lazylogfiles=True))
         self.expect_commands(ExpectShell(workdir='wkdir', command=['cmd', 'arg']).exit(0))
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(self.get_nth_step(0).getLog('stdio').stdout, '')  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_lazy_logfiles_logfile(self) -> InlineCallbacksType[None]:
+    async def test_lazy_logfiles_logfile(self) -> None:
         self.setup_step(
             SimpleShellCommand(
                 command=['cmd', 'arg'], lazylogfiles=True, logfiles={'logname': 'logpath.log'}
@@ -1489,11 +1425,10 @@ class TestShellMixin(
             .exit(0)
         )
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(self.get_nth_step(0).getLog('logname').stdout, 'logline\nlogline2\n')  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_lazy_logfiles_no_logfile(self) -> InlineCallbacksType[None]:
+    async def test_lazy_logfiles_no_logfile(self) -> None:
         self.setup_step(
             SimpleShellCommand(
                 command=['cmd', 'arg'], lazylogfiles=True, logfiles={'logname': 'logpath.log'}
@@ -1505,12 +1440,11 @@ class TestShellMixin(
             ).exit(0)
         )
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         with self.assertRaises(KeyError):
             self.get_nth_step(0).getLog('logname')
 
-    @defer.inlineCallbacks
-    def test_env(self) -> InlineCallbacksType[None]:
+    async def test_env(self) -> None:
         self.setup_step(SimpleShellCommand(command=['cmd', 'arg'], env={'BAR': 'BAR'}))
         self.build.env = {'FOO': 'FOO'}
         self.expect_commands(
@@ -1519,10 +1453,9 @@ class TestShellMixin(
             ).exit(0)
         )
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_old_worker_args(self) -> InlineCallbacksType[None]:
+    async def test_old_worker_args(self) -> None:
         self.setup_build(worker_version={'*': "1.1"})
         self.setup_step(
             SimpleShellCommand(command=['cmd', 'arg'], usePTY=False, interruptSignal='DIE')
@@ -1532,7 +1465,7 @@ class TestShellMixin(
             # note missing parameters
         )
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(
             self.get_nth_step(0).getLog('stdio').header,  # type: ignore[attr-defined]
             'NOTE: worker does not allow master to override usePTY\n'
@@ -1540,8 +1473,7 @@ class TestShellMixin(
             'program finished with exit code 0\n',
         )
 
-    @defer.inlineCallbacks
-    def test_new_worker_args(self) -> InlineCallbacksType[None]:
+    async def test_new_worker_args(self) -> None:
         self.setup_build(worker_version={'*': "3.0"})
         self.setup_step(
             SimpleShellCommand(command=['cmd', 'arg'], usePTY=False, interruptSignal='DIE')
@@ -1552,22 +1484,20 @@ class TestShellMixin(
             ).exit(0)
         )
         self.expect_outcome(result=SUCCESS)
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(
             self.get_nth_step(0).getLog('stdio').header,  # type: ignore[attr-defined]
             'program finished with exit code 0\n',
         )
 
-    @defer.inlineCallbacks
-    def test_description(self) -> InlineCallbacksType[None]:
+    async def test_description(self) -> None:
         self.setup_step(SimpleShellCommand(command=['foo', properties.Property('bar', 'BAR')]))
         self.expect_commands(ExpectShell(workdir='wkdir', command=['foo', 'BAR']).exit(0))
         self.expect_outcome(result=SUCCESS, state_string="'foo BAR'")
-        yield self.run_step()
+        await self.run_step()
 
     @parameterized.expand(["timeout", "timeout_without_output"])
-    @defer.inlineCallbacks
-    def test_description_timed_out(self, failure_reason: str) -> InlineCallbacksType[None]:
+    async def test_description_timed_out(self, failure_reason: str) -> None:
         self.setup_step(SimpleShellCommand(command=["foo"]))
         self.expect_commands(
             ExpectShell(workdir="wkdir", command=["foo"])
@@ -1575,7 +1505,7 @@ class TestShellMixin(
             .exit(1)
         )
         self.expect_outcome(result=FAILURE, state_string="'foo' (failure) (timed out)")
-        yield self.run_step()
+        await self.run_step()
 
     def test_getResultSummary(self) -> None:
         self.setup_step(SimpleShellCommand(command=['a', ['b', 'c']]))

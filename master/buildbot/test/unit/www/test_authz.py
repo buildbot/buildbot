@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test import fakedb
@@ -38,12 +37,11 @@ from buildbot.www.authz.roles import RolesFromGroups
 from buildbot.www.authz.roles import RolesFromOwner
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 
 class Authz(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         authzcfg = authz.Authz(
             # simple matcher with '*' glob character
@@ -93,15 +91,17 @@ class Authz(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             },
             "eightuser": {"email": "user@eight.com", "groups": ["buildbot-eight-developers"]},
         }
-        self.master = yield self.make_master(url='h:/a/b/', authz=authzcfg)
-        self.authz = self.master.authz
-        yield self.master.db.insert_test_data([
+        self.master = await self.make_master(url='h:/a/b/', authz=authzcfg)
+        self.authz = self.master.authz  # type: ignore[attr-defined]
+        await self.master.db.insert_test_data([
             fakedb.Builder(id=77, name="mybuilder"),
             fakedb.Master(id=88),
             fakedb.Worker(id=13, name='wrk'),
             fakedb.Buildset(id=8822),
             fakedb.BuildsetProperty(
-                buildsetid=8822, property_name='owner', property_value='["user@nine.com", "force"]'
+                buildsetid=8822,
+                property_name='owner',
+                property_value='["user@nine.com", "force"]',
             ),
             fakedb.BuildRequest(id=82, buildsetid=8822, builderid=77),
             fakedb.Build(
@@ -125,12 +125,9 @@ class Authz(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
     def assertUserAllowed(self, ep: str, action: str, options: dict, user: str) -> defer.Deferred:
         return self.authz.assertUserAllowed(tuple(ep.split("/")), action, options, self.users[user])
 
-    @defer.inlineCallbacks
-    def assertUserForbidden(
-        self, ep: str, action: str, options: dict, user: str
-    ) -> InlineCallbacksType[None]:
+    async def assertUserForbidden(self, ep: str, action: str, options: dict, user: str) -> None:
         try:
-            yield self.authz.assertUserAllowed(
+            await self.authz.assertUserAllowed(
                 tuple(ep.split("/")), action, options, self.users[user]
             )
         except authz.Forbidden as err:
@@ -138,34 +135,32 @@ class Authz(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         else:
             self.fail('authz.Forbidden with error "need to have role" was expected!')
 
-    @defer.inlineCallbacks
-    def test_anyEndpoint(self) -> InlineCallbacksType[None]:
+    async def test_anyEndpoint(self) -> None:
         # admin users can do anything
-        yield self.assertUserAllowed("foo/bar", "get", {}, "homer")
-        yield self.assertUserAllowed("foo/bar", "stop", {}, "moneypenny")
+        await self.assertUserAllowed("foo/bar", "get", {}, "homer")
+        await self.assertUserAllowed("foo/bar", "stop", {}, "moneypenny")
         # non-admin user can only do "get" action
-        yield self.assertUserAllowed("foo/bar", "get", {}, "bond")
+        await self.assertUserAllowed("foo/bar", "get", {}, "bond")
         # non-admin user cannot do control actions
-        yield self.assertUserForbidden("foo/bar", "stop", {}, "bond")
+        await self.assertUserForbidden("foo/bar", "stop", {}, "bond")
 
         # non-admin user cannot do any actions
         allow_rules: list[EndpointMatcherBase] = [
             AnyEndpointMatcher(role="admins"),
         ]
         self.setAllowRules(allow_rules)
-        yield self.assertUserForbidden("foo/bar", "get", {}, "bond")
-        yield self.assertUserForbidden("foo/bar", "stop", {}, "bond")
+        await self.assertUserForbidden("foo/bar", "get", {}, "bond")
+        await self.assertUserForbidden("foo/bar", "stop", {}, "bond")
 
-    @defer.inlineCallbacks
-    def test_stopBuild(self) -> InlineCallbacksType[None]:
+    async def test_stopBuild(self) -> None:
         # admin can always stop
-        yield self.assertUserAllowed("builds/13", "stop", {}, "homer")
+        await self.assertUserAllowed("builds/13", "stop", {}, "homer")
         # owner can always stop
-        yield self.assertUserAllowed("builds/13", "stop", {}, "nineuser")
-        yield self.assertUserAllowed("buildrequests/82", "stop", {}, "nineuser")
+        await self.assertUserAllowed("builds/13", "stop", {}, "nineuser")
+        await self.assertUserAllowed("buildrequests/82", "stop", {}, "nineuser")
         # not owner cannot stop
-        yield self.assertUserForbidden("builds/13", "stop", {}, "eightuser")
-        yield self.assertUserForbidden("buildrequests/82", "stop", {}, "eightuser")
+        await self.assertUserForbidden("builds/13", "stop", {}, "eightuser")
+        await self.assertUserForbidden("buildrequests/82", "stop", {}, "eightuser")
 
         # can stop build/buildrequest with matching builder
         allow_rules = [
@@ -173,10 +168,10 @@ class Authz(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             AnyEndpointMatcher(role="admins"),
         ]
         self.setAllowRules(allow_rules)
-        yield self.assertUserAllowed("builds/13", "stop", {}, "eightuser")
-        yield self.assertUserAllowed("buildrequests/82", "stop", {}, "eightuser")
-        yield self.assertUserForbidden("builds/999", "stop", {}, "eightuser")
-        yield self.assertUserForbidden("buildrequests/999", "stop", {}, "eightuser")
+        await self.assertUserAllowed("builds/13", "stop", {}, "eightuser")
+        await self.assertUserAllowed("buildrequests/82", "stop", {}, "eightuser")
+        await self.assertUserForbidden("builds/999", "stop", {}, "eightuser")
+        await self.assertUserForbidden("buildrequests/999", "stop", {}, "eightuser")
 
         # cannot stop build/buildrequest with non-matching builder
         allow_rules = [
@@ -184,17 +179,16 @@ class Authz(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             AnyEndpointMatcher(role="admins"),
         ]
         self.setAllowRules(allow_rules)
-        yield self.assertUserForbidden("builds/13", "stop", {}, "eightuser")
-        yield self.assertUserForbidden("buildrequests/82", "stop", {}, "eightuser")
+        await self.assertUserForbidden("builds/13", "stop", {}, "eightuser")
+        await self.assertUserForbidden("buildrequests/82", "stop", {}, "eightuser")
 
-    @defer.inlineCallbacks
-    def test_rebuildBuild(self) -> InlineCallbacksType[None]:
+    async def test_rebuildBuild(self) -> None:
         # admin can rebuild
-        yield self.assertUserAllowed("builds/13", "rebuild", {}, "homer")
+        await self.assertUserAllowed("builds/13", "rebuild", {}, "homer")
         # owner can always rebuild
-        yield self.assertUserAllowed("builds/13", "rebuild", {}, "nineuser")
+        await self.assertUserAllowed("builds/13", "rebuild", {}, "nineuser")
         # not owner cannot rebuild
-        yield self.assertUserForbidden("builds/13", "rebuild", {}, "eightuser")
+        await self.assertUserForbidden("builds/13", "rebuild", {}, "eightuser")
 
         # can rebuild build with matching builder
         allow_rules = [
@@ -202,8 +196,8 @@ class Authz(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             AnyEndpointMatcher(role="admins"),
         ]
         self.setAllowRules(allow_rules)
-        yield self.assertUserAllowed("builds/13", "rebuild", {}, "eightuser")
-        yield self.assertUserForbidden("builds/999", "rebuild", {}, "eightuser")
+        await self.assertUserAllowed("builds/13", "rebuild", {}, "eightuser")
+        await self.assertUserForbidden("builds/999", "rebuild", {}, "eightuser")
 
         # cannot rebuild build with non-matching builder
         allow_rules = [
@@ -211,26 +205,24 @@ class Authz(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
             AnyEndpointMatcher(role="admins"),
         ]
         self.setAllowRules(allow_rules)
-        yield self.assertUserForbidden("builds/13", "rebuild", {}, "eightuser")
+        await self.assertUserForbidden("builds/13", "rebuild", {}, "eightuser")
 
-    @defer.inlineCallbacks
-    def test_fnmatchPatternRoleCheck(self) -> InlineCallbacksType[None]:
+    async def test_fnmatchPatternRoleCheck(self) -> None:
         # defaultDeny is True by default so action is denied if no match
         allow_rules: list[EndpointMatcherBase] = [AnyEndpointMatcher(role="[a,b]dmin?")]
 
         self.setAllowRules(allow_rules)
 
-        yield self.assertUserAllowed("builds/13", "rebuild", {}, "homer")
+        await self.assertUserAllowed("builds/13", "rebuild", {}, "homer")
 
         # check if action is denied
         with self.assertRaisesRegex(authz.Forbidden, '403 you need to have role .+'):
-            yield self.assertUserAllowed("builds/13", "rebuild", {}, "nineuser")
+            await self.assertUserAllowed("builds/13", "rebuild", {}, "nineuser")
 
         with self.assertRaisesRegex(authz.Forbidden, '403 you need to have role .+'):
-            yield self.assertUserAllowed("builds/13", "rebuild", {}, "eightuser")
+            await self.assertUserAllowed("builds/13", "rebuild", {}, "eightuser")
 
-    @defer.inlineCallbacks
-    def test_regexPatternRoleCheck(self) -> InlineCallbacksType[None]:
+    async def test_regexPatternRoleCheck(self) -> None:
         # change matcher
         self.authz.match = authz.reStrMatcher
 
@@ -241,18 +233,17 @@ class Authz(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
 
         self.setAllowRules(allow_rules)
 
-        yield self.assertUserAllowed("builds/13", "rebuild", {}, "homer")
-        yield self.assertUserAllowed("builds/13", "rebuild", {}, "bond")
+        await self.assertUserAllowed("builds/13", "rebuild", {}, "homer")
+        await self.assertUserAllowed("builds/13", "rebuild", {}, "bond")
 
         # check if action is denied
         with self.assertRaisesRegex(authz.Forbidden, '403 you need to have role .+'):
-            yield self.assertUserAllowed("builds/13", "rebuild", {}, "nineuser")
+            await self.assertUserAllowed("builds/13", "rebuild", {}, "nineuser")
 
         with self.assertRaisesRegex(authz.Forbidden, '403 you need to have role .+'):
-            yield self.assertUserAllowed("builds/13", "rebuild", {}, "eightuser")
+            await self.assertUserAllowed("builds/13", "rebuild", {}, "eightuser")
 
-    @defer.inlineCallbacks
-    def test_DefaultDenyFalseContinuesCheck(self) -> InlineCallbacksType[None]:
+    async def test_DefaultDenyFalseContinuesCheck(self) -> None:
         # defaultDeny is True in the last rule so action is denied in the last check
         allow_rules: list[EndpointMatcherBase] = [
             AnyEndpointMatcher(role="not-exists1", defaultDeny=False),
@@ -263,10 +254,9 @@ class Authz(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
         self.setAllowRules(allow_rules)
         # check if action is denied and last check was exact against not-exist3
         with self.assertRaisesRegex(authz.Forbidden, '.+not-exists3.+'):
-            yield self.assertUserAllowed("builds/13", "rebuild", {}, "nineuser")
+            await self.assertUserAllowed("builds/13", "rebuild", {}, "nineuser")
 
-    @defer.inlineCallbacks
-    def test_DefaultDenyTrueStopsCheckIfFailed(self) -> InlineCallbacksType[None]:
+    async def test_DefaultDenyTrueStopsCheckIfFailed(self) -> None:
         # defaultDeny is True in the first rule so action is denied in the first check
         allow_rules: list[EndpointMatcherBase] = [
             AnyEndpointMatcher(role="not-exists1", defaultDeny=True),
@@ -278,4 +268,4 @@ class Authz(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
 
         # check if action is denied and last check was exact against not-exist1
         with self.assertRaisesRegex(authz.Forbidden, '.+not-exists1.+'):
-            yield self.assertUserAllowed("builds/13", "rebuild", {}, "nineuser")
+            await self.assertUserAllowed("builds/13", "rebuild", {}, "nineuser")

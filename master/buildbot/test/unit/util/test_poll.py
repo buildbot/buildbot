@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from unittest import mock
 
 from parameterized import parameterized
@@ -24,9 +23,7 @@ from twisted.trial import unittest
 
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util import poll
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import async_to_deferred
 
 
 class TestPollerSync(TestReactorMixin, unittest.TestCase):
@@ -59,26 +56,23 @@ class TestPollerSync(TestReactorMixin, unittest.TestCase):
         self.poll()
         self.assertEqual(self.calls, 0)
 
-    @defer.inlineCallbacks
-    def test_call_when_started_forces_run(self) -> InlineCallbacksType[None]:
+    async def test_call_when_started_forces_run(self) -> None:
         self.poll.start(interval=100, now=False)
         self.poll()
         self.reactor.advance(0)
         self.assertEqual(self.calls, 1)
-        yield self.poll.stop()
+        await self.poll.stop()
 
-    @defer.inlineCallbacks
-    def test_start_with_now_forces_run_immediately(self) -> InlineCallbacksType[None]:
+    async def test_start_with_now_forces_run_immediately(self) -> None:
         self.poll.start(interval=10, now=True)
         self.reactor.advance(0)
         self.assertEqual(self.calls, 1)
-        yield self.poll.stop()
+        await self.poll.stop()
 
-    @defer.inlineCallbacks
-    def test_start_with_now_false_does_not_run(self) -> InlineCallbacksType[None]:
+    async def test_start_with_now_false_does_not_run(self) -> None:
         self.poll.start(interval=10, now=False)
         self.assertEqual(self.calls, 0)
-        yield self.poll.stop()
+        await self.poll.stop()
 
     def test_stop_on_stopped_does_nothing(self) -> None:
         self.poll.start(interval=1)
@@ -87,12 +81,11 @@ class TestPollerSync(TestReactorMixin, unittest.TestCase):
         d = self.poll.stop()
         self.assertTrue(d.called)
 
-    @defer.inlineCallbacks
-    def test_start_twice_error(self) -> InlineCallbacksType[None]:
+    async def test_start_twice_error(self) -> None:
         self.poll.start(interval=1)
         with self.assertRaises(AssertionError):
             self.poll.start(interval=2)
-        yield self.poll.stop()
+        await self.poll.stop()
 
     def test_repeats_and_stops(self) -> None:
         """Polling repeats until stopped, and stop returns a Deferred"""
@@ -109,8 +102,7 @@ class TestPollerSync(TestReactorMixin, unittest.TestCase):
         self.reactor.advance(10)
         self.assertEqual(self.calls, 21)
 
-    @defer.inlineCallbacks
-    def test_fail_reschedules_and_logs_exceptions(self) -> InlineCallbacksType[None]:
+    async def test_fail_reschedules_and_logs_exceptions(self) -> None:
         self.fail_after_running = True
         self.poll.start(interval=1, now=True)
         self.reactor.advance(0)
@@ -118,7 +110,7 @@ class TestPollerSync(TestReactorMixin, unittest.TestCase):
         self.reactor.advance(1)
         self.assertEqual(self.calls, 2)
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 2)
-        yield self.poll.stop()
+        await self.poll.stop()
 
     @parameterized.expand([
         ('shorter_than_interval_now_True', 5, True),
@@ -126,10 +118,7 @@ class TestPollerSync(TestReactorMixin, unittest.TestCase):
         ('shorter_than_interval_now_False', 5, False),
         ('longer_than_interval_now_False', 15, False),
     ])
-    @defer.inlineCallbacks
-    def test_run_with_random_delay(
-        self, name: str, random_delay_max: int, now: bool
-    ) -> InlineCallbacksType[None]:
+    async def test_run_with_random_delay(self, name: str, random_delay_max: int, now: bool) -> None:
         interval = 10
 
         with mock.patch("buildbot.util.poll.randint", return_value=random_delay_max):
@@ -149,16 +138,15 @@ class TestPollerSync(TestReactorMixin, unittest.TestCase):
                 self.reactor.advance(1)
                 i += 1
             self.assertEqual(self.calls, 1)
-        yield self.poll.stop()
+        await self.poll.stop()
 
     @parameterized.expand([
         ('now_True', True),
         ('now_False', False),
     ])
-    @defer.inlineCallbacks
-    def test_run_with_random_delay_zero_interval_still_delays(
+    async def test_run_with_random_delay_zero_interval_still_delays(
         self, name: str, now: bool
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         random_delay_max = 5
         with mock.patch("buildbot.util.poll.randint", return_value=random_delay_max):
             self.poll.start(interval=0, now=now, random_delay_max=random_delay_max)
@@ -172,30 +160,29 @@ class TestPollerSync(TestReactorMixin, unittest.TestCase):
                 i += 1
             self.assertEqual(self.calls, 1)
 
-        yield self.poll.stop()
+        await self.poll.stop()
 
-    @defer.inlineCallbacks
-    def test_run_with_random_delay_stops_immediately_during_delay_phase(
+    async def test_run_with_random_delay_stops_immediately_during_delay_phase(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         random_delay_max = 5
         with mock.patch("buildbot.util.poll.randint", return_value=random_delay_max):
             self.poll.start(interval=10, now=True, random_delay_max=random_delay_max)
             self.reactor.advance(1)
             self.assertEqual(self.calls, 0)
-        yield self.poll.stop()
+        await self.poll.stop()
 
 
 class TestPollerAsync(TestReactorMixin, unittest.TestCase):
     @poll.method
-    @defer.inlineCallbacks
-    def poll(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def poll(self) -> None:
         assert not self.running, "overlapping call"  # type: ignore[has-type]
         self.running = True
 
         d = defer.Deferred()  # type: ignore[var-annotated]
         self.reactor.callLater(self.duration, d.callback, None)  # type: ignore[has-type]
-        yield d
+        await d
 
         self.calls += 1
         self.running = False
@@ -216,8 +203,7 @@ class TestPollerAsync(TestReactorMixin, unittest.TestCase):
 
         self.addCleanup(poll.reset_poll_methods)
 
-    @defer.inlineCallbacks
-    def test_call_when_started_forces_run(self) -> InlineCallbacksType[None]:
+    async def test_call_when_started_forces_run(self) -> None:
         self.poll.start(interval=10, now=True)
         self.reactor.advance(0)
         self.assertEqual(self.calls, 0)
@@ -225,7 +211,7 @@ class TestPollerAsync(TestReactorMixin, unittest.TestCase):
         self.reactor.advance(self.duration)
         self.assertEqual(self.calls, 1)
         self.assertFalse(self.running)
-        yield self.poll.stop()
+        await self.poll.stop()
 
     def test_repeats_and_stops(self) -> None:
         """Polling repeats until stopped, and stop returns a Deferred.  The
@@ -250,10 +236,7 @@ class TestPollerAsync(TestReactorMixin, unittest.TestCase):
         ('now_True', True),
         ('now_False', False),
     ])
-    @defer.inlineCallbacks
-    def test_zero_interval_starts_immediately(
-        self, name: str, now: bool
-    ) -> InlineCallbacksType[None]:
+    async def test_zero_interval_starts_immediately(self, name: str, now: bool) -> None:
         self.poll.start(interval=0, now=now)
         self.reactor.advance(0)
 
@@ -269,10 +252,9 @@ class TestPollerAsync(TestReactorMixin, unittest.TestCase):
         self.assertTrue(self.running)
         self.reactor.advance(1)
         self.assertFalse(self.running)
-        yield d
+        await d
 
-    @defer.inlineCallbacks
-    def test_fail_reschedules_and_logs_exceptions(self) -> InlineCallbacksType[None]:
+    async def test_fail_reschedules_and_logs_exceptions(self) -> None:
         self.fail_after_running = True
         self.poll.start(interval=10, now=True)
         self.reactor.advance(0)
@@ -284,7 +266,7 @@ class TestPollerAsync(TestReactorMixin, unittest.TestCase):
         self.reactor.advance(1)
         self.assertEqual(self.calls, 2)
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 2)
-        yield self.poll.stop()
+        await self.poll.stop()
 
     def test_stop_while_running_waits_for_completion(self) -> None:
         self.duration = 2
@@ -363,8 +345,7 @@ class TestPollerAsync(TestReactorMixin, unittest.TestCase):
         self.assertTrue(d1.called)
         self.assertTrue(d2.called)
 
-    @defer.inlineCallbacks
-    def test_stop_and_restart(self) -> InlineCallbacksType[None]:
+    async def test_stop_and_restart(self) -> None:
         """If the method is immediately restarted from a callback on a stop Deferred,
         the polling continues with the new start time."""
         self.duration = 6
@@ -378,14 +359,14 @@ class TestPollerAsync(TestReactorMixin, unittest.TestCase):
         self.reactor.advance(6)
         self.assertFalse(self.running)
         self.assertTrue(d.called)
-        yield d
+        await d
         self.poll.start(interval=10)
         self.reactor.advance(10)
         self.assertEqual(self.reactor.seconds(), 26)
         self.assertTrue(self.running)
 
         self.reactor.advance(6)
-        yield self.poll.stop()
+        await self.poll.stop()
 
     def test_method_longer_than_interval_invoked_at_interval_multiples(self) -> None:
         self.duration = 4
@@ -416,10 +397,7 @@ class TestPollerAsync(TestReactorMixin, unittest.TestCase):
         ('shorter_than_interval_now_False', 5, False),
         ('longer_than_interval_now_False', 15, False),
     ])
-    @defer.inlineCallbacks
-    def test_run_with_random_delay(
-        self, name: str, random_delay_max: int, now: bool
-    ) -> InlineCallbacksType[None]:
+    async def test_run_with_random_delay(self, name: str, random_delay_max: int, now: bool) -> None:
         interval = 10
 
         with mock.patch("buildbot.util.poll.randint", return_value=random_delay_max):
@@ -446,16 +424,15 @@ class TestPollerAsync(TestReactorMixin, unittest.TestCase):
             self.reactor.advance(self.duration)
             self.assertEqual(self.calls, 1)
             self.assertFalse(self.running)
-        yield self.poll.stop()
+        await self.poll.stop()
 
     @parameterized.expand([
         ('now_True', True),
         ('now_False', False),
     ])
-    @defer.inlineCallbacks
-    def test_run_with_random_delay_zero_interval_still_delays(
+    async def test_run_with_random_delay_zero_interval_still_delays(
         self, name: str, now: bool
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         random_delay_max = 5
         with mock.patch("buildbot.util.poll.randint", return_value=random_delay_max):
             self.poll.start(interval=0, now=now, random_delay_max=random_delay_max)
@@ -475,16 +452,15 @@ class TestPollerAsync(TestReactorMixin, unittest.TestCase):
             self.assertEqual(self.calls, 1)
             self.assertFalse(self.running)
 
-        yield self.poll.stop()
+        await self.poll.stop()
 
-    @defer.inlineCallbacks
-    def test_run_with_random_delay_stops_immediately_during_delay_phase(
+    async def test_run_with_random_delay_stops_immediately_during_delay_phase(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         random_delay_max = 5
         with mock.patch("buildbot.util.poll.randint", return_value=random_delay_max):
             self.poll.start(interval=10, now=True, random_delay_max=random_delay_max)
             self.reactor.advance(1)
             self.assertFalse(self.running)
             self.assertEqual(self.calls, 0)
-        yield self.poll.stop()
+        await self.poll.stop()

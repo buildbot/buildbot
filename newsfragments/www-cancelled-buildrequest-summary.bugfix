@@ -1,0 +1,1 @@
+Buildrequests cancelled before a build started are no longer shown as waiting for a worker in the web UI.

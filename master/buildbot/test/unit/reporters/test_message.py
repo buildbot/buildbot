@@ -18,10 +18,8 @@ from __future__ import annotations
 import datetime
 import textwrap
 from typing import TYPE_CHECKING
-from typing import Any
 from unittest import mock
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot import config
@@ -39,13 +37,13 @@ from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util.misc import BuildDictLookAlike
+from buildbot.util.twisted import any_to_async
 
 if TYPE_CHECKING:
     from buildbot.data.sourcestamps import PatchData
     from buildbot.data.sourcestamps import SourceStampData
     from buildbot.reporters.message import MessageFormatterBase
     from buildbot.reporters.utils import ReportBuild
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 def make_build(state_string: str) -> ReportBuild:
@@ -209,23 +207,21 @@ class TestMessageFormatting(unittest.TestCase):
 
 
 class MessageFormatterTestBase(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
-    @defer.inlineCallbacks
-    def setup_db(
+    async def setup_db(
         self,
         results1: int,
         results2: int,
         with_steps: bool = False,
         extra_build_properties: dict[str, str] | None = None,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         if extra_build_properties is None:
             extra_build_properties = {}
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=92),
             fakedb.Worker(id=13, name='wrkr'),
             fakedb.Buildset(id=98, results=results1, reason="testReason1"),
@@ -258,18 +254,18 @@ class MessageFormatterTestBase(TestReactorMixin, unittest.TestCase):
             ),
         ])
         for build_id in (20, 21):
-            yield self.master.db.insert_test_data([
+            await self.master.db.insert_test_data([
                 fakedb.BuildProperty(buildid=build_id, name="workername", value="wrkr"),
                 fakedb.BuildProperty(buildid=build_id, name="reason", value="because"),
             ])
 
             for name, value in extra_build_properties.items():
-                yield self.master.db.insert_test_data([
+                await self.master.db.insert_test_data([
                     fakedb.BuildProperty(buildid=build_id, name=name, value=value),
                 ])
 
         if with_steps:
-            yield self.master.db.insert_test_data([
+            await self.master.db.insert_test_data([
                 fakedb.Step(id=151, buildid=21, number=1, results=SUCCESS, name='first step'),
                 fakedb.Step(id=152, buildid=21, number=2, results=results2, name='second step'),
                 fakedb.Step(id=153, buildid=21, number=3, results=SUCCESS, name='third step'),
@@ -278,8 +274,7 @@ class MessageFormatterTestBase(TestReactorMixin, unittest.TestCase):
                 fakedb.Log(id=253, stepid=153, name='stdio', slug='stdio', type='s', num_lines=7),
             ])
 
-    @defer.inlineCallbacks
-    def do_one_test(
+    async def do_one_test(
         self,
         formatter: MessageFormatterBase,
         lastresults: int,
@@ -287,16 +282,16 @@ class MessageFormatterTestBase(TestReactorMixin, unittest.TestCase):
         mode: str | tuple[str, ...] | None = "all",
         with_steps: bool = False,
         extra_build_properties: dict[str, str] | None = None,
-    ) -> InlineCallbacksType[dict[str, Any]]:
-        yield self.setup_db(
+    ) -> message.MessageDict:
+        await self.setup_db(
             lastresults,
             results,
             with_steps=with_steps,
             extra_build_properties=extra_build_properties,
         )
 
-        res = yield utils.getDetailsForBuildset(
-            self.master,
+        res = await utils.getDetailsForBuildset(
+            self.master,  # type: ignore[arg-type]
             99,
             want_properties=formatter.want_properties,
             want_steps=formatter.want_steps,
@@ -306,13 +301,16 @@ class MessageFormatterTestBase(TestReactorMixin, unittest.TestCase):
         )
 
         build = res['builds'][0]
-        res = yield formatter.format_message_for_build(
-            self.master, build, mode=mode, users=["him@bar", "me@foo"]
+        return await any_to_async(
+            formatter.format_message_for_build(
+                self.master,  # type: ignore[arg-type]
+                build,
+                mode=mode,
+                users=["him@bar", "me@foo"],
+            )
         )
-        return res
 
-    @defer.inlineCallbacks
-    def do_one_test_buildset(
+    async def do_one_test_buildset(
         self,
         formatter: MessageFormatterBase,
         lastresults: int,
@@ -320,16 +318,16 @@ class MessageFormatterTestBase(TestReactorMixin, unittest.TestCase):
         mode: str | tuple[str, ...] = "all",
         with_steps: bool = False,
         extra_build_properties: dict[str, str] | None = None,
-    ) -> InlineCallbacksType[dict[str, Any]]:
-        yield self.setup_db(
+    ) -> message.MessageDict:
+        await self.setup_db(
             lastresults,
             results,
             with_steps=with_steps,
             extra_build_properties=extra_build_properties,
         )
 
-        res = yield utils.getDetailsForBuildset(
-            self.master,
+        res = await utils.getDetailsForBuildset(
+            self.master,  # type: ignore[arg-type]
             99,
             want_properties=formatter.want_properties,
             want_steps=formatter.want_steps,
@@ -338,10 +336,15 @@ class MessageFormatterTestBase(TestReactorMixin, unittest.TestCase):
             want_logs_content=formatter.want_logs_content,
         )
 
-        res = yield formatter.format_message_for_buildset(
-            self.master, res["buildset"], res["builds"], mode=mode, users=["him@bar", "me@foo"]
+        return await any_to_async(
+            formatter.format_message_for_buildset(
+                self.master,  # type: ignore[arg-type]
+                res["buildset"],
+                res["builds"],
+                mode=mode,
+                users=["him@bar", "me@foo"],
+            )
         )
-        return res
 
 
 class TestMessageFormatter(MessageFormatterTestBase):
@@ -349,10 +352,9 @@ class TestMessageFormatter(MessageFormatterTestBase):
         with self.assertRaises(config.ConfigErrors):
             message.MessageFormatter(template_type='unknown')
 
-    @defer.inlineCallbacks
-    def test_message_success_plain_no_steps(self) -> InlineCallbacksType[None]:
+    async def test_message_success_plain_no_steps(self) -> None:
         formatter = message.MessageFormatter()
-        res = yield self.do_one_test(formatter, SUCCESS, SUCCESS)
+        res = await self.do_one_test(formatter, SUCCESS, SUCCESS)
 
         self.assertEqual(
             res,
@@ -379,10 +381,9 @@ class TestMessageFormatter(MessageFormatterTestBase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_message_success_plain_with_steps(self) -> InlineCallbacksType[None]:
+    async def test_message_success_plain_with_steps(self) -> None:
         formatter = message.MessageFormatter()
-        res = yield self.do_one_test(
+        res = await self.do_one_test(
             formatter,
             SUCCESS,
             SUCCESS,
@@ -424,10 +425,9 @@ class TestMessageFormatter(MessageFormatterTestBase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_message_success_html(self) -> InlineCallbacksType[None]:
+    async def test_message_success_html(self) -> None:
         formatter = message.MessageFormatter(template_type='html')
-        res = yield self.do_one_test(formatter, SUCCESS, SUCCESS)
+        res = await self.do_one_test(formatter, SUCCESS, SUCCESS)
         self.assertEqual(
             res,
             {
@@ -455,10 +455,9 @@ class TestMessageFormatter(MessageFormatterTestBase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_message_success_html_with_steps(self) -> InlineCallbacksType[None]:
+    async def test_message_success_html_with_steps(self) -> None:
         formatter = message.MessageFormatter(template_type='html')
-        res = yield self.do_one_test(
+        res = await self.do_one_test(
             formatter,
             SUCCESS,
             SUCCESS,
@@ -509,12 +508,11 @@ class TestMessageFormatter(MessageFormatterTestBase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_inline_templates(self) -> InlineCallbacksType[None]:
+    async def test_inline_templates(self) -> None:
         formatter = message.MessageFormatter(
             template="URL: {{ build_url }} -- {{ summary }}", subject="subject"
         )
-        res = yield self.do_one_test(formatter, SUCCESS, SUCCESS)
+        res = await self.do_one_test(formatter, SUCCESS, SUCCESS)
         self.assertEqual(
             res,
             {
@@ -525,14 +523,13 @@ class TestMessageFormatter(MessageFormatterTestBase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_inline_templates_extra_info(self) -> InlineCallbacksType[None]:
+    async def test_inline_templates_extra_info(self) -> None:
         formatter = message.MessageFormatter(
             template="URL: {{ build_url }} -- {{ summary }}",
             subject="subject",
             extra_info_cb=lambda ctx: {"key1": {"state": ctx["build"]["state_string"]}},
         )
-        res = yield self.do_one_test(formatter, SUCCESS, SUCCESS)
+        res = await self.do_one_test(formatter, SUCCESS, SUCCESS)
         self.assertEqual(
             res,
             {
@@ -543,10 +540,9 @@ class TestMessageFormatter(MessageFormatterTestBase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_message_failure(self) -> InlineCallbacksType[None]:
+    async def test_message_failure(self) -> None:
         formatter = message.MessageFormatter()
-        res = yield self.do_one_test(formatter, SUCCESS, FAILURE)
+        res = await self.do_one_test(formatter, SUCCESS, FAILURE)
         self.assertIn(
             "A failed build has been detected on builder Builder1 while building", res['body']
         )
@@ -558,46 +554,41 @@ class TestMessageFormatter(MessageFormatterTestBase):
             "A failed build has been detected on builder Builder1 while building", res['body']
         )
 
-    @defer.inlineCallbacks
-    def test_message_failure_change(self) -> InlineCallbacksType[None]:
+    async def test_message_failure_change(self) -> None:
         formatter = message.MessageFormatter()
-        res = yield self.do_one_test(formatter, SUCCESS, FAILURE, "change")
+        res = await self.do_one_test(formatter, SUCCESS, FAILURE, "change")
         self.assertIn(
             "A new failure has been detected on builder Builder1 while building", res['body']
         )
 
-    @defer.inlineCallbacks
-    def test_message_success_change(self) -> InlineCallbacksType[None]:
+    async def test_message_success_change(self) -> None:
         formatter = message.MessageFormatter()
-        res = yield self.do_one_test(formatter, FAILURE, SUCCESS, "change")
+        res = await self.do_one_test(formatter, FAILURE, SUCCESS, "change")
         self.assertIn(
             "A restored build has been detected on builder Builder1 while building", res['body']
         )
 
-    @defer.inlineCallbacks
-    def test_message_success_nochange(self) -> InlineCallbacksType[None]:
+    async def test_message_success_nochange(self) -> None:
         formatter = message.MessageFormatter()
-        res = yield self.do_one_test(formatter, SUCCESS, SUCCESS, "change")
+        res = await self.do_one_test(formatter, SUCCESS, SUCCESS, "change")
         self.assertIn(
             "A passing build has been detected on builder Builder1 while building", res['body']
         )
 
-    @defer.inlineCallbacks
-    def test_message_failure_nochange(self) -> InlineCallbacksType[None]:
+    async def test_message_failure_nochange(self) -> None:
         formatter = message.MessageFormatter()
-        res = yield self.do_one_test(formatter, FAILURE, FAILURE, "change")
+        res = await self.do_one_test(formatter, FAILURE, FAILURE, "change")
         self.assertIn(
             "A failed build has been detected on builder Builder1 while building", res['body']
         )
 
 
 class TestMessageFormatterRenderable(MessageFormatterTestBase):
-    @defer.inlineCallbacks
-    def test_basic(self) -> InlineCallbacksType[None]:
+    async def test_basic(self) -> None:
         template = Interpolate('templ_%(prop:workername)s/%(prop:reason)s')
         subject = Interpolate('subj_%(prop:workername)s/%(prop:reason)s')
         formatter = message.MessageFormatterRenderable(template, subject)
-        res = yield self.do_one_test(formatter, SUCCESS, SUCCESS)
+        res = await self.do_one_test(formatter, SUCCESS, SUCCESS)
         self.assertEqual(
             res,
             {
@@ -610,11 +601,10 @@ class TestMessageFormatterRenderable(MessageFormatterTestBase):
 
 
 class TestMessageFormatterFunction(MessageFormatterTestBase):
-    @defer.inlineCallbacks
-    def test_basic(self) -> InlineCallbacksType[None]:
+    async def test_basic(self) -> None:
         function = mock.Mock(side_effect=lambda x: {'key': 'value'})
         formatter = message.MessageFormatterFunction(function, 'json')
-        res = yield self.do_one_test(formatter, SUCCESS, SUCCESS)
+        res = await self.do_one_test(formatter, SUCCESS, SUCCESS)
 
         function.assert_called_with({
             'build': BuildDictLookAlike(
@@ -634,8 +624,7 @@ class TestMessageFormatterFunction(MessageFormatterTestBase):
 
 
 class TestMessageFormatterFunctionRaw(MessageFormatterTestBase):
-    @defer.inlineCallbacks
-    def test_basic(self) -> InlineCallbacksType[None]:
+    async def test_basic(self) -> None:
         function = mock.Mock(
             side_effect=lambda master, ctx: {
                 "body": {"key": "value"},
@@ -645,7 +634,7 @@ class TestMessageFormatterFunctionRaw(MessageFormatterTestBase):
             }
         )
         formatter = message.MessageFormatterFunctionRaw(function)
-        res = yield self.do_one_test(formatter, SUCCESS, SUCCESS)
+        res = await self.do_one_test(formatter, SUCCESS, SUCCESS)
 
         self.assertEqual(
             res,
@@ -657,8 +646,7 @@ class TestMessageFormatterFunctionRaw(MessageFormatterTestBase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_basic_buildset(self) -> InlineCallbacksType[None]:
+    async def test_basic_buildset(self) -> None:
         function = mock.Mock(
             side_effect=lambda master, ctx: {
                 "body": {"key": "value"},
@@ -668,7 +656,7 @@ class TestMessageFormatterFunctionRaw(MessageFormatterTestBase):
             }
         )
         formatter = message.MessageFormatterFunctionRaw(function)
-        res = yield self.do_one_test_buildset(formatter, SUCCESS, SUCCESS)
+        res = await self.do_one_test_buildset(formatter, SUCCESS, SUCCESS)
 
         self.assertEqual(
             res,
@@ -682,15 +670,14 @@ class TestMessageFormatterFunctionRaw(MessageFormatterTestBase):
 
 
 class TestMessageFormatterMissingWorker(MessageFormatterTestBase):
-    @defer.inlineCallbacks
-    def test_basic(self) -> InlineCallbacksType[None]:
+    async def test_basic(self) -> None:
         formatter = message.MessageFormatterMissingWorker()
-        yield self.setup_db(SUCCESS, SUCCESS)
-        workers = yield self.master.data.get(('workers',))
+        await self.setup_db(SUCCESS, SUCCESS)
+        workers = await self.master.data.get(('workers',))
         worker = workers[0]
         worker['notify'] = ['e@mail']
         worker['last_connection'] = ['yesterday']
-        res = yield formatter.formatMessageForMissingWorker(self.master, worker)
+        res = await formatter.formatMessageForMissingWorker(self.master, worker)  # type: ignore[arg-type]
         text = res['body']
         self.assertIn("worker named wrkr went away", text)
 

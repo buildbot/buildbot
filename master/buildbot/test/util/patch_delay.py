@@ -28,10 +28,11 @@ from unittest import mock
 
 from twisted.internet import defer
 
+from buildbot.util.twisted import any_to_async
+from buildbot.util.twisted import async_to_deferred
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
-
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 def _dot_lookup(thing: Any, comp: str, import_path: str) -> Any:
@@ -98,10 +99,10 @@ def patchForDelay(target_name: str) -> Iterator[DelayWrapper]:
     delay = DelayWrapper()
 
     @functools.wraps(original)
-    @defer.inlineCallbacks
-    def wrapper(*args: Any, **kwargs: Any) -> InlineCallbacksType[Any]:
-        yield delay.add_new()
-        return (yield original(*args, **kwargs))
+    @async_to_deferred
+    async def wrapper(*args: Any, **kwargs: Any) -> Any:
+        await delay.add_new()
+        return await any_to_async(original(*args, **kwargs))
 
     with mock.patch(target_name, new=wrapper):
         try:

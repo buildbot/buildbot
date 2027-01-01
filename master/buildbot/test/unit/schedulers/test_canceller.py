@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
 from parameterized import parameterized
@@ -30,9 +29,7 @@ from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util.config import ConfigErrorsMixin
 from buildbot.util.ssfilter import SourceStampFilter
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import async_to_deferred
 
 
 class TestFilterSet(unittest.TestCase):
@@ -398,16 +395,15 @@ class TestOldBuildCancellerUtils(ConfigErrorsMixin, unittest.TestCase):
 
 
 class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantData=True, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantMq=True, wantData=True, wantDb=True)
         self.master.mq.verifyMessages = False
 
-        yield self.insert_test_data()
+        await self.insert_test_data()
         self._cancelled_build_ids: list[int] = []
 
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
     def create_ss_dict(
@@ -422,9 +418,8 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
             'branch': branch,
         }
 
-    @defer.inlineCallbacks
-    def insert_test_data(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def insert_test_data(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.Master(id=92),
             fakedb.Worker(id=13, name='wrk'),
             fakedb.Builder(id=79, name='builder1'),
@@ -495,8 +490,7 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
             ),
         ])
 
-    @defer.inlineCallbacks
-    def setup_canceller_with_filters(self) -> InlineCallbacksType[None]:
+    async def setup_canceller_with_filters(self) -> None:
         self.canceller = OldBuildCanceller(
             'canceller',
             [
@@ -505,12 +499,11 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
                 (['builder3'], SourceStampFilter()),
             ],
         )
-        yield self.canceller.setServiceParent(self.master)
+        await self.canceller.setServiceParent(self.master)
 
-    @defer.inlineCallbacks
-    def setup_canceller_with_no_filters(self) -> InlineCallbacksType[None]:
+    async def setup_canceller_with_no_filters(self) -> None:
         self.canceller = OldBuildCanceller('canceller', [])
-        yield self.canceller.setServiceParent(self.master)
+        await self.canceller.setServiceParent(self.master)
 
     def assert_cancelled(self, cancellations: list[int]) -> None:
         expected_productions = []
@@ -520,17 +513,30 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
                 {'reason': 'Build request has been obsoleted by a newer commit'},
             ))
 
-        self.master.mq.assertProductions(expected_productions)
+        self.master.mq.assertProductions(expected_productions)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_buildrequest_no_branch(self) -> InlineCallbacksType[None]:
-        yield self.setup_canceller_with_filters()
+    async def test_canceller_constructor_arguments(self) -> None:
+        def branch_key(ss: dict[str, Any]) -> str | None:
+            return None
+
+        for name, canceller in (
+            ('positional', OldBuildCanceller('positional', [], branch_key)),
+            ('keyword', OldBuildCanceller(name='keyword', filters=[], branch_key=branch_key)),
+        ):
+            await canceller.setServiceParent(self.master)
+            self.assertEqual(canceller.name, name)
+            self.assertTrue(canceller.configured)
+            assert canceller._build_tracker is not None
+            self.assertIs(canceller._build_tracker.branch_key, branch_key)
+
+    async def test_buildrequest_no_branch(self) -> None:
+        await self.setup_canceller_with_filters()
 
         self.reactor.advance(1)
 
         ss_dict = self.create_ss_dict('project1', 'codebase1', 'repository1', None)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Buildset(id=199, results=None, reason='reason99'),
             fakedb.BuildsetSourceStamp(buildsetid=199, sourcestampid=240),
             fakedb.SourceStamp(
@@ -551,17 +557,16 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
         )
         self.assert_cancelled([])
 
-    @defer.inlineCallbacks
-    def test_cancel_buildrequest_after_new_commit_with_buildrequest(
+    async def test_cancel_buildrequest_after_new_commit_with_buildrequest(
         self,
-    ) -> InlineCallbacksType[None]:
-        yield self.setup_canceller_with_filters()
+    ) -> None:
+        await self.setup_canceller_with_filters()
 
         self.reactor.advance(1)
 
         ss_dict = self.create_ss_dict('project1', 'codebase1', 'repository1', 'branch1')
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Buildset(id=199, results=None, reason='reason99'),
             fakedb.BuildsetSourceStamp(buildsetid=199, sourcestampid=240),
             fakedb.SourceStamp(
@@ -584,7 +589,7 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
 
         self.reactor.advance(1)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Buildset(id=200, results=None, reason='reason100'),
             fakedb.BuildsetSourceStamp(buildsetid=200, sourcestampid=241),
             fakedb.SourceStamp(
@@ -605,9 +610,8 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
         )
         self.assert_cancelled([14])
 
-    @defer.inlineCallbacks
-    def test_no_cancel_buildrequest_after_only_new_commit(self) -> InlineCallbacksType[None]:
-        yield self.setup_canceller_with_filters()
+    async def test_no_cancel_buildrequest_after_only_new_commit(self) -> None:
+        await self.setup_canceller_with_filters()
 
         self.reactor.advance(1)
 
@@ -616,18 +620,17 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
         self.master.mq.callConsumer(('changes', '123', 'new'), ss_dict)
         self.assert_cancelled([])
 
-    @defer.inlineCallbacks
-    def test_cancel_buildrequest_after_new_commit_gerrit_branch_filter(
+    async def test_cancel_buildrequest_after_new_commit_gerrit_branch_filter(
         self,
-    ) -> InlineCallbacksType[None]:
-        yield self.setup_canceller_with_filters()
+    ) -> None:
+        await self.setup_canceller_with_filters()
 
         self.reactor.advance(1)
 
         ss_dict = self.create_ss_dict(
             'project2', 'codebase2', 'repository2', 'refs/changes/10/12310/3'
         )
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Buildset(id=199, results=None, reason='reason99'),
             fakedb.BuildsetSourceStamp(buildsetid=199, sourcestampid=240),
             fakedb.SourceStamp(
@@ -650,7 +653,7 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
 
         self.reactor.advance(1)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Buildset(id=200, results=None, reason='reason100'),
             fakedb.BuildsetSourceStamp(buildsetid=200, sourcestampid=241),
             fakedb.SourceStamp(
@@ -670,9 +673,8 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
         )
         self.assert_cancelled([14])
 
-    @defer.inlineCallbacks
-    def test_build_finished_then_new_commit_no_cancel(self) -> InlineCallbacksType[None]:
-        yield self.setup_canceller_with_filters()
+    async def test_build_finished_then_new_commit_no_cancel(self) -> None:
+        await self.setup_canceller_with_filters()
 
         self.reactor.advance(1)
 
@@ -682,17 +684,16 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
         self.master.mq.callConsumer(('changes', '123', 'new'), ss_dict)
         self.assert_cancelled([])
 
-    @defer.inlineCallbacks
-    def test_reconfig_no_longer_matched_tracked_build_cancelled(self) -> InlineCallbacksType[None]:
-        yield self.setup_canceller_with_filters()
+    async def test_reconfig_no_longer_matched_tracked_build_cancelled(self) -> None:
+        await self.setup_canceller_with_filters()
 
         self.reactor.advance(1)
 
         ss_dict = self.create_ss_dict('project1', 'codebase1', 'repository1', 'branch1')
 
-        yield self.canceller.reconfigService('canceller', [])
+        await self.canceller.reconfigService([])
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Buildset(id=199, results=None, reason='reason99'),
             fakedb.BuildsetSourceStamp(buildsetid=199, sourcestampid=242),
             fakedb.SourceStamp(
@@ -715,7 +716,7 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
 
         self.reactor.advance(1)
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Buildset(id=200, results=None, reason='reason100'),
             fakedb.BuildsetSourceStamp(buildsetid=200, sourcestampid=240),
             fakedb.SourceStamp(
@@ -735,34 +736,30 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
         )
         self.assert_cancelled([])
 
-    @defer.inlineCallbacks
-    def test_reconfig_defers_finished_builds_to_after_registration(
+    async def test_reconfig_defers_finished_builds_to_after_registration(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         # We need to make sure that during reconfiguration any finished build messages are not
         # acted before the build is tracked
 
-        yield self.setup_canceller_with_no_filters()
+        await self.setup_canceller_with_no_filters()
 
         # Setup controllable blocking wait on canceller._on_buildrequest_new
         on_buildrequest_new_d: defer.Deferred[None] = defer.Deferred()
         on_buildrequest_new_original = self.canceller._on_buildrequest_new
         on_buildrequest_new_breq_ids: list[int] = []
 
-        @defer.inlineCallbacks
-        def waiting_on_buildrequest_new(
-            key: str | None, breq: dict[str, Any]
-        ) -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def waiting_on_buildrequest_new(key: str | None, breq: dict[str, Any]) -> None:
             on_buildrequest_new_breq_ids.append(breq['buildrequestid'])
             if not on_buildrequest_new_d.called:
-                yield on_buildrequest_new_d
-            yield on_buildrequest_new_original(key, breq)
+                await on_buildrequest_new_d
+            await on_buildrequest_new_original(key, breq)
 
         self.canceller._on_buildrequest_new = waiting_on_buildrequest_new  # type: ignore[method-assign]
 
         # Start reconfig. We verify that we actually blocked in on_buildrequest_new
         d = self.canceller.reconfigService(
-            'canceller',
             [
                 {'builders': ['builder1'], 'branch_eq': ['branch1']},  # type: ignore[list-item]
                 {'builders': ['builder2'], 'branch_eq': ['branch2']},  # type: ignore[list-item]
@@ -778,7 +775,7 @@ class TestOldBuildCanceller(TestReactorMixin, unittest.TestCase):
 
         # Unblock reconfigService
         on_buildrequest_new_d.callback(None)
-        yield d
+        await d
         self.assertEqual(on_buildrequest_new_breq_ids, [10, 11, 12])
 
         assert self.canceller._build_tracker is not None

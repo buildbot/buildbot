@@ -34,12 +34,12 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util.config import ConfigErrorsMixin
 from buildbot.test.util.logging import LoggingMixin
 from buildbot.test.util.reporter import ReporterTestMixin
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from buildbot.interfaces import IReportGenerator
     from buildbot.master import BuildMaster
     from buildbot.reporters.utils import Report
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestException(Exception):
@@ -49,26 +49,23 @@ class TestException(Exception):
 class TestReporterBase(
     ConfigErrorsMixin, TestReactorMixin, LoggingMixin, unittest.TestCase, ReporterTestMixin
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_reporter_test()
         self.setUpLogging()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
-    @defer.inlineCallbacks
-    def setupNotifier(self, generators: list[Any]) -> InlineCallbacksType[Any]:
+    async def setupNotifier(self, generators: list[Any]) -> Any:
         mn = ReporterBase(generators=generators)  # type: ignore[abstract]
         mn.sendMessage = mock.Mock(spec=mn.sendMessage)  # type: ignore[method-assign]
         mn.sendMessage.return_value = "<message>"
-        yield mn.setServiceParent(self.master)
-        yield mn.startService()
+        await mn.setServiceParent(self.master)
+        await mn.startService()
         return mn
 
-    @defer.inlineCallbacks
-    def setup_build_message(self, **kwargs: Any) -> InlineCallbacksType[Any]:
-        build = yield self.insert_build_finished(FAILURE)
-        buildset = yield self.get_inserted_buildset()
+    async def setup_build_message(self, **kwargs: Any) -> Any:
+        build = await self.insert_build_finished(FAILURE)
+        buildset = await self.get_inserted_buildset()
 
         formatter = mock.Mock(spec=MessageFormatter)
         formatter.format_message_for_build.return_value = {
@@ -83,9 +80,9 @@ class TestReporterBase(
         formatter.want_logs_content = False
         generator = BuildStatusGenerator(message_formatter=formatter, **kwargs)
 
-        mn = yield self.setupNotifier(generators=[generator])
+        mn = await self.setupNotifier(generators=[generator])
 
-        yield mn._got_event(('builds', 20, 'finished'), build)
+        await mn._got_event(('builds', 20, 'finished'), build)
         return (mn, build, buildset, formatter)
 
     def setup_mock_generator(self, events_filter: list[tuple[str | None, ...]]) -> mock.Mock:
@@ -103,9 +100,8 @@ class TestReporterBase(
             ReporterBase(generators='abc')  # type: ignore[abstract]
         self.assertConfigError(errors, 'ReporterBase: generators argument must be a list')
 
-    @defer.inlineCallbacks
-    def test_buildMessage_nominal(self) -> InlineCallbacksType[None]:
-        mn, build, buildset, formatter = yield self.setup_build_message(mode=("failing",))
+    async def test_buildMessage_nominal(self) -> None:
+        mn, build, buildset, formatter = await self.setup_build_message(mode=("failing",))
 
         formatter.format_message_for_build.assert_called_with(
             self.master, mock.ANY, is_buildset=False, mode=('failing',), users=['me@foo']
@@ -154,10 +150,9 @@ class TestReporterBase(
         self.assertEqual(reports[1]['logs'], [])
         self.assertNotIn('steps', build)
 
-    @defer.inlineCallbacks
-    def test_worker_missing_sends_message(self) -> InlineCallbacksType[None]:
+    async def test_worker_missing_sends_message(self) -> None:
         generator = WorkerMissingGenerator(workers=['myworker'])
-        mn = yield self.setupNotifier(generators=[generator])
+        mn = await self.setupNotifier(generators=[generator])
 
         worker_dict = {
             'name': 'myworker',
@@ -165,60 +160,54 @@ class TestReporterBase(
             'workerinfo': {"admin": "myadmin"},
             'last_connection': "yesterday",
         }
-        yield mn._got_event(('workers', 98, 'missing'), worker_dict)
+        await mn._got_event(('workers', 98, 'missing'), worker_dict)
 
         self.assertEqual(mn.sendMessage.call_count, 1)
 
-    @defer.inlineCallbacks
-    def test_generators_subscribes_events(self) -> InlineCallbacksType[None]:
+    async def test_generators_subscribes_events(self) -> None:
         gen1 = self.setup_mock_generator([('fake1', None, None)])
 
-        yield self.setupNotifier(generators=[gen1])
+        await self.setupNotifier(generators=[gen1])
         self.assertEqual(len(self.master.mq.qrefs), 1)
         self.assertEqual(self.master.mq.qrefs[0].filter, ('fake1', None, None))
 
-    @defer.inlineCallbacks
-    def test_generators_subscribes_equal_events_once(self) -> InlineCallbacksType[None]:
+    async def test_generators_subscribes_equal_events_once(self) -> None:
         gen1 = self.setup_mock_generator([('fake1', None, None)])
         gen2 = self.setup_mock_generator([('fake1', None, None)])
 
-        yield self.setupNotifier(generators=[gen1, gen2])
+        await self.setupNotifier(generators=[gen1, gen2])
         self.assertEqual(len(self.master.mq.qrefs), 1)
         self.assertEqual(self.master.mq.qrefs[0].filter, ('fake1', None, None))
 
-    @defer.inlineCallbacks
-    def test_generators_subscribes_equal_different_events_once(self) -> InlineCallbacksType[None]:
+    async def test_generators_subscribes_equal_different_events_once(self) -> None:
         gen1 = self.setup_mock_generator([('fake1', None, None)])
         gen2 = self.setup_mock_generator([('fake2', None, None)])
 
-        yield self.setupNotifier(generators=[gen1, gen2])
+        await self.setupNotifier(generators=[gen1, gen2])
         self.assertEqual(len(self.master.mq.qrefs), 2)
         self.assertEqual(self.master.mq.qrefs[0].filter, ('fake1', None, None))
         self.assertEqual(self.master.mq.qrefs[1].filter, ('fake2', None, None))
 
-    @defer.inlineCallbacks
-    def test_generators_unsubscribes_on_stop_service(self) -> InlineCallbacksType[None]:
+    async def test_generators_unsubscribes_on_stop_service(self) -> None:
         gen1 = self.setup_mock_generator([('fake1', None, None)])
 
-        notifier = yield self.setupNotifier(generators=[gen1])
-        yield notifier.stopService()
+        notifier = await self.setupNotifier(generators=[gen1])
+        await notifier.stopService()
         self.assertEqual(len(self.master.mq.qrefs), 0)
 
-    @defer.inlineCallbacks
-    def test_generators_resubscribes_on_reconfig(self) -> InlineCallbacksType[None]:
+    async def test_generators_resubscribes_on_reconfig(self) -> None:
         gen1 = self.setup_mock_generator([('fake1', None, None)])
         gen2 = self.setup_mock_generator([('fake2', None, None)])
 
-        notifier = yield self.setupNotifier(generators=[gen1])
+        notifier = await self.setupNotifier(generators=[gen1])
         self.assertEqual(len(self.master.mq.qrefs), 1)
         self.assertEqual(self.master.mq.qrefs[0].filter, ('fake1', None, None))
 
-        yield notifier.reconfigService(generators=[gen2])
+        await notifier.reconfigService(generators=[gen2])
         self.assertEqual(len(self.master.mq.qrefs), 1)
         self.assertEqual(self.master.mq.qrefs[0].filter, ('fake2', None, None))
 
-    @defer.inlineCallbacks
-    def test_reporter_waits_for_subclass_reconfiguration(self) -> InlineCallbacksType[None]:
+    async def test_reporter_waits_for_subclass_reconfiguration(self) -> None:
         configured: defer.Deferred[None] = defer.Deferred()
         in_flight: defer.Deferred[str] = defer.Deferred()
         self.master.mq.verifyMessages = False
@@ -229,13 +218,13 @@ class TestReporterBase(
             ) -> None:
                 super().checkConfig(generators)
 
-            @defer.inlineCallbacks
-            def reconfigService(  # type: ignore[override]
+            @async_to_deferred
+            async def reconfigService(  # type: ignore[override]
                 self, generators: list[IReportGenerator], destination: str = ""
-            ) -> InlineCallbacksType[None]:
-                yield super().reconfigService(generators)
+            ) -> None:
+                await super().reconfigService(generators)
                 if destination == "new":
-                    yield configured
+                    await configured
                 self.destination = destination
 
             def sendMessage(self, reports: list[Report]) -> None:
@@ -247,8 +236,8 @@ class TestReporterBase(
             in_flight if key[2] == 'in-flight' else key[2]
         )
         notifier = TestReporter(generators=[gen], destination="old")
-        yield notifier.setServiceParent(self.master)
-        yield notifier.startService()
+        await notifier.setServiceParent(self.master)
+        await notifier.startService()
 
         new_gen = self.setup_mock_generator([('builds', None, None)])
         new_gen.generate.side_effect = gen.generate.side_effect
@@ -269,36 +258,34 @@ class TestReporterBase(
         destinations_during_reload = list(destinations)
         configured.callback(None)
 
-        yield reload
-        yield self.master.mq.wait_consumed()
+        await reload
+        await self.master.mq.wait_consumed()
         self.assertEqual(destinations_during_reload, [("old", "independent"), ("old", "in-flight")])
         self.assertEqual(
             destinations,
             [("old", "independent"), ("old", "in-flight"), ("new", "new"), ("new", "finished")],
         )
 
-    @defer.inlineCallbacks
-    def test_generator_throw_exception_on_generate(self) -> InlineCallbacksType[None]:
+    async def test_generator_throw_exception_on_generate(self) -> None:
         gen = self.setup_mock_generator([('fake1', None, None)])
 
-        @defer.inlineCallbacks
-        def generate_throw(*args: Any, **kwargs: Any) -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def generate_throw(*args: Any, **kwargs: Any) -> None:
             raise TestException()
 
         gen.generate = generate_throw
 
-        notifier = yield self.setupNotifier(generators=[gen])
+        notifier = await self.setupNotifier(generators=[gen])
 
-        yield notifier._got_event(('fake1', None, None), {})
+        await notifier._got_event(('fake1', None, None), {})
 
         self.assertEqual(len(self.flushLoggedErrors(TestException)), 1)
         self.assertLogged('Got exception when handling reporter events')
 
-    @defer.inlineCallbacks
-    def test_reports_sent_in_order_despite_slow_generator(self) -> InlineCallbacksType[None]:
+    async def test_reports_sent_in_order_despite_slow_generator(self) -> None:
         gen = self.setup_mock_generator([('builds', None, None)])
 
-        notifier = yield self.setupNotifier(generators=[gen])
+        notifier = await self.setupNotifier(generators=[gen])
 
         # Handle an event when generate is slow
         gen.generate = slow_generate = mock.Mock(return_value=defer.Deferred())
@@ -319,14 +306,13 @@ class TestReporterBase(
         # Now sendMessage should have been called two times
         self.assertEqual(notifier.sendMessage.call_args_list, [mock.call([1]), mock.call([2])])
 
-    @defer.inlineCallbacks
-    def test_reports_sent_in_order_despite_multiple_slow_generators(
+    async def test_reports_sent_in_order_despite_multiple_slow_generators(
         self,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         gen = self.setup_mock_generator([('buildrequests', None, None)])
         gen2 = self.setup_mock_generator([('builds', None, None)])
 
-        notifier = yield self.setupNotifier(generators=[gen, gen2])
+        notifier = await self.setupNotifier(generators=[gen, gen2])
 
         # This makes it possible to mock generate calls in arbitrary order
         mock_generate_calls = {  # type: ignore[var-annotated]
@@ -366,11 +352,10 @@ class TestReporterBase(
             notifier.sendMessage.call_args_list, [mock.call([1]), mock.call([2]), mock.call([3])]
         )
 
-    @defer.inlineCallbacks
-    def test_reports_sent_in_order_and_asap_for_multiple_builds(self) -> InlineCallbacksType[None]:
+    async def test_reports_sent_in_order_and_asap_for_multiple_builds(self) -> None:
         gen = self.setup_mock_generator([('builds', None, None)])
 
-        notifier = yield self.setupNotifier(generators=[gen])
+        notifier = await self.setupNotifier(generators=[gen])
 
         # This makes it possible to mock generate calls in arbitrary order
         mock_generate_calls = {  # type: ignore[var-annotated]

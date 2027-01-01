@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     from buildbot.changes.gitpoller import GitPoller
     from buildbot.interfaces import IMaybeRenderableType
     from buildbot.master import BuildMaster
-    from buildbot.process.log import Log
+    from buildbot.process.log import StreamLog
     from buildbot.util.git_credential import GitCredentialOptions
     from buildbot.util.twisted import InlineCallbacksType
 
@@ -218,7 +218,7 @@ class GitStepMixin(GitMixin):
     config: Mapping[str, Any] | None
     logEnviron: bool
     timeout: int
-    stdio_log: Log
+    stdio_log: StreamLog
 
     def setupGitStep(self) -> None:
         self.setupGit()
@@ -377,6 +377,8 @@ class AbstractGitAuth(ComparableMixin):
             'fetch',
             'ls-remote',
             'push',
+            # fetches missing blobs in a partial clone
+            'sparse-checkout',
             'submodule',
         ]
         if git_command in git_commands_that_need_auth:

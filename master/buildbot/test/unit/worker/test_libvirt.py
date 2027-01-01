@@ -16,7 +16,6 @@
 from __future__ import annotations
 
 import socket
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
@@ -31,9 +30,6 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.runprocess import ExpectMasterShell
 from buildbot.test.runprocess import MasterRunProcessMixin
 from buildbot.worker import libvirt as libvirtworker
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 # The libvirt module has a singleton threadpool within the module which we can't use in tests as
@@ -106,25 +102,22 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
         with self.assertRaises(config.ConfigErrors):
             self.create_worker('bot', 'pass', None, 'path', 'path')
 
-    @defer.inlineCallbacks
-    def test_get_domain_id(self) -> InlineCallbacksType[None]:
+    async def test_get_domain_id(self) -> None:
         conn = self.add_fake_conn('fake:///conn')
         conn.fake_add('bot', 14)
 
         bs = self.create_worker('bot', 'pass', hd_image='p', base_image='o', uri='fake:///conn')
 
-        id = yield bs._get_domain_id()
+        id = await bs._get_domain_id()
         self.assertEqual(id, 14)
 
-    @defer.inlineCallbacks
-    def test_prepare_base_image_none(self) -> InlineCallbacksType[None]:
+    async def test_prepare_base_image_none(self) -> None:
         bs = self.create_worker('bot', 'pass', hd_image='p', base_image=None)
-        yield bs._prepare_base_image()
+        await bs._prepare_base_image()
 
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_prepare_base_image_cheap(self) -> InlineCallbacksType[None]:
+    async def test_prepare_base_image_cheap(self) -> None:
         self.expect_commands(
             ExpectMasterShell([
                 "qemu-img",
@@ -140,40 +133,37 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
         )
 
         bs = self.create_worker('bot', 'pass', hd_image='p', base_image='o')
-        yield bs._prepare_base_image()
+        await bs._prepare_base_image()
 
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_prepare_base_image_full(self) -> InlineCallbacksType[None]:
+    async def test_prepare_base_image_full(self) -> None:
         self.expect_commands(ExpectMasterShell(["cp", "o", "p"]))
 
         bs = self.create_worker('bot', 'pass', hd_image='p', base_image='o')
         bs.cheap_copy = False
-        yield bs._prepare_base_image()
+        await bs._prepare_base_image()
 
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_prepare_base_image_fail(self) -> InlineCallbacksType[None]:
+    async def test_prepare_base_image_fail(self) -> None:
         self.expect_commands(ExpectMasterShell(["cp", "o", "p"]).exit(1))
 
         bs = self.create_worker('bot', 'pass', hd_image='p', base_image='o')
         bs.cheap_copy = False
         with self.assertRaises(LatentWorkerFailedToSubstantiate):
-            yield bs._prepare_base_image()
+            await bs._prepare_base_image()
 
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def _test_stop_instance(
+    async def _test_stop_instance(
         self,
         graceful: bool,
         fast: bool,
         expected_destroy: bool,
         expected_shutdown: bool,
         shutdown_side_effect: type[Exception] | None = None,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         domain = mock.Mock()
         domain.ID.side_effect = lambda: 14
         domain.shutdown.side_effect = shutdown_side_effect
@@ -186,7 +176,7 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
         )
         bs.graceful_shutdown = graceful
         with mock.patch('os.remove') as remove_mock:
-            yield bs.stop_instance(fast=fast)
+            await bs.stop_instance(fast=fast)
 
         self.assertEqual(int(expected_destroy), domain.destroy.call_count)
         self.assertEqual(int(expected_shutdown), domain.shutdown.call_count)
@@ -194,21 +184,18 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
 
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_stop_instance_destroy(self) -> InlineCallbacksType[None]:
-        yield self._test_stop_instance(
+    async def test_stop_instance_destroy(self) -> None:
+        await self._test_stop_instance(
             graceful=False, fast=False, expected_destroy=True, expected_shutdown=False
         )
 
-    @defer.inlineCallbacks
-    def test_stop_instance_shutdown(self) -> InlineCallbacksType[None]:
-        yield self._test_stop_instance(
+    async def test_stop_instance_shutdown(self) -> None:
+        await self._test_stop_instance(
             graceful=True, fast=False, expected_destroy=False, expected_shutdown=True
         )
 
-    @defer.inlineCallbacks
-    def test_stop_instance_shutdown_fails(self) -> InlineCallbacksType[None]:
-        yield self._test_stop_instance(
+    async def test_stop_instance_shutdown_fails(self) -> None:
+        await self._test_stop_instance(
             graceful=True,
             fast=False,
             expected_destroy=True,
@@ -216,8 +203,7 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
             shutdown_side_effect=TestException,
         )
 
-    @defer.inlineCallbacks
-    def test_start_instance_connection_fails(self) -> InlineCallbacksType[None]:
+    async def test_start_instance_connection_fails(self) -> None:
         bs = self.create_worker('b', 'p', hd_image='p', base_image='o', uri='unknown')
 
         prep = mock.Mock()
@@ -225,12 +211,11 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
         self.patch(bs, "_prepare_base_image", prep)
 
         with self.assertRaisesRegex(LatentWorkerFailedToSubstantiate, 'Did not receive connection'):
-            yield bs.start_instance(mock.Mock())
+            await bs.start_instance(mock.Mock())
 
         self.assertFalse(prep.called)
 
-    @defer.inlineCallbacks
-    def test_start_instance_already_active(self) -> InlineCallbacksType[None]:
+    async def test_start_instance_already_active(self) -> None:
         conn = self.add_fake_conn('fake:///conn')
         conn.fake_add('bot', 14)
 
@@ -242,12 +227,11 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
         self.patch(bs, "_prepare_base_image", prep)
 
         with self.assertRaisesRegex(LatentWorkerFailedToSubstantiate, 'it\'s already active'):
-            yield bs.start_instance(mock.Mock())
+            await bs.start_instance(mock.Mock())
 
         self.assertFalse(prep.called)
 
-    @defer.inlineCallbacks
-    def test_start_instance_domain_id_error(self) -> InlineCallbacksType[None]:
+    async def test_start_instance_domain_id_error(self) -> None:
         conn = self.add_fake_conn('fake:///conn')
         domain = conn.fake_add('bot', 14)
         domain.ID = self.raise_libvirt_error  # type: ignore[assignment]
@@ -260,12 +244,11 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
         self.patch(bs, "_prepare_base_image", prep)
 
         with self.assertRaisesRegex(LatentWorkerFailedToSubstantiate, 'while retrieving domain ID'):
-            yield bs.start_instance(mock.Mock())
+            await bs.start_instance(mock.Mock())
 
         self.assertFalse(prep.called)
 
-    @defer.inlineCallbacks
-    def test_start_instance_connection_create_fails(self) -> InlineCallbacksType[None]:
+    async def test_start_instance_connection_create_fails(self) -> None:
         bs = self.create_worker(
             'bot', 'p', hd_image='p', base_image='o', xml='<xml/>', uri='fake:///conn'
         )
@@ -278,12 +261,11 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
         self.patch(bs, "_prepare_base_image", prep)
 
         with self.assertRaisesRegex(LatentWorkerFailedToSubstantiate, 'error while starting VM'):
-            yield bs.start_instance(mock.Mock())
+            await bs.start_instance(mock.Mock())
 
         self.assertTrue(prep.called)
 
-    @defer.inlineCallbacks
-    def test_start_instance_domain_create_fails(self) -> InlineCallbacksType[None]:
+    async def test_start_instance_domain_create_fails(self) -> None:
         bs = self.create_worker('bot', 'p', hd_image='p', base_image='o', uri='fake:///conn')
 
         conn = self.add_fake_conn('fake:///conn')
@@ -295,12 +277,11 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
         self.patch(bs, "_prepare_base_image", prep)
 
         with self.assertRaisesRegex(LatentWorkerFailedToSubstantiate, 'error while starting VM'):
-            yield bs.start_instance(mock.Mock())
+            await bs.start_instance(mock.Mock())
 
         self.assertTrue(prep.called)
 
-    @defer.inlineCallbacks
-    def test_start_instance_xml(self) -> InlineCallbacksType[None]:
+    async def test_start_instance_xml(self) -> None:
         self.add_fake_conn('fake:///conn')
 
         bs = self.create_worker(
@@ -311,7 +292,7 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
         prep.side_effect = lambda: defer.succeed(0)
         self.patch(bs, "_prepare_base_image", prep)
 
-        started = yield bs.start_instance(mock.Mock())
+        started = await bs.start_instance(mock.Mock())
 
         self.assertEqual(started, True)
 
@@ -319,10 +300,9 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
         ('set_fqdn', {'masterFQDN': 'somefqdn'}, 'somefqdn'),
         ('auto_fqdn', {}, socket.getfqdn()),
     ])
-    @defer.inlineCallbacks
-    def test_start_instance_existing_domain(
+    async def test_start_instance_existing_domain(
         self, name: str, kwargs: dict[str, Any], expect_fqdn: str
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         conn = self.add_fake_conn('fake:///conn')
         domain = conn.fake_add('bot', -1)
 
@@ -334,7 +314,7 @@ class TestLibVirtWorker(TestReactorMixin, MasterRunProcessMixin, unittest.TestCa
         prep.side_effect = lambda: defer.succeed(0)
         self.patch(bs, "_prepare_base_image", prep)
 
-        started = yield bs.start_instance(mock.Mock())
+        started = await bs.start_instance(mock.Mock())
 
         self.assertEqual(started, True)
         self.assertEqual(

@@ -15,8 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from parameterized import parameterized
 from twisted.internet import defer
 from twisted.trial import unittest
@@ -26,9 +24,7 @@ from buildbot.util import asyncSleep
 from buildbot.util.deferwaiter import DeferWaiter
 from buildbot.util.deferwaiter import NonRepeatedActionHandler
 from buildbot.util.deferwaiter import RepeatedActionHandler
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import async_to_deferred
 
 
 class TestException(Exception):
@@ -66,15 +62,14 @@ class WaiterTests(unittest.TestCase):
         self.assertFalse(w.has_waited())
         self.assertTrue(d.called)
 
-    @defer.inlineCallbacks
-    def test_passes_result(self) -> InlineCallbacksType[None]:
+    async def test_passes_result(self) -> None:
         w: DeferWaiter[None] = DeferWaiter()
 
         d1 = defer.Deferred()  # type: ignore[var-annotated]
         _ = w.add(d1)
 
         d1.callback(123)
-        res = yield d1
+        res = await d1
         self.assertEqual(res, 123)
 
         d = w.wait()
@@ -85,8 +80,7 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setup_test_reactor()
 
-    @defer.inlineCallbacks
-    def test_does_not_add_action_on_start(self) -> InlineCallbacksType[None]:
+    async def test_does_not_add_action_on_start(self) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
@@ -101,14 +95,13 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         self.assertEqual(len(times), 0)
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ('after_action', True),
         ('before_action', False),
     ])
-    @defer.inlineCallbacks
-    def test_runs_action(self, name: str, timer_after_action: bool) -> InlineCallbacksType[None]:
+    async def test_runs_action(self, name: str, timer_after_action: bool) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
@@ -130,16 +123,15 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ('after_action', True),
         ('before_action', False),
     ])
-    @defer.inlineCallbacks
-    def test_runs_action_after_exception_with_timer(
+    async def test_runs_action_after_exception_with_timer(
         self, name: str, timer_after_action: bool
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
@@ -166,16 +158,13 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
 
         self.flushLoggedErrors(TestException)
 
-        yield d
+        await d
 
     @parameterized.expand([
         ('after_action', True),
         ('before_action', False),
     ])
-    @defer.inlineCallbacks
-    def test_runs_action_with_delay(
-        self, name: str, timer_after_action: bool
-    ) -> InlineCallbacksType[None]:
+    async def test_runs_action_with_delay(self, name: str, timer_after_action: bool) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
@@ -199,16 +188,13 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ('after_action', True),
         ('before_action', False),
     ])
-    @defer.inlineCallbacks
-    def test_runs_action_with_force(
-        self, name: str, timer_after_action: bool
-    ) -> InlineCallbacksType[None]:
+    async def test_runs_action_with_force(self, name: str, timer_after_action: bool) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
@@ -232,10 +218,9 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
-    @defer.inlineCallbacks
-    def test_ignores_duplicate_start_or_stop(self) -> InlineCallbacksType[None]:
+    async def test_ignores_duplicate_start_or_stop(self) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
@@ -253,10 +238,9 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
-    @defer.inlineCallbacks
-    def test_can_update_interval(self) -> InlineCallbacksType[None]:
+    async def test_can_update_interval(self) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
@@ -274,23 +258,22 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ('after_action', True, [1.1, 2.6, 4.1]),
         ('before_action', False, [1.1, 2.1, 3.1, 4.1]),
     ])
-    @defer.inlineCallbacks
-    def test_runs_long_action(
+    async def test_runs_long_action(
         self, name: str, timer_after_action: bool, expected_times: list[float]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
-        @defer.inlineCallbacks
-        def action() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def action() -> None:
             times.append(round(self.reactor.seconds(), 1))
-            yield asyncSleep(0.5, reactor=self.reactor)
+            await asyncSleep(0.5, reactor=self.reactor)
 
         h = RepeatedActionHandler(
             self.reactor, w, 1, action, start_timer_after_action_completes=timer_after_action
@@ -303,23 +286,22 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ('after_action', True, [10, 25, 47, 62]),
         ('before_action', False, [10, 20, 30, 47, 57, 67]),
     ])
-    @defer.inlineCallbacks
-    def test_runs_long_action_with_delay(
+    async def test_runs_long_action_with_delay(
         self, name: str, timer_after_action: bool, expected_times: list[float]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
-        @defer.inlineCallbacks
-        def action() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def action() -> None:
             times.append(self.reactor.seconds())
-            yield asyncSleep(5, reactor=self.reactor)
+            await asyncSleep(5, reactor=self.reactor)
 
         h = RepeatedActionHandler(
             self.reactor, w, 10, action, start_timer_after_action_completes=timer_after_action
@@ -334,23 +316,22 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ('after_action', True, [10, 25, 40]),
         ('before_action', False, [10, 22, 32, 42]),
     ])
-    @defer.inlineCallbacks
-    def test_runs_long_action_with_delay_when_running(
+    async def test_runs_long_action_with_delay_when_running(
         self, name: str, timer_after_action: bool, expected_times: list[float]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
-        @defer.inlineCallbacks
-        def action() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def action() -> None:
             times.append(self.reactor.seconds())
-            yield asyncSleep(5, reactor=self.reactor)
+            await asyncSleep(5, reactor=self.reactor)
 
         h = RepeatedActionHandler(
             self.reactor, w, 10, action, start_timer_after_action_completes=timer_after_action
@@ -365,23 +346,22 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ('after_action', True, [10, 25, 37, 52, 67]),
         ('before_action', False, [10, 20, 30, 37, 47, 57, 67]),
     ])
-    @defer.inlineCallbacks
-    def test_runs_long_action_with_force(
+    async def test_runs_long_action_with_force(
         self, name: str, timer_after_action: bool, expected_times: list[float]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
-        @defer.inlineCallbacks
-        def action() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def action() -> None:
             times.append(self.reactor.seconds())
-            yield asyncSleep(5, reactor=self.reactor)
+            await asyncSleep(5, reactor=self.reactor)
 
         h = RepeatedActionHandler(
             self.reactor, w, 10, action, start_timer_after_action_completes=timer_after_action
@@ -396,23 +376,22 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ('after_action', True, [10, 25, 40]),
         ('before_action', False, [10, 20, 30, 40]),
     ])
-    @defer.inlineCallbacks
-    def test_runs_long_action_with_force_when_running(
+    async def test_runs_long_action_with_force_when_running(
         self, name: str, timer_after_action: bool, expected_times: list[float]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
-        @defer.inlineCallbacks
-        def action() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def action() -> None:
             times.append(self.reactor.seconds())
-            yield asyncSleep(5, reactor=self.reactor)
+            await asyncSleep(5, reactor=self.reactor)
 
         h = RepeatedActionHandler(
             self.reactor, w, 10, action, start_timer_after_action_completes=timer_after_action
@@ -427,23 +406,22 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ('after_action', True),
         ('before_action', False),
     ])
-    @defer.inlineCallbacks
-    def test_waiter_waits_for_action_timer_starts(
+    async def test_waiter_waits_for_action_timer_starts(
         self, name: str, timer_after_action: bool
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
-        @defer.inlineCallbacks
-        def action() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def action() -> None:
             times.append(round(self.reactor.seconds(), 1))
-            yield asyncSleep(0.5, reactor=self.reactor)
+            await asyncSleep(0.5, reactor=self.reactor)
 
         h = RepeatedActionHandler(
             self.reactor, w, 1, action, start_timer_after_action_completes=timer_after_action
@@ -460,15 +438,14 @@ class RepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
 
         self.reactor.pump([0.1] * 5)  # action started on 1.1, will end at 1.6
         self.assertTrue(d.called)
-        yield d
+        await d
 
 
 class NonRepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setup_test_reactor()
 
-    @defer.inlineCallbacks
-    def test_does_not_add_action_on_start(self) -> InlineCallbacksType[None]:
+    async def test_does_not_add_action_on_start(self) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
@@ -483,10 +460,9 @@ class NonRepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         self.assertEqual(len(times), 0)
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
-    @defer.inlineCallbacks
-    def test_action(self) -> InlineCallbacksType[None]:
+    async def test_action(self) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
@@ -503,16 +479,15 @@ class NonRepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ("invoke_again_if_running", True),
         ('dont_invoke_again_if_running', False),
     ])
-    @defer.inlineCallbacks
-    def test_actions_when_multiple_schedule(
+    async def test_actions_when_multiple_schedule(
         self, name: str, invoke_again_if_running: bool
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
@@ -531,16 +506,15 @@ class NonRepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ("invoke_again_if_running", True),
         ('dont_invoke_again_if_running', False),
     ])
-    @defer.inlineCallbacks
-    def test_actions_when_schedule_and_force(
+    async def test_actions_when_schedule_and_force(
         self, name: str, invoke_again_if_running: bool
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
@@ -559,23 +533,22 @@ class NonRepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ("invoke_again_if_running", True, [20, 32]),
         ('dont_invoke_again_if_running', False, [20]),
     ])
-    @defer.inlineCallbacks
-    def test_long_actions_when_2_schedule(
+    async def test_long_actions_when_2_schedule(
         self, name: str, invoke_again_if_running: bool, expected_times: list[float]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
-        @defer.inlineCallbacks
-        def action() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def action() -> None:
             times.append(self.reactor.seconds())
-            yield asyncSleep(5, reactor=self.reactor)
+            await asyncSleep(5, reactor=self.reactor)
 
         h = NonRepeatedActionHandler(self.reactor, w, action)
         self.reactor.pump([1] * 10)
@@ -589,23 +562,22 @@ class NonRepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ("invoke_again_if_running", True, [10, 15]),
         ('dont_invoke_again_if_running', False, [10]),
     ])
-    @defer.inlineCallbacks
-    def test_long_actions_when_2_force(
+    async def test_long_actions_when_2_force(
         self, name: str, invoke_again_if_running: bool, expected_times: list[float]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
-        @defer.inlineCallbacks
-        def action() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def action() -> None:
             times.append(self.reactor.seconds())
-            yield asyncSleep(5, reactor=self.reactor)
+            await asyncSleep(5, reactor=self.reactor)
 
         h = NonRepeatedActionHandler(self.reactor, w, action)
         self.reactor.pump([1] * 10)
@@ -619,23 +591,22 @@ class NonRepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ("invoke_again_if_running", True, [10, 15]),
         ('dont_invoke_again_if_running', False, [10]),
     ])
-    @defer.inlineCallbacks
-    def test_long_actions_when_3_force(
+    async def test_long_actions_when_3_force(
         self, name: str, invoke_again_if_running: bool, expected_times: list[float]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
-        @defer.inlineCallbacks
-        def action() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def action() -> None:
             times.append(self.reactor.seconds())
-            yield asyncSleep(5, reactor=self.reactor)
+            await asyncSleep(5, reactor=self.reactor)
 
         h = NonRepeatedActionHandler(self.reactor, w, action)
         self.reactor.pump([1] * 10)
@@ -651,23 +622,22 @@ class NonRepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ("invoke_again_if_running", True, [20, 25]),
         ('dont_invoke_again_if_running', False, [20]),
     ])
-    @defer.inlineCallbacks
-    def test_long_actions_when_schedule_and_force(
+    async def test_long_actions_when_schedule_and_force(
         self, name: str, invoke_again_if_running: bool, expected_times: list[float]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
-        @defer.inlineCallbacks
-        def action() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def action() -> None:
             times.append(self.reactor.seconds())
-            yield asyncSleep(5, reactor=self.reactor)
+            await asyncSleep(5, reactor=self.reactor)
 
         h = NonRepeatedActionHandler(self.reactor, w, action)
         self.reactor.pump([1] * 10)
@@ -681,23 +651,22 @@ class NonRepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d
 
     @parameterized.expand([
         ("invoke_again_if_running", True, [10, 22]),
         ('dont_invoke_again_if_running', False, [10]),
     ])
-    @defer.inlineCallbacks
-    def test_long_actions_when_force_and_schedule(
+    async def test_long_actions_when_force_and_schedule(
         self, name: str, invoke_again_if_running: bool, expected_times: list[float]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         w: DeferWaiter[None] = DeferWaiter()
         times = []
 
-        @defer.inlineCallbacks
-        def action() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def action() -> None:
             times.append(self.reactor.seconds())
-            yield asyncSleep(5, reactor=self.reactor)
+            await asyncSleep(5, reactor=self.reactor)
 
         h = NonRepeatedActionHandler(self.reactor, w, action)
         self.reactor.pump([1] * 10)
@@ -711,4 +680,4 @@ class NonRepeatedActionHandlerTests(TestReactorMixin, unittest.TestCase):
         h.stop()
         d = w.wait()
         self.assertTrue(d.called)
-        yield d
+        await d

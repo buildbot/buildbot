@@ -519,6 +519,7 @@ logout
 Logout
 logwatcher
 lookup
+lookups
 loopback
 lossless
 lru

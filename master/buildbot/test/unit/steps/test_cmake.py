@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.config import ConfigErrors
@@ -29,14 +28,13 @@ from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import TestBuildStepMixin
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 
 class TestCMake(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setup_test_build_step()
+        await self.setup_test_build_step()
 
     def expect_and_run_command(self, *params: str) -> defer.Deferred[None]:
         command = [CMake.DEFAULT_CMAKE, *list(params)]

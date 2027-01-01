@@ -18,12 +18,10 @@ from __future__ import annotations
 import base64
 import copy
 from email import charset
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest.mock import ANY
 from unittest.mock import Mock
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.config import ConfigErrors
@@ -43,27 +41,21 @@ from buildbot.test.util.reporter import ReporterTestMixin
 from buildbot.util import bytes2unicode
 from buildbot.util import ssl
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, ReporterTestMixin):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_reporter_test()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
-    @defer.inlineCallbacks
-    def setupMailNotifier(self, *args: Any, **kwargs: Any) -> InlineCallbacksType[MailNotifier]:
+    async def setupMailNotifier(self, *args: Any, **kwargs: Any) -> MailNotifier:
         mn = MailNotifier(*args, **kwargs)
-        yield mn.setServiceParent(self.master)
-        yield mn.startService()
+        await mn.setServiceParent(self.master)
+        await mn.startService()
         return mn
 
-    @defer.inlineCallbacks
-    def test_change_name(self) -> InlineCallbacksType[None]:
-        mn = yield self.setupMailNotifier('from@example.org', name="custom_name")
+    async def test_change_name(self) -> None:
+        mn = await self.setupMailNotifier('from@example.org', name="custom_name")
         self.assertEqual(mn.name, "custom_name")
 
     async def test_default_name_with_combined_generator(self) -> None:
@@ -72,17 +64,14 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         )
         self.assertEqual(mn.name, "MailNotifier_BuildSetCombinedStatusGenerator")
 
-    @defer.inlineCallbacks
-    def do_test_createEmail_cte(
-        self, funnyChars: str, expEncoding: str | None
-    ) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished(SUCCESS)
+    async def do_test_createEmail_cte(self, funnyChars: str, expEncoding: str | None) -> None:
+        build = await self.insert_build_finished(SUCCESS)
 
-        yield utils.getDetailsForBuild(self.master, build, want_properties=True)
+        await utils.getDetailsForBuild(self.master, build, want_properties=True)
 
         msgdict = create_msgdict(funnyChars)
-        mn = yield self.setupMailNotifier('from@example.org')
-        m = yield mn.createEmail(msgdict, 'project-name', SUCCESS, [build])
+        mn = await self.setupMailNotifier('from@example.org')
+        m = await mn.createEmail(msgdict, 'project-name', SUCCESS, [build])
 
         cte_lines = [
             l for l in m.as_string().split("\n") if l.startswith('Content-Transfer-Encoding:')
@@ -91,7 +80,7 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
             cte_lines, [f'Content-Transfer-Encoding: {expEncoding}'], repr(m.as_string())
         )
 
-    def test_createEmail_message_content_transfer_encoding_7bit(self) -> defer.Deferred[None]:
+    async def test_createEmail_message_content_transfer_encoding_7bit(self) -> None:
         # buildbot.reporters.mail.ENCODING is 'utf8'
         # On Python 3, the body_encoding for 'utf8' is base64.
         # On Python 2, the body_encoding for 'utf8' is None.
@@ -106,9 +95,9 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
             expEncoding = 'base64'
         elif input_charset.body_encoding is None:
             expEncoding = '7bit'
-        return self.do_test_createEmail_cte("old fashioned ascii", expEncoding)
+        await self.do_test_createEmail_cte("old fashioned ascii", expEncoding)
 
-    def test_createEmail_message_content_transfer_encoding_8bit(self) -> defer.Deferred[None]:
+    async def test_createEmail_message_content_transfer_encoding_8bit(self) -> None:
         # buildbot.reporters.mail.ENCODING is 'utf8'
         # On Python 3, the body_encoding for 'utf8' is base64.
         # On Python 2, the body_encoding for 'utf8' is None.
@@ -122,72 +111,68 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
             expEncoding = 'base64'
         elif input_charset.body_encoding is None:
             expEncoding = '8bit'
-        return self.do_test_createEmail_cte("\U0001f4a7", expEncoding)
+        await self.do_test_createEmail_cte("\U0001f4a7", expEncoding)
 
-    @defer.inlineCallbacks
-    def test_createEmail_message_without_patch_and_log_contains_unicode(
+    async def test_createEmail_message_without_patch_and_log_contains_unicode(
         self,
-    ) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished(SUCCESS)
+    ) -> None:
+        build = await self.insert_build_finished(SUCCESS)
         msgdict = create_msgdict()
-        mn = yield self.setupMailNotifier('from@example.org')
-        m = yield mn.createEmail(msgdict, 'project-n\u00e5me', SUCCESS, [build])
+        mn = await self.setupMailNotifier('from@example.org')
+        m = await mn.createEmail(msgdict, 'project-n\u00e5me', SUCCESS, [build])
 
         try:
             m.as_string()
         except UnicodeEncodeError:
             self.fail('Failed to call as_string() on email message.')
 
-    @defer.inlineCallbacks
-    def test_createEmail_extraHeaders_one_build(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished(SUCCESS)
+    async def test_createEmail_extraHeaders_one_build(self) -> None:
+        build = await self.insert_build_finished(SUCCESS)
         build['properties']['hhh'] = ('vvv', 'fake')
         msgdict = create_msgdict()
-        mn = yield self.setupMailNotifier(
+        mn = await self.setupMailNotifier(
             'from@example.org', extraHeaders={"hhh": properties.Property('hhh')}
         )
         # add some Unicode to detect encoding problems
-        m = yield mn.createEmail(msgdict, 'project-n\u00e5me', SUCCESS, [build])
+        m = await mn.createEmail(msgdict, 'project-n\u00e5me', SUCCESS, [build])
 
         txt = m.as_string()
         # note that the headers *are* rendered
         self.assertIn('hhh: vvv', txt)
 
-    @defer.inlineCallbacks
-    def test_createEmail_extraHeaders_two_builds(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished(SUCCESS)
-        yield utils.getDetailsForBuild(self.master, build, want_properties=True)
+    async def test_createEmail_extraHeaders_two_builds(self) -> None:
+        build = await self.insert_build_finished(SUCCESS)
+        await utils.getDetailsForBuild(self.master, build, want_properties=True)
 
         builds = [build, copy.deepcopy(build)]
         builds[1]['builder']['name'] = 'builder2'
         msgdict = create_msgdict()
-        mn = yield self.setupMailNotifier('from@example.org', extraHeaders={"hhh": 'vvv'})
-        m = yield mn.createEmail(msgdict, 'project-n\u00e5me', SUCCESS, builds)
+        mn = await self.setupMailNotifier('from@example.org', extraHeaders={"hhh": 'vvv'})
+        m = await mn.createEmail(msgdict, 'project-n\u00e5me', SUCCESS, builds)
 
         txt = m.as_string()
         # note that the headers are *not* rendered
         self.assertIn('hhh: vvv', txt)
 
-    @defer.inlineCallbacks
-    def test_createEmail_message_with_patch_and_log_containing_unicode(
+    async def test_createEmail_message_with_patch_and_log_containing_unicode(
         self,
-    ) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished(SUCCESS)
+    ) -> None:
+        build = await self.insert_build_finished(SUCCESS)
         msgdict = create_msgdict()
         patches = [{'body': '\u00e5\u00e4\u00f6'}]
-        logs = yield self.master.data.get(("steps", 50, 'logs'))
+        logs = await self.master.data.get(("steps", 50, 'logs'))
         for l in logs:
             l['stepname'] = "fakestep"
-            l['content'] = yield self.master.data.get(("logs", l['logid'], 'contents'))
+            l['content'] = await self.master.data.get(("logs", l['logid'], 'contents'))
 
-        mn = yield self.setupMailNotifier(
+        mn = await self.setupMailNotifier(
             'from@example.org',
             generators=[
                 BuildStatusGenerator(message_formatter=MessageFormatter(want_logs_content=True))
             ],
         )
 
-        m = yield mn.createEmail(msgdict, 'project-n\u00e5me', SUCCESS, [build], patches, logs)
+        m = await mn.createEmail(msgdict, 'project-n\u00e5me', SUCCESS, [build], patches, logs)
 
         try:
             s = m.as_string()
@@ -204,11 +189,10 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         except UnicodeEncodeError:
             self.fail('Failed to call as_string() on email message.')
 
-    @defer.inlineCallbacks
-    def setupBuildMessage(
+    async def setupBuildMessage(
         self, want_logs_content: bool = False, **generator_kwargs: Any
-    ) -> InlineCallbacksType[Any]:
-        build = yield self.insert_build_finished(SUCCESS)
+    ) -> Any:
+        build = await self.insert_build_finished(SUCCESS)
 
         formatter = Mock(spec=MessageFormatter)
         formatter.format_message_for_build.return_value = {
@@ -224,23 +208,22 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
 
         generator = BuildStatusGenerator(message_formatter=formatter, **generator_kwargs)
 
-        mn = yield self.setupMailNotifier('from@example.org', generators=[generator])
+        mn = await self.setupMailNotifier('from@example.org', generators=[generator])
 
-        mn.findInterrestedUsersEmails = Mock(spec=mn.findInterrestedUsersEmails)
+        mn.findInterrestedUsersEmails = Mock(spec=mn.findInterrestedUsersEmails)  # type: ignore[method-assign]
         mn.findInterrestedUsersEmails.return_value = "<recipients>"
 
-        mn.processRecipients = Mock(spec=mn.processRecipients)
+        mn.processRecipients = Mock(spec=mn.processRecipients)  # type: ignore[method-assign]
         mn.processRecipients.return_value = "<processedrecipients>"
 
-        mn.createEmail = Mock(spec=mn.createEmail)
+        mn.createEmail = Mock(spec=mn.createEmail)  # type: ignore[method-assign]
         mn.createEmail.return_value = "<email>"
-        mn.sendMail = Mock(spec=mn.sendMail)
-        yield mn._got_event(('builds', 10, 'finished'), build)
+        mn.sendMail = Mock(spec=mn.sendMail)  # type: ignore[method-assign]
+        await mn._got_event(('builds', 10, 'finished'), build)  # type: ignore[arg-type]
         return (mn, build, formatter)
 
-    @defer.inlineCallbacks
-    def test_buildMessage(self) -> InlineCallbacksType[None]:
-        mn, build, formatter = yield self.setupBuildMessage(mode=("passing",))
+    async def test_buildMessage(self) -> None:
+        mn, build, formatter = await self.setupBuildMessage(mode=("passing",))
 
         formatter.format_message_for_build.assert_called_with(
             self.master, ANY, is_buildset=False, mode=('passing',), users=['me@foo']
@@ -253,8 +236,7 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         mn.sendMail.assert_called_with('<email>', '<processedrecipients>')
         self.assertEqual(mn.createEmail.call_count, 1)
 
-    @defer.inlineCallbacks
-    def do_test_sendToInterestedUsers(
+    async def do_test_sendToInterestedUsers(
         self,
         lookup: str | None = None,
         extraRecipients: list[str] | None = None,
@@ -262,48 +244,48 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         exp_called_with: list[str] | None = None,
         exp_TO: str | None = None,
         exp_CC: str | None = None,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         if extraRecipients is None:
             extraRecipients = []
-        _ = yield self.insert_build_finished(SUCCESS)
+        _ = await self.insert_build_finished(SUCCESS)
 
-        mn = yield self.setupMailNotifier(
+        mn = await self.setupMailNotifier(
             'from@example.org',
             lookup=lookup,
             extraRecipients=extraRecipients,
             sendToInterestedUsers=sendToInterestedUsers,
         )
 
-        recipients = yield mn.findInterrestedUsersEmails(['Big Bob <bob@mayhem.net>', 'narrator'])
+        recipients = await mn.findInterrestedUsersEmails(['Big Bob <bob@mayhem.net>', 'narrator'])
         m = {'To': None, 'CC': None}
-        all_recipients = mn.processRecipients(recipients, m)
+        all_recipients = mn.processRecipients(recipients, m)  # type: ignore[arg-type]
         self.assertEqual(sorted(all_recipients), sorted(exp_called_with))  # type: ignore[arg-type]
         self.assertEqual(m['To'], exp_TO)
         self.assertEqual(m['CC'], exp_CC)
 
-    def test_sendToInterestedUsers_lookup(self) -> defer.Deferred[None]:
-        return self.do_test_sendToInterestedUsers(
+    async def test_sendToInterestedUsers_lookup(self) -> None:
+        await self.do_test_sendToInterestedUsers(
             lookup="example.org",
             exp_called_with=['Big Bob <bob@mayhem.net>', 'narrator@example.org'],
             exp_TO='"=?utf-8?q?Big_Bob?=" <bob@mayhem.net>, narrator@example.org',
         )
 
-    def test_buildMessage_sendToInterestedUsers_no_lookup(self) -> defer.Deferred[None]:
-        return self.do_test_sendToInterestedUsers(
+    async def test_buildMessage_sendToInterestedUsers_no_lookup(self) -> None:
+        await self.do_test_sendToInterestedUsers(
             exp_called_with=['Big Bob <bob@mayhem.net>'],
             exp_TO='"=?utf-8?q?Big_Bob?=" <bob@mayhem.net>',
         )
 
-    def test_buildMessage_sendToInterestedUsers_extraRecipients(self) -> defer.Deferred[None]:
-        return self.do_test_sendToInterestedUsers(
+    async def test_buildMessage_sendToInterestedUsers_extraRecipients(self) -> None:
+        await self.do_test_sendToInterestedUsers(
             extraRecipients=["marla@mayhem.net"],
             exp_called_with=['Big Bob <bob@mayhem.net>', 'marla@mayhem.net'],
             exp_TO='"=?utf-8?q?Big_Bob?=" <bob@mayhem.net>',
             exp_CC="marla@mayhem.net",
         )
 
-    def test_sendToInterestedUsers_False(self) -> defer.Deferred[None]:
-        return self.do_test_sendToInterestedUsers(
+    async def test_sendToInterestedUsers_False(self) -> None:
+        await self.do_test_sendToInterestedUsers(
             extraRecipients=["marla@mayhem.net"],
             sendToInterestedUsers=False,
             exp_called_with=['marla@mayhem.net'],
@@ -340,8 +322,7 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
             with self.assertRaises(ConfigErrors):
                 MailNotifier('foo@example.com', extraRecipients=[invalid])
 
-    @defer.inlineCallbacks
-    def test_sendMail_real_name_addresses(self) -> InlineCallbacksType[None]:
+    async def test_sendMail_real_name_addresses(self) -> None:
         fakeSenderFactory = Mock()
         fakeSenderFactory.side_effect = lambda *args, **kwargs: args[5].callback(True)
         self.patch(mail, 'ESMTPSenderFactory', fakeSenderFactory)
@@ -349,8 +330,8 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         msg = Mock()
         msg.as_string = Mock(return_value='<email>')
 
-        mn = yield self.setupMailNotifier('John Doe <john.doe@domain.tld>')
-        yield mn.sendMail(msg, ['Jane Doe <jane.doe@domain.tld>'])
+        mn = await self.setupMailNotifier('John Doe <john.doe@domain.tld>')
+        await mn.sendMail(msg, ['Jane Doe <jane.doe@domain.tld>'])
 
         self.assertIsInstance(fakeSenderFactory.call_args, tuple)
         self.assertTrue(len(fakeSenderFactory.call_args) > 0)
@@ -358,13 +339,12 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         self.assertEqual(fakeSenderFactory.call_args[0][2], 'john.doe@domain.tld')
         self.assertEqual(fakeSenderFactory.call_args[0][3], ['jane.doe@domain.tld'])
 
-    @defer.inlineCallbacks
-    def do_test_sendMessage(self, **mn_kwargs: Any) -> InlineCallbacksType[Any]:
+    async def do_test_sendMessage(self, **mn_kwargs: Any) -> Any:
         fakeSenderFactory = Mock()
         fakeSenderFactory.side_effect = lambda *args, **kwargs: args[5].callback(True)
         self.patch(mail, 'ESMTPSenderFactory', fakeSenderFactory)
 
-        build = yield self.insert_build_finished(SUCCESS)
+        build = await self.insert_build_finished(SUCCESS)
 
         formatter = Mock(spec=MessageFormatter)
         formatter.format_message_for_build.return_value = {
@@ -380,32 +360,30 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
 
         generator = BuildStatusGenerator(message_formatter=formatter)
 
-        mn = yield self.setupMailNotifier('from@example.org', generators=[generator], **mn_kwargs)
+        mn = await self.setupMailNotifier('from@example.org', generators=[generator], **mn_kwargs)
 
-        mn.findInterrestedUsersEmails = Mock(spec=mn.findInterrestedUsersEmails)
+        mn.findInterrestedUsersEmails = Mock(spec=mn.findInterrestedUsersEmails)  # type: ignore[method-assign]
         mn.findInterrestedUsersEmails.return_value = list("<recipients>")
 
-        mn.processRecipients = Mock(spec=mn.processRecipients)
+        mn.processRecipients = Mock(spec=mn.processRecipients)  # type: ignore[method-assign]
         mn.processRecipients.return_value = list("<processedrecipients>")
 
-        mn.createEmail = Mock(spec=mn.createEmail)
+        mn.createEmail = Mock(spec=mn.createEmail)  # type: ignore[method-assign]
         mn.createEmail.return_value.as_string = Mock(return_value="<email>")
 
-        yield mn._got_event(('builds', 10, 'finished'), build)
+        await mn._got_event(('builds', 10, 'finished'), build)  # type: ignore[arg-type]
         return (mn, build)
 
-    @defer.inlineCallbacks
-    def test_sendMessageOverTcp(self) -> InlineCallbacksType[None]:
+    async def test_sendMessageOverTcp(self) -> None:
         fakereactor = Mock()
         self.patch(mail, 'reactor', fakereactor)
 
-        yield self.do_test_sendMessage()
+        await self.do_test_sendMessage()
 
         self.assertEqual(1, len(fakereactor.method_calls))
         self.assertIn(('connectTCP', ('localhost', 25, None), {}), fakereactor.method_calls)
 
-    @defer.inlineCallbacks
-    def test_sendMessageWithInterpolatedConfig(self) -> InlineCallbacksType[None]:
+    async def test_sendMessageWithInterpolatedConfig(self) -> None:
         """Test that the secrets parameters are properly interpolated at reconfig stage
 
         Note: in the unit test, we don't test that it is interpolated with secret.
@@ -414,7 +392,7 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         """
         fakereactor = Mock()
         self.patch(mail, 'reactor', fakereactor)
-        mn, _ = yield self.do_test_sendMessage(
+        mn, _ = await self.do_test_sendMessage(
             smtpUser=Interpolate("u$er"), smtpPassword=Interpolate("pa$$word")
         )
 
@@ -424,12 +402,11 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         self.assertIn(('connectTCP', ('localhost', 25, None), {}), fakereactor.method_calls)
 
     @ssl.skipUnless
-    @defer.inlineCallbacks
-    def test_sendMessageOverSsl(self) -> InlineCallbacksType[None]:
+    async def test_sendMessageOverSsl(self) -> None:
         fakereactor = Mock()
         self.patch(mail, 'reactor', fakereactor)
 
-        yield self.do_test_sendMessage(useSmtps=True)
+        await self.do_test_sendMessage(useSmtps=True)
 
         self.assertEqual(1, len(fakereactor.method_calls))
         self.assertIn(
@@ -438,8 +415,7 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         )
 
     @ssl.skipUnless
-    @defer.inlineCallbacks
-    def test_hostname_for_client_context_for_tcp_over_tls(self) -> InlineCallbacksType[None]:
+    async def test_hostname_for_client_context_for_tcp_over_tls(self) -> None:
         fakeSenderFactory = Mock()
         fakeSenderFactory.side_effect = lambda *args, **kwargs: args[5].callback(True)
         self.patch(mail, 'ESMTPSenderFactory', fakeSenderFactory)
@@ -448,8 +424,8 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         msg = Mock()
         msg.as_string = Mock(return_value='<email>')
 
-        mn = yield self.setupMailNotifier('John Doe <john.doe@domain.tld>', useTls=True)
-        yield mn.sendMail(msg, ['Jane Doe <jane.doe@domain.tld>'])
+        mn = await self.setupMailNotifier('John Doe <john.doe@domain.tld>', useTls=True)
+        await mn.sendMail(msg, ['Jane Doe <jane.doe@domain.tld>'])
 
         self.assertEqual(mn.useTls, True)
         self.assertEqual(1, len(fakereactor.method_calls))
@@ -458,8 +434,7 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         self.assertEqual("localhost", fakeSenderFactory.call_args.kwargs.get("hostname"))
 
     @ssl.skipUnless
-    @defer.inlineCallbacks
-    def test_hostname_for_client_context_for_tcp_over_tls_auth(self) -> InlineCallbacksType[None]:
+    async def test_hostname_for_client_context_for_tcp_over_tls_auth(self) -> None:
         fakeSenderFactory = Mock()
         fakeSenderFactory.side_effect = lambda *args, **kwargs: args[5].callback(True)
         self.patch(mail, 'ESMTPSenderFactory', fakeSenderFactory)
@@ -468,10 +443,13 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         msg = Mock()
         msg.as_string = Mock(return_value='<email>')
 
-        mn = yield self.setupMailNotifier(
-            'John Doe <john.doe@domain.tld>', smtpUser="u$er", smtpPassword="pa$$word", useTls=False
+        mn = await self.setupMailNotifier(
+            'John Doe <john.doe@domain.tld>',
+            smtpUser="u$er",
+            smtpPassword="pa$$word",
+            useTls=False,
         )
-        yield mn.sendMail(msg, ['Jane Doe <jane.doe@domain.tld>'])
+        await mn.sendMail(msg, ['Jane Doe <jane.doe@domain.tld>'])
 
         self.assertEqual(mn.smtpUser, "u$er")
         self.assertEqual(mn.smtpPassword, "pa$$word")
@@ -482,8 +460,7 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         self.assertEqual("localhost", fakeSenderFactory.call_args.kwargs.get("hostname"))
 
     @ssl.skipUnless
-    @defer.inlineCallbacks
-    def test_hostname_for_client_context_for_plan_tcp(self) -> InlineCallbacksType[None]:
+    async def test_hostname_for_client_context_for_plan_tcp(self) -> None:
         fakeSenderFactory = Mock()
         fakeSenderFactory.side_effect = lambda *args, **kwargs: args[5].callback(True)
         self.patch(mail, 'ESMTPSenderFactory', fakeSenderFactory)
@@ -492,8 +469,8 @@ class TestMailNotifier(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, R
         msg = Mock()
         msg.as_string = Mock(return_value='<email>')
 
-        mn = yield self.setupMailNotifier('John Doe <john.doe@domain.tld>', useTls=False)
-        yield mn.sendMail(msg, ['Jane Doe <jane.doe@domain.tld>'])
+        mn = await self.setupMailNotifier('John Doe <john.doe@domain.tld>', useTls=False)
+        await mn.sendMail(msg, ['Jane Doe <jane.doe@domain.tld>'])
 
         self.assertEqual(mn.useTls, False)
         self.assertEqual(1, len(fakereactor.method_calls))

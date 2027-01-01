@@ -17,16 +17,12 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
 from parameterized import parameterized
 from twisted.internet import defer
 from twisted.trial import unittest
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 from buildbot.machine.generic import HttpAction
 from buildbot.machine.generic import LocalWakeAction
@@ -65,8 +61,7 @@ class TestActions(
         self.setup_test_reactor()
         self.setup_master_run_process()
 
-    @defer.inlineCallbacks
-    def test_local_wake_action(self) -> InlineCallbacksType[None]:
+    async def test_local_wake_action(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['cmd', 'arg1', 'arg2']).exit(1),
             ExpectMasterShell(['cmd', 'arg1', 'arg2']).exit(0),
@@ -74,16 +69,15 @@ class TestActions(
 
         manager = FakeManager(create_simple_mock_master(self.reactor))
         action = LocalWakeAction(['cmd', 'arg1', 'arg2'])
-        self.assertFalse((yield action.perform(manager)))
-        self.assertTrue((yield action.perform(manager)))
+        self.assertFalse(await action.perform(manager))
+        self.assertTrue(await action.perform(manager))
         self.assert_all_commands_ran()
 
     def test_local_wake_action_command_not_list(self) -> None:
         with self.assertRaisesConfigError('command parameter must be a list'):
             LocalWakeAction('not-list')  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_local_wol_action(self) -> InlineCallbacksType[None]:
+    async def test_local_wol_action(self) -> None:
         self.expect_commands(
             ExpectMasterShell(['wol', '00:11:22:33:44:55']).exit(1),
             ExpectMasterShell(['wakeonlan', '00:11:22:33:44:55']).exit(0),
@@ -91,10 +85,10 @@ class TestActions(
 
         manager = FakeManager(create_simple_mock_master(self.reactor))
         action = LocalWOLAction('00:11:22:33:44:55', wolBin='wol')
-        self.assertFalse((yield action.perform(manager)))
+        self.assertFalse(await action.perform(manager))
 
         action = LocalWOLAction('00:11:22:33:44:55')
-        self.assertTrue((yield action.perform(manager)))
+        self.assertTrue(await action.perform(manager))
         self.assert_all_commands_ran()
 
     @mock.patch(
@@ -102,10 +96,9 @@ class TestActions(
         new_callable=MockPrivateTemporaryDirectory,
     )
     @mock.patch('buildbot.util.misc.writeLocalFile')
-    @defer.inlineCallbacks
-    def test_remote_ssh_wake_action_no_keys(
+    async def test_remote_ssh_wake_action_no_keys(
         self, write_local_file_mock: mock.Mock, temp_dir_mock: mock.Mock
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.expect_commands(
             ExpectMasterShell([
                 'ssh',
@@ -127,8 +120,8 @@ class TestActions(
 
         manager = FakeManager(create_simple_mock_master(self.reactor))
         action = RemoteSshWakeAction('remote_host', ['remotebin', 'arg1'])
-        self.assertFalse((yield action.perform(manager)))
-        self.assertTrue((yield action.perform(manager)))
+        self.assertFalse(await action.perform(manager))
+        self.assertTrue(await action.perform(manager))
         self.assert_all_commands_ran()
 
         self.assertEqual(temp_dir_mock.dirs, [])
@@ -139,10 +132,9 @@ class TestActions(
         new_callable=MockPrivateTemporaryDirectory,
     )
     @mock.patch('buildbot.util.misc.writeLocalFile')
-    @defer.inlineCallbacks
-    def test_remote_ssh_wake_action_with_keys(
+    async def test_remote_ssh_wake_action_with_keys(
         self, write_local_file_mock: mock.Mock, temp_dir_mock: mock.Mock
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         temp_dir_path = os.path.join('path-to-master', 'ssh-@@@')
         ssh_key_path = os.path.join(temp_dir_path, 'ssh-key')
         ssh_known_hosts_path = os.path.join(temp_dir_path, 'ssh-known-hosts')
@@ -166,7 +158,7 @@ class TestActions(
         action = RemoteSshWakeAction(
             'remote_host', ['remotebin', 'arg1'], sshKey='ssh_key', sshHostKey='ssh_host_key'
         )
-        self.assertTrue((yield action.perform(manager)))
+        self.assertTrue(await action.perform(manager))
 
         self.assert_all_commands_ran()
 
@@ -197,10 +189,9 @@ class TestActions(
         new_callable=MockPrivateTemporaryDirectory,
     )
     @mock.patch('buildbot.util.misc.writeLocalFile')
-    @defer.inlineCallbacks
-    def test_remote_ssh_wol_action_no_keys(
+    async def test_remote_ssh_wol_action_no_keys(
         self, write_local_file_mock: mock.Mock, temp_dir_mock: mock.Mock
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.expect_commands(
             ExpectMasterShell([
                 'ssh',
@@ -222,10 +213,10 @@ class TestActions(
 
         manager = FakeManager(create_simple_mock_master(self.reactor))
         action = RemoteSshWOLAction('remote_host', '00:11:22:33:44:55')
-        self.assertTrue((yield action.perform(manager)))
+        self.assertTrue(await action.perform(manager))
 
         action = RemoteSshWOLAction('remote_host', '00:11:22:33:44:55', wolBin='wolbin')
-        self.assertTrue((yield action.perform(manager)))
+        self.assertTrue(await action.perform(manager))
         self.assert_all_commands_ran()
 
         self.assertEqual(temp_dir_mock.dirs, [])
@@ -236,10 +227,9 @@ class TestActions(
         new_callable=MockPrivateTemporaryDirectory,
     )
     @mock.patch('buildbot.util.misc.writeLocalFile')
-    @defer.inlineCallbacks
-    def test_remote_ssh_suspend_action_no_keys(
+    async def test_remote_ssh_suspend_action_no_keys(
         self, write_local_file_mock: mock.Mock, temp_dir_mock: mock.Mock
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.expect_commands(
             ExpectMasterShell([
                 'ssh',
@@ -261,10 +251,10 @@ class TestActions(
 
         manager = FakeManager(create_simple_mock_master(self.reactor))
         action = RemoteSshSuspendAction('remote_host')
-        self.assertTrue((yield action.perform(manager)))
+        self.assertTrue(await action.perform(manager))
 
         action = RemoteSshSuspendAction('remote_host', remoteCommand=['dosuspend', 'arg1'])
-        self.assertTrue((yield action.perform(manager)))
+        self.assertTrue(await action.perform(manager))
         self.assert_all_commands_ran()
 
         self.assertEqual(temp_dir_mock.dirs, [])
@@ -272,21 +262,19 @@ class TestActions(
 
 
 class TestHttpAction(config.ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self)
-        self.http = yield fakehttpclientservice.HTTPClientService.getService(
+        self.master = await fakemaster.make_master(self)
+        self.http = await fakehttpclientservice.HTTPClientService.getService(
             self.master, self, "http://localhost/request"
         )
 
-    @defer.inlineCallbacks
-    def test_http_wrong_method(self) -> InlineCallbacksType[None]:
+    async def test_http_wrong_method(self) -> None:
         manager = FakeManager(self.master)
         action = HttpAction('http://localhost/request', method='non-existing-method')
 
         with self.assertRaisesConfigError('Invalid method non-existing-method'):
-            yield action.perform(manager)
+            await action.perform(manager)
 
     @parameterized.expand([
         'get',
@@ -294,11 +282,10 @@ class TestHttpAction(config.ConfigErrorsMixin, TestReactorMixin, unittest.TestCa
         'delete',
         'put',
     ])
-    @defer.inlineCallbacks
-    def test_http(self, method: str) -> InlineCallbacksType[None]:
+    async def test_http(self, method: str) -> None:
         self.http.expect(method, '')
 
         manager = FakeManager(self.master)
         action = HttpAction('http://localhost/request', method=method)
 
-        yield action.perform(manager)
+        await action.perform(manager)

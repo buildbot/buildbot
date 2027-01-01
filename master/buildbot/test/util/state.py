@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from typing import Any
@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from twisted.trial import unittest
 
     from buildbot.test.fake import fakemaster
-    from buildbot.util.twisted import InlineCallbacksType
 
     _StateTestMixinBase = unittest.TestCase
 else:
@@ -35,20 +34,18 @@ else:
 class StateTestMixin(_StateTestMixinBase):
     master: fakemaster.FakeMaster
 
-    @defer.inlineCallbacks
-    def set_fake_state(self, object: Any, name: str, value: Any) -> InlineCallbacksType[None]:
-        objectid = yield self.master.db.state.getObjectId(object.name, object.__class__.__name__)
-        yield self.master.db.state.setState(objectid, name, value)
+    @async_to_deferred
+    async def set_fake_state(self, object: Any, name: str, value: Any) -> None:
+        objectid = await self.master.db.state.getObjectId(object.name, object.__class__.__name__)
+        await self.master.db.state.setState(objectid, name, value)
 
-    @defer.inlineCallbacks
-    def assert_state(self, objectid: int, **kwargs: Any) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def assert_state(self, objectid: int, **kwargs: Any) -> None:
         for k, v in kwargs.items():
-            value = yield self.master.db.state.getState(objectid, k)
+            value = await self.master.db.state.getState(objectid, k)
             self.assertEqual(value, v, f"state for {k!r} is {v!r}")
 
-    @defer.inlineCallbacks
-    def assert_state_by_class(
-        self, name: str, class_name: str, **kwargs: Any
-    ) -> InlineCallbacksType[None]:
-        objectid = yield self.master.db.state.getObjectId(name, class_name)
-        yield self.assert_state(objectid, **kwargs)
+    @async_to_deferred
+    async def assert_state_by_class(self, name: str, class_name: str, **kwargs: Any) -> None:
+        objectid = await self.master.db.state.getObjectId(name, class_name)
+        await self.assert_state(objectid, **kwargs)

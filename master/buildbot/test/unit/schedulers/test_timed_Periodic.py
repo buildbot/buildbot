@@ -29,7 +29,6 @@ from buildbot.test.util import scheduler
 
 if TYPE_CHECKING:
     from buildbot.process.properties import Properties
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestException(Exception):
@@ -40,22 +39,20 @@ class Periodic(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
     OBJECTID = 23
     SCHEDULERID = 3
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
 
-    @defer.inlineCallbacks
-    def makeScheduler(
+    async def makeScheduler(
         self,
         firstBuildDuration: int = 0,
         firstBuildError: bool = False,
         exp_branch: str | None = None,
         **kwargs: Any,
-    ) -> InlineCallbacksType[timed.Periodic]:
+    ) -> timed.Periodic:
         self.sched = sched = timed.Periodic(**kwargs)
 
-        yield self.attachScheduler(self.sched, self.OBJECTID, self.SCHEDULERID)
+        await self.attachScheduler(self.sched, self.OBJECTID, self.SCHEDULERID)
 
         # keep track of builds in self.events
         self.events: list[str] = []
@@ -104,37 +101,33 @@ class Periodic(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         with self.assertRaises(config.ConfigErrors):
             timed.Periodic(name='test', builderNames=['test'], periodicBuildTimer=-2)
 
-    @defer.inlineCallbacks
-    def test_constructor_no_reason(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=10)
-        yield sched.configureService()
+    async def test_constructor_no_reason(self) -> None:
+        sched = await self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=10)
+        await sched.configureService()
         self.assertEqual(sched.reason, "The Periodic scheduler named 'test' triggered this build")
 
-    @defer.inlineCallbacks
-    def test_constructor_reason(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_constructor_reason(self) -> None:
+        sched = await self.makeScheduler(
             name='test', builderNames=['test'], periodicBuildTimer=10, reason="periodic"
         )
-        yield sched.configureService()
+        await sched.configureService()
         self.assertEqual(sched.reason, "periodic")
 
-    @defer.inlineCallbacks
-    def test_iterations_simple(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
-        yield self.master.startService()
+    async def test_iterations_simple(self) -> None:
+        sched = await self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
+        await self.master.startService()
 
-        sched.activate()
+        await sched.activate()
         self.reactor.advance(0)  # let it trigger the first build
         while self.reactor.seconds() < 30:
             self.reactor.advance(1)
         self.assertEqual(self.events, ['B@0', 'B@13', 'B@26'])
         self.assertEqual(self.state.get('last_build'), 26)
 
-        yield sched.deactivate()
+        await sched.deactivate()
 
-    @defer.inlineCallbacks
-    def test_iterations_simple_branch(self) -> InlineCallbacksType[None]:
-        yield self.makeScheduler(
+    async def test_iterations_simple_branch(self) -> None:
+        await self.makeScheduler(
             exp_branch='newfeature',
             name='test',
             builderNames=['test'],
@@ -142,7 +135,7 @@ class Periodic(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
             branch='newfeature',
         )
 
-        yield self.master.startService()
+        await self.master.startService()
 
         self.reactor.advance(0)  # let it trigger the first build
         while self.reactor.seconds() < 30:
@@ -150,26 +143,24 @@ class Periodic(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         self.assertEqual(self.events, ['B@0', 'B@13', 'B@26'])
         self.assertEqual(self.state.get('last_build'), 26)
 
-    @defer.inlineCallbacks
-    def test_iterations_long(self) -> InlineCallbacksType[None]:
-        yield self.makeScheduler(
+    async def test_iterations_long(self) -> None:
+        await self.makeScheduler(
             name='test', builderNames=['test'], periodicBuildTimer=10, firstBuildDuration=15
         )  # takes a while to start a build
 
-        yield self.master.startService()
+        await self.master.startService()
         self.reactor.advance(0)  # let it trigger the first (longer) build
         while self.reactor.seconds() < 40:
             self.reactor.advance(1)
         self.assertEqual(self.events, ['B@0', 'B@15', 'B@25', 'B@35'])
         self.assertEqual(self.state.get('last_build'), 35)
 
-    @defer.inlineCallbacks
-    def test_start_build_error(self) -> InlineCallbacksType[None]:
-        yield self.makeScheduler(
+    async def test_start_build_error(self) -> None:
+        await self.makeScheduler(
             name='test', builderNames=['test'], periodicBuildTimer=10, firstBuildError=True
         )  # error during first build start
 
-        yield self.master.startService()
+        await self.master.startService()
         self.reactor.advance(0)  # let it trigger the first (error) build
         while self.reactor.seconds() < 40:
             self.reactor.advance(1)
@@ -177,18 +168,17 @@ class Periodic(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         self.assertEqual(self.state.get('last_build'), 40)
         self.assertEqual(1, len(self.flushLoggedErrors(TestException)))
 
-    @defer.inlineCallbacks
-    def test_iterations_stop_while_starting_build(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_iterations_stop_while_starting_build(self) -> None:
+        sched = await self.makeScheduler(
             name='test', builderNames=['test'], periodicBuildTimer=13, firstBuildDuration=6
         )  # takes a while to start a build
 
-        yield self.master.startService()
+        await self.master.startService()
         self.reactor.advance(0)  # let it trigger the first (longer) build
         self.reactor.advance(3)  # get partway into that build
 
         d = sched.deactivate()  # begin stopping the service
-        d.addCallback(lambda _: self.events.append(f'STOP@{int(self.reactor.seconds())}'))
+        d.addCallback(lambda _: self.events.append(f'STOP@{int(self.reactor.seconds())}'))  # type: ignore[unused-awaitable]
 
         # run the clock out
         while self.reactor.seconds() < 40:
@@ -199,87 +189,80 @@ class Periodic(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         self.assertEqual(self.events, ['B@0', 'STOP@6'])
         self.assertEqual(self.state.get('last_build'), 0)
 
-        yield d
+        await d
 
-    @defer.inlineCallbacks
-    def test_iterations_with_initial_state(self) -> InlineCallbacksType[None]:
-        yield self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
+    async def test_iterations_with_initial_state(self) -> None:
+        await self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
         # so next build should start in 6s
         self.state['last_build'] = self.reactor.seconds() - 7
 
-        yield self.master.startService()
+        await self.master.startService()
         self.reactor.advance(0)  # let it trigger the first build
         while self.reactor.seconds() < 30:
             self.reactor.advance(1)
         self.assertEqual(self.events, ['B@6', 'B@19'])
         self.assertEqual(self.state.get('last_build'), 19)
 
-    @defer.inlineCallbacks
-    def test_getNextBuildTime_None(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
-        yield sched.configureService()
+    async def test_getNextBuildTime_None(self) -> None:
+        sched = await self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
+        await sched.configureService()
         # given None, build right away
-        t = yield sched.getNextBuildTime(None)
+        t = await sched.getNextBuildTime(None)
         self.assertEqual(t, 0)
 
-    @defer.inlineCallbacks
-    def test_getNextBuildTime_given(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
-        yield sched.configureService()
+    async def test_getNextBuildTime_given(self) -> None:
+        sched = await self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
+        await sched.configureService()
         # given a time, add the periodicBuildTimer to it
-        t = yield sched.getNextBuildTime(20)
+        t = await sched.getNextBuildTime(20)
         self.assertEqual(t, 33)
 
-    @defer.inlineCallbacks
-    def test_enabled_callback(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
-        yield self.master.startService()
+    async def test_enabled_callback(self) -> None:
+        sched = await self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
+        await self.master.startService()
         expectedValue = not sched.enabled
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, expectedValue)
         expectedValue = not sched.enabled
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, expectedValue)
 
-        yield sched.deactivate()
+        await sched.deactivate()
 
-    @defer.inlineCallbacks
-    def test_disabled_activate(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+    async def test_disabled_activate(self) -> None:
+        sched = await self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, False)
-        r = yield sched.activate()
+        r = await sched.activate()  # type: ignore[func-returns-value]
         self.assertEqual(r, None)
 
-    @defer.inlineCallbacks
-    def test_disabled_deactivate(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
-        yield self.master.startService()
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+    async def test_disabled_deactivate(self) -> None:
+        sched = await self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
+        await self.master.startService()
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, False)
-        yield sched.deactivate()
+        await sched.deactivate()
 
-    @defer.inlineCallbacks
-    def test_disabled_start_build(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+    async def test_disabled_start_build(self) -> None:
+        sched = await self.makeScheduler(name='test', builderNames=['test'], periodicBuildTimer=13)
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, False)
-        r = yield sched.startBuild()
+        r = await sched.startBuild()  # type: ignore[func-returns-value]
         self.assertEqual(r, None)
 
-    @defer.inlineCallbacks
-    def make_disabled_scheduler_and_reconfig(
-        self, onlyIfChanged: bool
-    ) -> InlineCallbacksType[timed.Periodic]:
-        sched = yield self.makeScheduler(
-            name='test', builderNames=['test'], periodicBuildTimer=13, onlyIfChanged=onlyIfChanged
+    async def make_disabled_scheduler_and_reconfig(self, onlyIfChanged: bool) -> timed.Periodic:
+        sched = await self.makeScheduler(
+            name='test',
+            builderNames=['test'],
+            periodicBuildTimer=13,
+            onlyIfChanged=onlyIfChanged,
         )
-        yield self.master.startService()
+        await self.master.startService()
         self.assertTrue(sched.active)
-        yield sched._enabledCallback(None, {'enabled': False})
+        await sched._enabledCallback(None, {'enabled': False})  # type: ignore[arg-type]
         self.assertIsNone(sched._change_consumer)
 
-        yield sched.reconfigServiceWithSibling(
+        await sched.reconfigServiceWithSibling(
             timed.Periodic(
                 name='test',
                 builderNames=['test'],
@@ -290,21 +273,18 @@ class Periodic(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         self.assertEqual(sched.enabled, False)
         return sched
 
-    @defer.inlineCallbacks
-    def test_disabled_reconfig_does_not_consume_changes(self) -> InlineCallbacksType[None]:
-        sched = yield self.make_disabled_scheduler_and_reconfig(onlyIfChanged=True)
+    async def test_disabled_reconfig_does_not_consume_changes(self) -> None:
+        sched = await self.make_disabled_scheduler_and_reconfig(onlyIfChanged=True)
         self.assertIsNone(sched._change_consumer)
 
-    @defer.inlineCallbacks
-    def test_disabled_reconfig_does_not_build(self) -> InlineCallbacksType[None]:
-        sched = yield self.make_disabled_scheduler_and_reconfig(onlyIfChanged=False)
+    async def test_disabled_reconfig_does_not_build(self) -> None:
+        sched = await self.make_disabled_scheduler_and_reconfig(onlyIfChanged=False)
         self.reactor.advance(100)
         self.assertEqual(self.events, [])
         self.assertIsNone(sched.actuateAtTimer)
 
-    @defer.inlineCallbacks
-    def test_disabled_reconfig_then_enable(self) -> InlineCallbacksType[None]:
-        sched = yield self.make_disabled_scheduler_and_reconfig(onlyIfChanged=True)
-        yield sched._enabledCallback(None, {'enabled': True})
+    async def test_disabled_reconfig_then_enable(self) -> None:
+        sched = await self.make_disabled_scheduler_and_reconfig(onlyIfChanged=True)
+        await sched._enabledCallback(None, {'enabled': True})  # type: ignore[arg-type]
         self.assertIsNotNone(sched._change_consumer)
-        yield sched.deactivate()
+        await sched.deactivate()

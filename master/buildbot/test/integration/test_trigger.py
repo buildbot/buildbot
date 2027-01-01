@@ -17,15 +17,9 @@
 from __future__ import annotations
 
 from io import StringIO
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 
 from buildbot.test.util.integration import RunMasterBase
 from buildbot.test.util.integration import print_build
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 # This integration test creates a master and worker environment,
 # with two builders and a trigger step linking them
@@ -57,8 +51,7 @@ class TriggeringMaster(RunMasterBase):
         "project": "none",
     }
 
-    @defer.inlineCallbacks
-    def setup_config(self, addFailure: bool = False) -> InlineCallbacksType[None]:
+    async def setup_config(self, addFailure: bool = False) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -90,33 +83,31 @@ class TriggeringMaster(RunMasterBase):
             c['schedulers'][0] = schedulers.Triggerable(
                 name="trigsched", builderNames=["build", "build2", "build3"]
             )
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def test_trigger(self) -> InlineCallbacksType[None]:
-        yield self.setup_config()
+    async def test_trigger(self) -> None:
+        await self.setup_config()
 
-        build = yield self.doForceBuild(wantSteps=True, useChange=self.change, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, useChange=self.change, wantLogs=True)
 
         self.assertEqual(build['steps'][2]['state_string'], 'triggered trigsched, 1 success')
-        builds = yield self.master.data.get(("builds",))
+        builds = await self.master.data.get(("builds",))
         self.assertEqual(len(builds), 2)
         dump = StringIO()
         for b in builds:
-            yield print_build(b, self.master, dump)
+            await print_build(b, self.master, dump)
         # depending on the environment the number of lines is different between
         # test hosts
         loglines = builds[1]['steps'][1]['logs'][0]['num_lines']
         self.assertRegex(dump.getvalue(), expectedOutputRegex.format(loglines=loglines))
 
-    @defer.inlineCallbacks
-    def test_trigger_failure(self) -> InlineCallbacksType[None]:
-        yield self.setup_config(addFailure=True)
+    async def test_trigger_failure(self) -> None:
+        await self.setup_config(addFailure=True)
 
-        build = yield self.doForceBuild(wantSteps=True, useChange=self.change, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, useChange=self.change, wantLogs=True)
 
         self.assertEqual(
             build['steps'][2]['state_string'], 'triggered trigsched, 2 successes, 1 failure'
         )
-        builds = yield self.master.data.get(("builds",))
+        builds = await self.master.data.get(("builds",))
         self.assertEqual(len(builds), 4)

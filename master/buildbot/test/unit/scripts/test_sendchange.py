@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
 from twisted.internet import defer
@@ -25,9 +24,6 @@ from twisted.trial import unittest
 from buildbot.clients import sendchange as sendchange_client
 from buildbot.scripts import sendchange
 from buildbot.test.util import misc
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestSendChange(misc.StdoutAssertionsMixin, unittest.TestCase):
@@ -69,9 +65,8 @@ class TestSendChange(misc.StdoutAssertionsMixin, unittest.TestCase):
 
         self.setUpStdoutAssertions()
 
-    @defer.inlineCallbacks
-    def test_sendchange_config(self) -> InlineCallbacksType[None]:
-        rc = yield sendchange.sendchange({
+    async def test_sendchange_config(self) -> None:
+        rc = await sendchange.sendchange({
             "encoding": 'utf16',
             "who": 'me',
             "auth": ['a', 'b'],
@@ -123,9 +118,8 @@ class TestSendChange(misc.StdoutAssertionsMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_sendchange_config_no_codebase(self) -> InlineCallbacksType[None]:
-        rc = yield sendchange.sendchange({
+    async def test_sendchange_config_no_codebase(self) -> None:
+        rc = await sendchange.sendchange({
             "encoding": 'utf16',
             "who": 'me',
             "auth": ['a', 'b'],
@@ -176,9 +170,8 @@ class TestSendChange(misc.StdoutAssertionsMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_sendchange_fail(self) -> InlineCallbacksType[None]:
+    async def test_sendchange_fail(self) -> None:
         self.fail = True  # type: ignore[method-assign,assignment]
-        rc = yield sendchange.sendchange({})
+        rc = await sendchange.sendchange({})
 
         self.assertEqual((self.getStdout().split('\n')[0], rc), ('change not sent:', 1))

@@ -1,0 +1,1 @@
+The ``createAbsoluteSourceStamps`` documentation of :bb:sched:`Periodic` and :bb:sched:`Nightly` no longer says that the option only has effect with multiple codebases (:issue:`7055`).

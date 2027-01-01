@@ -43,7 +43,7 @@ class Change:
     links: list[str] = []  # links are gone, but upgrade code expects this attribute
 
     @classmethod
-    def fromChdict(cls, master: Any, chdict: ChangeModel) -> Change:
+    def fromChdict(cls, master: Any, chdict: ChangeModel) -> defer.Deferred[Change]:
         """
         Class method to create a L{Change} from a L{ChangeModel} as returned
         by L{ChangesConnectorComponent.getChange}.

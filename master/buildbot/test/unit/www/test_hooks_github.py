@@ -21,10 +21,8 @@ import platform
 from copy import deepcopy
 from hashlib import sha1
 from io import BytesIO
-from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.plugins import util
@@ -39,9 +37,6 @@ from buildbot.www.change_hook import ChangeHookResource
 from buildbot.www.hooks.github import _HEADER_EVENT
 from buildbot.www.hooks.github import _HEADER_SIGNATURE
 from buildbot.www.hooks.github import GitHubEventHandler
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 # Sample GITHUB commit payload from http://help.github.com/post-receive-hooks/
 # Added "modified" and "removed", and change email
@@ -576,12 +571,9 @@ _CT_ENCODED = b'application/x-www-form-urlencoded'
 _CT_JSON = b'application/json'
 
 
-@defer.inlineCallbacks
-def _prepare_github_change_hook(
-    testcase: Any, **params: Any
-) -> InlineCallbacksType[ChangeHookResource]:
-    master = yield fakeMasterForHooks(testcase)
-    return ChangeHookResource(dialects={'github': params}, master=master)
+async def _prepare_github_change_hook(testcase: Any, **params: Any) -> ChangeHookResource:
+    master = await fakeMasterForHooks(testcase)
+    return ChangeHookResource(dialects={'github': params}, master=master)  # type: ignore[arg-type]
 
 
 def _prepare_request(
@@ -622,15 +614,14 @@ def _prepare_request(
 
 
 class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.changeHook = yield _prepare_github_change_hook(
+        self.changeHook = await _prepare_github_change_hook(
             self, strict=False, github_property_whitelist=["github.*"]
         )
         self.master = self.changeHook.master
         fake_headers = {'User-Agent': 'Buildbot'}
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             'https://api.github.com',
@@ -638,7 +629,7 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
             debug=False,
             verify=True,
         )
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
     def assertDictSubset(
@@ -650,30 +641,27 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
             expected[key] = response_dict[key]
         self.assertDictEqual(expected_dict, expected)
 
-    @defer.inlineCallbacks
-    def test_unknown_event(self) -> InlineCallbacksType[None]:
+    async def test_unknown_event(self) -> None:
         bad_event = b'whatever'
         self.request = _prepare_request(bad_event, gitJsonPayload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         expected = b'Unknown event: ' + bad_event
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
         self.assertEqual(self.request.written, expected)
 
-    @defer.inlineCallbacks
-    def test_unknown_content_type(self) -> InlineCallbacksType[None]:
+    async def test_unknown_content_type(self) -> None:
         bad_content_type = b'application/x-useful'
         self.request = _prepare_request(
             b'push', gitJsonPayload, headers={_HEADER_CT: bad_content_type}
         )
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         expected = b'Unknown content type: '
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
         self.assertIn(expected, self.request.written)
 
-    @defer.inlineCallbacks
-    def _check_ping(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_ping(self, payload: Any) -> None:
         self.request = _prepare_request(b'ping', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
 
     async def test_ping_encoded(self) -> None:
@@ -682,10 +670,9 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
     async def test_ping_json(self) -> None:
         await self._check_ping(b'{}')
 
-    @defer.inlineCallbacks
-    def test_git_with_push_tag(self) -> InlineCallbacksType[None]:
+    async def test_git_with_push_tag(self) -> None:
         self.request = _prepare_request(b'push', gitJsonPayloadTag)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
 
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 2)
         change = self.changeHook.master.data.updates.changesAdded[0]
@@ -694,10 +681,9 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         self.assertEqual(change["branch"], "v1.0.0")
         self.assertEqual(change["category"], "tag")
 
-    @defer.inlineCallbacks
-    def test_git_with_push_newtag(self) -> InlineCallbacksType[None]:
+    async def test_git_with_push_newtag(self) -> None:
         self.request = _prepare_request(b'push', gitJsonPayloadCreateTag)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
 
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
         change = self.changeHook.master.data.updates.changesAdded[0]
@@ -707,10 +693,9 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
 
     # Test 'base' hook with attributes. We should get a json string
     # representing a Change object as a dictionary. All values show be set.
-    @defer.inlineCallbacks
-    def _check_git_with_change(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_git_with_change(self, payload: Any) -> None:
         self.request = _prepare_request(b'push', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 2)
         change = self.changeHook.master.data.updates.changesAdded[0]
 
@@ -759,13 +744,12 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
     # as a change associated with that dev branch. If that change is later
     # pushed to master, we still need to trigger a build even though we've seen
     # the commit before.
-    @defer.inlineCallbacks
-    def testGitWithDistinctFalse(self) -> InlineCallbacksType[None]:
+    async def testGitWithDistinctFalse(self) -> None:
         self.request = _prepare_request(
             b'push', [gitJsonPayload.replace(b'"distinct": true,', b'"distinct": false,')]
         )
 
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 2)
 
         change = self.changeHook.master.data.updates.changesAdded[0]
@@ -798,11 +782,10 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
             "http://github.com/defunkt/github/commit/de8251ff97ee194a289832576287d6f8ad74e3d0",
         )
 
-    @defer.inlineCallbacks
-    def testGitWithNoJson(self) -> InlineCallbacksType[None]:
+    async def testGitWithNoJson(self) -> None:
         self.request = _prepare_request(b'push', b'')
 
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
 
         if platform.python_implementation() == 'PyPy':
@@ -812,10 +795,9 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
         self.assertIn(self.request.written, expected)
         self.request.setResponseCode.assert_called_with(400, expected)
 
-    @defer.inlineCallbacks
-    def _check_git_with_no_changes(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_git_with_no_changes(self, payload: Any) -> None:
         self.request = _prepare_request(b'push', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         expected = b"no change found"
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
         self.assertEqual(self.request.written, expected)
@@ -826,10 +808,9 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
     async def test_git_with_no_changes_json(self) -> None:
         await self._check_git_with_no_changes(gitJsonPayloadEmpty)
 
-    @defer.inlineCallbacks
-    def _check_git_with_non_branch_changes(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_git_with_non_branch_changes(self, payload: Any) -> None:
         self.request = _prepare_request(b'push', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         expected = b"no change found"
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
         self.assertEqual(self.request.written, expected)
@@ -840,10 +821,9 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
     async def test_git_with_non_branch_changes_json(self) -> None:
         await self._check_git_with_non_branch_changes(gitJsonPayloadNonBranch)
 
-    @defer.inlineCallbacks
-    def _check_git_with_pull(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_git_with_pull(self, payload: Any) -> None:
         self.request = _prepare_request('pull_request', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change["repository"], "https://github.com/defunkt/github")
@@ -878,10 +858,63 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
 
         await self._check_git_with_pull(gitJsonPayloadPullRequest)
 
-    @defer.inlineCallbacks
-    def _check_git_push_with_skip_message(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_push_project(
+        self, payload: Any, args: dict[bytes, list[bytes]], expected_project: str
+    ) -> None:
+        self.request = _prepare_request('push', payload)
+        self.request.args.update(args)
+        await self.request.test_render(self.changeHook)
+        self.assertEqual(
+            [change['project'] for change in self.changeHook.master.data.updates.changesAdded],
+            [expected_project, expected_project],
+        )
+
+    async def test_push_default_project(self) -> None:
+        await self._check_push_project(gitJsonPayload, {}, 'defunkt/github')
+
+    async def test_push_empty_project_in_url(self) -> None:
+        await self._check_push_project(gitJsonPayload, {b'project': [b'']}, 'defunkt/github')
+
+    async def test_push_project_in_url_encoded(self) -> None:
+        await self._check_push_project(
+            [gitJsonPayload], {b'project': [b'my-project']}, 'my-project'
+        )
+
+    async def test_push_project_in_url_json(self) -> None:
+        await self._check_push_project(gitJsonPayload, {b'project': [b'my-project']}, 'my-project')
+
+    async def _check_pull_request_project(
+        self, args: dict[bytes, list[bytes]], expected_project: str
+    ) -> None:
+        commit_endpoint = '/repos/defunkt/github/commits/05c588ba8cd510ecbe112d020f215facb17817a7'
+        files_endpoint = '/repos/defunkt/github/pulls/50/files'
+        self._http.expect('get', commit_endpoint, content_json=gitJsonPayloadNotFound, code=404)
+        self._http.expect('get', files_endpoint, content_json=gitJsonPayloadNotFound, code=404)
+
+        self.request = _prepare_request('pull_request', gitJsonPayloadPullRequest)
+        self.request.args.update(args)
+        await self.request.test_render(self.changeHook)
+        self.assertEqual(
+            [change['project'] for change in self.changeHook.master.data.updates.changesAdded],
+            [expected_project],
+        )
+
+    async def test_pull_request_default_project(self) -> None:
+        await self._check_pull_request_project({}, 'defunkt/github')
+
+    async def test_pull_request_project_in_url(self) -> None:
+        await self._check_pull_request_project({b'project': [b'my-project']}, 'my-project')
+
+    async def test_project_in_url_without_changes(self) -> None:
+        self.request = _prepare_request('ping', b'{}')
+        self.request.args[b'project'] = [b'my-project']
+        await self.request.test_render(self.changeHook)
+        self.assertEqual(self.changeHook.master.data.updates.changesAdded, [])
+        self.assertEqual(self.request.written, b'no change found')
+
+    async def _check_git_push_with_skip_message(self, payload: Any) -> None:
         self.request = _prepare_request(b'push', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
 
     async def test_git_push_with_skip_message(self) -> None:
@@ -898,15 +931,14 @@ class TestChangeHookConfiguredWithGitChange(TestReactorMixin, unittest.TestCase)
 class TestChangeHookConfiguredWithGitChangeCustomPullrequestRef(
     TestReactorMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.changeHook = yield _prepare_github_change_hook(
+        self.changeHook = await _prepare_github_change_hook(
             self, strict=False, github_property_whitelist=["github.*"], pullrequest_ref="head"
         )
         self.master = self.changeHook.master
         fake_headers = {'User-Agent': 'Buildbot'}
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             'https://api.github.com',
@@ -914,11 +946,10 @@ class TestChangeHookConfiguredWithGitChangeCustomPullrequestRef(
             debug=False,
             verify=True,
         )
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def test_git_pull_request_with_custom_ref(self) -> InlineCallbacksType[None]:
+    async def test_git_pull_request_with_custom_ref(self) -> None:
         commit = deepcopy([gitJsonPayloadPullRequest])
 
         commit_endpoint = '/repos/defunkt/github/commits/05c588ba8cd510ecbe112d020f215facb17817a7'
@@ -927,7 +958,7 @@ class TestChangeHookConfiguredWithGitChangeCustomPullrequestRef(
         self._http.expect('get', files_endpoint, content_json=gitJsonPayloadNotFound, code=404)
 
         self.request = _prepare_request('pull_request', commit)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change["branch"], "refs/pull/50/head")
@@ -936,11 +967,10 @@ class TestChangeHookConfiguredWithGitChangeCustomPullrequestRef(
 class TestChangeHookConfiguredWithGitChangeCustomPullrequestRefWithAuth(
     TestReactorMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         _token = '7e076f41-b73a-4045-a817'
-        self.changeHook = yield _prepare_github_change_hook(
+        self.changeHook = await _prepare_github_change_hook(
             self,
             strict=False,
             github_property_whitelist=["github.*"],
@@ -952,7 +982,7 @@ class TestChangeHookConfiguredWithGitChangeCustomPullrequestRefWithAuth(
             'User-Agent': 'Buildbot',
             'Authorization': 'token ' + _token,
         }
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             'https://api.github.com',
@@ -960,11 +990,10 @@ class TestChangeHookConfiguredWithGitChangeCustomPullrequestRefWithAuth(
             debug=False,
             verify=True,
         )
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def test_git_pull_request_with_custom_ref(self) -> InlineCallbacksType[None]:
+    async def test_git_pull_request_with_custom_ref(self) -> None:
         commit = deepcopy([gitJsonPayloadPullRequest])
 
         commit_endpoint = '/repos/defunkt/github/commits/05c588ba8cd510ecbe112d020f215facb17817a7'
@@ -973,7 +1002,7 @@ class TestChangeHookConfiguredWithGitChangeCustomPullrequestRefWithAuth(
         self._http.expect('get', files_endpoint, content_json=gitJsonPayloadFiles)
 
         self.request = _prepare_request('pull_request', commit)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change["branch"], "refs/pull/50/head")
@@ -983,11 +1012,10 @@ class TestChangeHookRefWithAuth(TestReactorMixin, unittest.TestCase):
     secret_name = 'secretkey'
     secret_value = 'githubtoken'
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
-        self.changeHook = yield _prepare_github_change_hook(
+        self.changeHook = await _prepare_github_change_hook(
             self,
             strict=False,
             github_property_whitelist=["github.*"],
@@ -999,7 +1027,7 @@ class TestChangeHookRefWithAuth(TestReactorMixin, unittest.TestCase):
             'User-Agent': 'Buildbot',
             'Authorization': 'token ' + self.secret_value,
         }
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             'https://api.github.com',
@@ -1011,33 +1039,31 @@ class TestChangeHookRefWithAuth(TestReactorMixin, unittest.TestCase):
         fake_storage = FakeSecretStorage()
         secret_service = SecretManager()
         secret_service.services = [fake_storage]
-        yield secret_service.setServiceParent(self.master)
+        await secret_service.setServiceParent(self.master)
 
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
         fake_storage.reconfigService(secretdict={self.secret_name: self.secret_value})
 
-    @defer.inlineCallbacks
-    def test_git_pull_request(self) -> InlineCallbacksType[None]:
+    async def test_git_pull_request(self) -> None:
         commit_endpoint = '/repos/defunkt/github/commits/05c588ba8cd510ecbe112d020f215facb17817a7'
         files_endpoint = '/repos/defunkt/github/pulls/50/files'
         self._http.expect('get', commit_endpoint, content_json=gitJsonPayloadCommit)
         self._http.expect('get', files_endpoint, content_json=gitJsonPayloadFiles)
 
         self.request = _prepare_request('pull_request', gitJsonPayloadPullRequest)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change["branch"], "refs/pull/50/merge")
 
 
 class TestChangeHookConfiguredWithAuthAndCustomSkips(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         _token = '7e076f41-b73a-4045-a817'
-        self.changeHook = yield _prepare_github_change_hook(
+        self.changeHook = await _prepare_github_change_hook(
             self, strict=False, skips=[r'\[ *bb *skip *\]'], token=_token
         )
         self.master = self.changeHook.master
@@ -1045,7 +1071,7 @@ class TestChangeHookConfiguredWithAuthAndCustomSkips(TestReactorMixin, unittest.
             'User-Agent': 'Buildbot',
             'Authorization': 'token ' + _token,
         }
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             'https://api.github.com',
@@ -1053,13 +1079,12 @@ class TestChangeHookConfiguredWithAuthAndCustomSkips(TestReactorMixin, unittest.
             debug=False,
             verify=True,
         )
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def _check_push_with_skip_message(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_push_with_skip_message(self, payload: Any) -> None:
         self.request = _prepare_request(b'push', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
 
     async def test_push_with_skip_message(self) -> None:
@@ -1071,10 +1096,9 @@ class TestChangeHookConfiguredWithAuthAndCustomSkips(TestReactorMixin, unittest.
         for payload in gitJsonPayloadCiSkips:
             await self._check_push_with_skip_message(payload)
 
-    @defer.inlineCallbacks
-    def _check_push_no_ci_skip(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_push_no_ci_skip(self, payload: Any) -> None:
         self.request = _prepare_request(b'push', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 2)
 
     async def test_push_no_ci_skip(self) -> None:
@@ -1084,10 +1108,9 @@ class TestChangeHookConfiguredWithAuthAndCustomSkips(TestReactorMixin, unittest.
         payload_bytes = unicode2bytes(payload)
         await self._check_push_no_ci_skip(payload_bytes)
 
-    @defer.inlineCallbacks
-    def _check_pull_request_with_skip_message(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_pull_request_with_skip_message(self, payload: Any) -> None:
         self.request = _prepare_request(b'pull_request', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
 
     async def test_pull_request_with_skip_message(self) -> None:
@@ -1102,10 +1125,9 @@ class TestChangeHookConfiguredWithAuthAndCustomSkips(TestReactorMixin, unittest.
             self._http.expect('get', api_endpoint, content_json=commit)
             await self._check_pull_request_with_skip_message(gitJsonPayloadPullRequest)
 
-    @defer.inlineCallbacks
-    def _check_pull_request_no_skip(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_pull_request_no_skip(self, payload: Any) -> None:
         self.request = _prepare_request(b'pull_request', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
 
     async def test_pull_request_no_skip(self) -> None:
@@ -1121,12 +1143,11 @@ class TestChangeHookConfiguredWithAuthAndCustomSkips(TestReactorMixin, unittest.
 
 
 class TestChangeHookConfiguredWithAuth(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
         _token = '7e076f41-b73a-4045-a817'
-        self.changeHook = yield _prepare_github_change_hook(
+        self.changeHook = await _prepare_github_change_hook(
             self, strict=False, token=_token, github_property_whitelist=["github.*"]
         )
         self.master = self.changeHook.master
@@ -1134,7 +1155,7 @@ class TestChangeHookConfiguredWithAuth(TestReactorMixin, unittest.TestCase):
             'User-Agent': 'Buildbot',
             'Authorization': 'token ' + _token,
         }
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             'https://api.github.com',
@@ -1142,7 +1163,7 @@ class TestChangeHookConfiguredWithAuth(TestReactorMixin, unittest.TestCase):
             debug=False,
             verify=True,
         )
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
     def assertDictSubset(
@@ -1154,10 +1175,9 @@ class TestChangeHookConfiguredWithAuth(TestReactorMixin, unittest.TestCase):
             expected[key] = response_dict[key]
         self.assertDictEqual(expected_dict, expected)
 
-    @defer.inlineCallbacks
-    def _check_pull_request(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_pull_request(self, payload: Any) -> None:
         self.request = _prepare_request(b'pull_request', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
 
     async def test_pull_request(self) -> None:
@@ -1168,12 +1188,9 @@ class TestChangeHookConfiguredWithAuth(TestReactorMixin, unittest.TestCase):
 
         await self._check_pull_request(gitJsonPayloadPullRequest)
 
-    @defer.inlineCallbacks
-    def _check_git_with_pull(
-        self, payload: Any, valid_token: bool = True
-    ) -> InlineCallbacksType[None]:
+    async def _check_git_with_pull(self, payload: Any, valid_token: bool = True) -> None:
         self.request = _prepare_request('pull_request', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change["repository"], "https://github.com/defunkt/github")
@@ -1223,10 +1240,9 @@ class TestChangeHookConfiguredWithAuth(TestReactorMixin, unittest.TestCase):
         self._http.expect('get', files_endpoint, content_json=gitJsonPayloadNotFound, code=404)
         await self._check_git_with_pull(gitJsonPayloadPullRequest, valid_token=False)
 
-    @defer.inlineCallbacks
-    def _check_git_pull_request_with_skip_message(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_git_pull_request_with_skip_message(self, payload: Any) -> None:
         self.request = _prepare_request(b'pull_request', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
 
     async def test_git_pull_request_with_skip_message(self) -> None:
@@ -1243,16 +1259,52 @@ class TestChangeHookConfiguredWithAuth(TestReactorMixin, unittest.TestCase):
             await self._check_git_pull_request_with_skip_message(gitJsonPayloadPullRequest)
 
 
-class TestChangeHookConfiguredWithCustomApiRoot(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+class TestChangeHookConfiguredWithoutVerify(TestReactorMixin, unittest.TestCase):
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.changeHook = yield _prepare_github_change_hook(
+
+        _token = '7e076f41-b73a-4045-a817'
+        self.changeHook = await _prepare_github_change_hook(
+            self, strict=False, token=_token, verify=False
+        )
+        self.master = self.changeHook.master
+        fake_headers = {
+            'User-Agent': 'Buildbot',
+            'Authorization': 'token ' + _token,
+        }
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
+            self.master,
+            self,
+            'https://api.github.com',
+            headers=fake_headers,
+            debug=False,
+            verify=False,
+        )
+        await self.master.startService()
+        self.addCleanup(self.master.stopService)
+
+    async def test_pull_request(self) -> None:
+        commit_endpoint = '/repos/defunkt/github/commits/05c588ba8cd510ecbe112d020f215facb17817a7'
+        files_endpoint = '/repos/defunkt/github/pulls/50/files'
+        self._http.expect('get', commit_endpoint, content_json=gitJsonPayloadCommit)
+        self._http.expect('get', files_endpoint, content_json=gitJsonPayloadFiles)
+
+        self.request = _prepare_request(b'pull_request', gitJsonPayloadPullRequest)
+        await self.request.test_render(self.changeHook)
+        self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
+        change = self.changeHook.master.data.updates.changesAdded[0]
+        self.assertEqual(change['files'], ['README.md', 'old_README.md'])
+
+
+class TestChangeHookConfiguredWithCustomApiRoot(TestReactorMixin, unittest.TestCase):
+    async def setUp(self) -> None:  # type: ignore[override]
+        self.setup_test_reactor()
+        self.changeHook = await _prepare_github_change_hook(
             self, strict=False, github_api_endpoint='https://black.magic.io'
         )
         self.master = self.changeHook.master
         fake_headers = {'User-Agent': 'Buildbot'}
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             'https://black.magic.io',
@@ -1260,13 +1312,12 @@ class TestChangeHookConfiguredWithCustomApiRoot(TestReactorMixin, unittest.TestC
             debug=False,
             verify=True,
         )
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def _check_pull_request(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_pull_request(self, payload: Any) -> None:
         self.request = _prepare_request(b'pull_request', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
 
     async def test_pull_request(self) -> None:
@@ -1279,12 +1330,11 @@ class TestChangeHookConfiguredWithCustomApiRoot(TestReactorMixin, unittest.TestC
 
 
 class TestChangeHookConfiguredWithCustomApiRootWithAuth(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
         _token = '7e076f41-b73a-4045-a817'
-        self.changeHook = yield _prepare_github_change_hook(
+        self.changeHook = await _prepare_github_change_hook(
             self, strict=False, github_api_endpoint='https://black.magic.io', token=_token
         )
         self.master = self.changeHook.master
@@ -1292,7 +1342,7 @@ class TestChangeHookConfiguredWithCustomApiRootWithAuth(TestReactorMixin, unitte
             'User-Agent': 'Buildbot',
             'Authorization': 'token ' + _token,
         }
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             'https://black.magic.io',
@@ -1300,13 +1350,12 @@ class TestChangeHookConfiguredWithCustomApiRootWithAuth(TestReactorMixin, unitte
             debug=False,
             verify=True,
         )
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def _check_pull_request(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_pull_request(self, payload: Any) -> None:
         self.request = _prepare_request(b'pull_request', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 1)
 
     async def test_pull_request(self) -> None:
@@ -1321,8 +1370,7 @@ class TestChangeHookConfiguredWithCustomApiRootWithAuth(TestReactorMixin, unitte
 class TestChangeHookConfiguredWithStrict(TestReactorMixin, unittest.TestCase):
     _SECRET = 'somethingreallysecret'
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
         fakeStorageService = FakeSecretStorage()
@@ -1331,15 +1379,14 @@ class TestChangeHookConfiguredWithStrict(TestReactorMixin, unittest.TestCase):
         secretService = SecretManager()
         secretService.services = [fakeStorageService]
 
-        self.changeHook = yield _prepare_github_change_hook(
+        self.changeHook = await _prepare_github_change_hook(
             self, strict=True, secret=util.Secret("secret_key")
         )
         self.changeHook.master.addService(secretService)
 
-    @defer.inlineCallbacks
-    def test_signature_ok(self) -> InlineCallbacksType[None]:
+    async def test_signature_ok(self) -> None:
         self.request = _prepare_request(b'push', gitJsonPayload, _secret=self._SECRET)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         # Can it somehow be merged w/ the same code above in a different class?
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 2)
         change = self.changeHook.master.data.updates.changesAdded[0]
@@ -1372,68 +1419,61 @@ class TestChangeHookConfiguredWithStrict(TestReactorMixin, unittest.TestCase):
             "http://github.com/defunkt/github/commit/de8251ff97ee194a289832576287d6f8ad74e3d0",
         )
 
-    @defer.inlineCallbacks
-    def test_unknown_hash(self) -> InlineCallbacksType[None]:
+    async def test_unknown_hash(self) -> None:
         bad_hash_type = b'blah'
         self.request = _prepare_request(
             b'push', gitJsonPayload, headers={_HEADER_SIGNATURE: bad_hash_type + b'=doesnotmatter'}
         )
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         expected = b'Unknown hash type: ' + bad_hash_type
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
         self.assertEqual(self.request.written, expected)
 
-    @defer.inlineCallbacks
-    def test_signature_nok(self) -> InlineCallbacksType[None]:
+    async def test_signature_nok(self) -> None:
         bad_signature = b'sha1=wrongstuff'
         self.request = _prepare_request(
             b'push', gitJsonPayload, headers={_HEADER_SIGNATURE: bad_signature}
         )
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         expected = b'Hash mismatch'
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
         self.assertEqual(self.request.written, expected)
 
-    @defer.inlineCallbacks
-    def test_missing_secret(self) -> InlineCallbacksType[None]:
+    async def test_missing_secret(self) -> None:
         # override the value assigned in setUp
-        self.changeHook = yield _prepare_github_change_hook(self, strict=True)
+        self.changeHook = await _prepare_github_change_hook(self, strict=True)
         self.request = _prepare_request(b'push', gitJsonPayload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         expected = b'Strict mode is requested while no secret is provided'
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
         self.assertEqual(self.request.written, expected)
 
-    @defer.inlineCallbacks
-    def test_wrong_signature_format(self) -> InlineCallbacksType[None]:
+    async def test_wrong_signature_format(self) -> None:
         bad_signature = b'hash=value=something'
         self.request = _prepare_request(
             b'push', gitJsonPayload, headers={_HEADER_SIGNATURE: bad_signature}
         )
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         expected = b'Wrong signature format: ' + bad_signature
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
         self.assertEqual(self.request.written, expected)
 
-    @defer.inlineCallbacks
-    def test_signature_missing(self) -> InlineCallbacksType[None]:
+    async def test_signature_missing(self) -> None:
         self.request = _prepare_request(b'push', gitJsonPayload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         expected = b'Request has no required signature'
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
         self.assertEqual(self.request.written, expected)
 
 
 class TestChangeHookConfiguredWithCodebaseValue(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.changeHook = yield _prepare_github_change_hook(self, codebase='foobar')
+        self.changeHook = await _prepare_github_change_hook(self, codebase='foobar')
 
-    @defer.inlineCallbacks
-    def _check_git_with_change(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_git_with_change(self, payload: Any) -> None:
         self.request = _prepare_request(b'push', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 2)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change['codebase'], 'foobar')
@@ -1450,15 +1490,13 @@ def _codebase_function(payload: dict[str, Any]) -> str:
 
 
 class TestChangeHookConfiguredWithCodebaseFunction(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.changeHook = yield _prepare_github_change_hook(self, codebase=_codebase_function)
+        self.changeHook = await _prepare_github_change_hook(self, codebase=_codebase_function)
 
-    @defer.inlineCallbacks
-    def _check_git_with_change(self, payload: Any) -> InlineCallbacksType[None]:
+    async def _check_git_with_change(self, payload: Any) -> None:
         self.request = _prepare_request(b'push', payload)
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 2)
         change = self.changeHook.master.data.updates.changesAdded[0]
         self.assertEqual(change['codebase'], 'foobar-github')
@@ -1471,8 +1509,7 @@ class TestChangeHookConfiguredWithCodebaseFunction(TestReactorMixin, unittest.Te
 
 
 class TestChangeHookConfiguredWithCustomEventHandler(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
         class CustomGitHubEventHandler(GitHubEventHandler):
@@ -1480,13 +1517,39 @@ class TestChangeHookConfiguredWithCustomEventHandler(TestReactorMixin, unittest.
                 self.master.hook_called = True  # type: ignore[union-attr]
                 return [], None
 
-        self.changeHook = yield _prepare_github_change_hook(
+            def handle_release(self, payload: Any, _: Any) -> tuple[list[dict[str, Any]], str]:
+                change = {
+                    'author': 'defunkt',
+                    'comments': 'release',
+                    'project': payload['repository']['full_name'],
+                }
+                return [change], 'git'
+
+        self.changeHook = await _prepare_github_change_hook(
             self, **{'class': CustomGitHubEventHandler}
         )
 
-    @defer.inlineCallbacks
-    def test_ping(self) -> InlineCallbacksType[None]:
+    async def test_ping(self) -> None:
         self.request = _prepare_request(b'ping', b'{}')
-        yield self.request.test_render(self.changeHook)
+        await self.request.test_render(self.changeHook)
         self.assertEqual(len(self.changeHook.master.data.updates.changesAdded), 0)
-        self.assertTrue(self.changeHook.master.hook_called)
+        self.assertTrue(self.changeHook.master.hook_called)  # type: ignore[attr-defined]
+
+    async def _check_release_project(
+        self, args: dict[bytes, list[bytes]], expected_project: str
+    ) -> None:
+        self.request = _prepare_request(
+            'release', b'{"repository": {"full_name": "defunkt/github"}}'
+        )
+        self.request.args.update(args)
+        await self.request.test_render(self.changeHook)
+        self.assertEqual(
+            [change['project'] for change in self.changeHook.master.data.updates.changesAdded],
+            [expected_project],
+        )
+
+    async def test_custom_event_default_project(self) -> None:
+        await self._check_release_project({}, 'defunkt/github')
+
+    async def test_custom_event_project_in_url(self) -> None:
+        await self._check_release_project({b'project': [b'my-project']}, 'my-project')

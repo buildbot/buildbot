@@ -33,7 +33,11 @@ describe('Visualizer', () => {
       <div class="header"><div class="header-content"></div></div>
       <div class="content"><div class="inner-content"><div class="svg-container"></div></div></div>
     `;
-    Object.defineProperty(root, 'offsetWidth', {value: 800});
+    // jsdom does not implement SVG layout.
+    Object.defineProperty(SVGElement.prototype, 'getBBox', {
+      value: () => ({x: 0, y: 0, width: 0, height: 0}),
+      configurable: true,
+    });
 
     visualizer = new Visualizer(setHoveredBuildId, 40, false, {
       margin: {top: 20, right: 20, bottom: 20, left: 100},

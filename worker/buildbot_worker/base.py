@@ -183,6 +183,11 @@ class ProtocolCommandBase:
             self.log_msg(f"ProtocolCommandBase.command_complete (success) {self.command}")
 
         self.on_command_complete()
+
+        # The command refers back to this object. Break the cycle, so that remote references held
+        # by the command are released now and not when the garbage collector runs.
+        del self.command
+
         if not self.builder_is_running:
             self.log_msg(" but we weren't running, quitting silently")
             return

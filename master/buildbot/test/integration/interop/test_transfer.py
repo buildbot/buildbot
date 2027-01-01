@@ -18,9 +18,6 @@ from __future__ import annotations
 
 import os
 import shutil
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 
 from buildbot.process.buildstep import BuildStep
 from buildbot.process.results import FAILURE
@@ -33,9 +30,7 @@ from buildbot.steps.transfer import StringDownload
 from buildbot.steps.worker import CompositeStepMixin
 from buildbot.test.util.decorators import flaky
 from buildbot.test.util.integration import RunMasterBase
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import async_to_deferred
 
 # This integration test creates a master and worker environment
 # and make sure the transfer steps are working
@@ -47,8 +42,7 @@ if TYPE_CHECKING:
 class TransferStepsMasterPb(RunMasterBase):
     proto = "pb"
 
-    @defer.inlineCallbacks
-    def setup_config(self, bigfilename: str) -> InlineCallbacksType[None]:
+    async def setup_config(self, bigfilename: str) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -70,19 +64,18 @@ class TransferStepsMasterPb(RunMasterBase):
         f.addStep(FileDownload(mastersrc="master.txt", workerdest="dir/file3.txt"))
         f.addStep(DirectoryUpload(workersrc="dir", masterdest="dir"))
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def setup_config_glob(self) -> InlineCallbacksType[None]:
+    async def setup_config_glob(self) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
         from buildbot.process.factory import BuildFactory  # noqa: PLC0415
 
         class CustomStep(BuildStep, CompositeStepMixin):
-            @defer.inlineCallbacks
-            def run(self) -> InlineCallbacksType[int]:
-                content = yield self.getFileContentFromWorker(
+            @async_to_deferred
+            async def run(self) -> int:
+                content = await self.getFileContentFromWorker(
                     "dir/file1.txt", abandonOnFailure=True
                 )
                 assert content == "filecontent"
@@ -103,10 +96,9 @@ class TransferStepsMasterPb(RunMasterBase):
         )
         f.addStep(CustomStep())
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def setup_config_single_step(self, step: BuildStep) -> InlineCallbacksType[None]:
+    async def setup_config_single_step(self, step: BuildStep) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -118,7 +110,7 @@ class TransferStepsMasterPb(RunMasterBase):
 
         f.addStep(step)
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
     def readMasterDirContents(self, top: str) -> dict[str, str]:
         contents = {}
@@ -130,11 +122,10 @@ class TransferStepsMasterPb(RunMasterBase):
         return contents
 
     @flaky(bugNumber=4407, onPlatform='win32')
-    @defer.inlineCallbacks
-    def test_transfer(self) -> InlineCallbacksType[None]:
-        yield self.setup_config(bigfilename=self.mktemp())
+    async def test_transfer(self) -> None:
+        await self.setup_config(bigfilename=self.mktemp())
 
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['results'], SUCCESS)
         dirContents = self.readMasterDirContents("dir")
         self.assertEqual(
@@ -150,10 +141,9 @@ class TransferStepsMasterPb(RunMasterBase):
         shutil.rmtree("dir")
         os.unlink("master.txt")
 
-    @defer.inlineCallbacks
-    def test_globTransfer(self) -> InlineCallbacksType[None]:
-        yield self.setup_config_glob()
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+    async def test_globTransfer(self) -> None:
+        await self.setup_config_glob()
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['results'], SUCCESS)
         dirContents = self.readMasterDirContents("dest")
         self.assertEqual(
@@ -168,36 +158,33 @@ class TransferStepsMasterPb(RunMasterBase):
         # cleanup
         shutil.rmtree("dest")
 
-    @defer.inlineCallbacks
-    def test_no_exist_file_upload(self) -> InlineCallbacksType[None]:
+    async def test_no_exist_file_upload(self) -> None:
         step = FileUpload(workersrc="dir/noexist_path", masterdest="master_dest")
-        yield self.setup_config_single_step(step)
+        await self.setup_config_single_step(step)
 
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['results'], FAILURE)
-        res = yield self.checkBuildStepLogExist(build, "Cannot open file")
+        res = await self.checkBuildStepLogExist(build, "Cannot open file")
         self.assertTrue(res)
         self.assertFalse(os.path.exists("master_dest"))
 
-    @defer.inlineCallbacks
-    def test_no_exist_directory_upload(self) -> InlineCallbacksType[None]:
+    async def test_no_exist_directory_upload(self) -> None:
         step = DirectoryUpload(workersrc="dir/noexist_path", masterdest="master_dest")
-        yield self.setup_config_single_step(step)
+        await self.setup_config_single_step(step)
 
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['results'], FAILURE)
-        res = yield self.checkBuildStepLogExist(build, "Cannot read directory")
+        res = await self.checkBuildStepLogExist(build, "Cannot read directory")
         self.assertTrue(res)
         self.assertFalse(os.path.exists("master_dest"))
 
-    @defer.inlineCallbacks
-    def test_no_exist_multiple_file_upload(self) -> InlineCallbacksType[None]:
+    async def test_no_exist_multiple_file_upload(self) -> None:
         step = MultipleFileUpload(workersrcs=["dir/noexist_path"], masterdest="master_dest")
-        yield self.setup_config_single_step(step)
+        await self.setup_config_single_step(step)
 
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['results'], FAILURE)
-        res = yield self.checkBuildStepLogExist(build, "not available at worker")
+        res = await self.checkBuildStepLogExist(build, "not available at worker")
         self.assertTrue(res)
         self.assertEqual(self.readMasterDirContents("master_dest"), {})
 

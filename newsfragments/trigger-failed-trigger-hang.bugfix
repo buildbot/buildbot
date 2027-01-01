@@ -1,0 +1,1 @@
+Fixed the :bb:step:`Trigger` step with ``waitForFinish=True`` hanging forever when a scheduler fails to create its builds, and listing that scheduler as triggered.

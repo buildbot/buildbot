@@ -45,7 +45,6 @@ if TYPE_CHECKING:
     from buildbot.process.buildrequest import BuildRequest
     from buildbot.process.workerforbuilder import AbstractWorkerForBuilder
     from buildbot.test.fakedb.row import Row
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 def nth_worker(n: int) -> Callable[..., Any]:
@@ -64,8 +63,7 @@ def nth_worker(n: int) -> Callable[..., Any]:
 
 
 class TestBRDBase(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.botmaster = mock.Mock(name='botmaster')
         self.botmaster.builders = {}
@@ -75,19 +73,18 @@ class TestBRDBase(TestReactorMixin, unittest.TestCase):
             # simple sort-by-name by default
             return sorted(builders, key=lambda b1: b1.name or "")
 
-        self.master = self.botmaster.master = yield fakemaster.make_master(
+        self.master = self.botmaster.master = await fakemaster.make_master(
             self, wantData=True, wantDb=True
         )
         self.master.caches = fakemaster.FakeCaches()
-        self.master.config.prioritizeBuilders = prioritizeBuilders
+        self.master.config.prioritizeBuilders = prioritizeBuilders  # type: ignore[assignment]
         self.brd = buildrequestdistributor.BuildRequestDistributor(self.botmaster)
         self.brd.parent = self.botmaster  # type: ignore[assignment]
-        yield self.brd.startService()
+        await self.brd.startService()
 
-        @defer.inlineCallbacks
-        def cleanup() -> InlineCallbacksType[None]:
+        async def cleanup() -> None:
             if self.brd.running:
-                yield self.brd.stopService()
+                await self.brd.stopService()
 
         self.addCleanup(cleanup)
 
@@ -118,13 +115,12 @@ class TestBRDBase(TestReactorMixin, unittest.TestCase):
             for bldr in self.builders.values():
                 bldr.workers.append(wfb)
 
-    @defer.inlineCallbacks
-    def createBuilder(
+    async def createBuilder(
         self, name: str, builderid: int | None = None, builder_config: BuilderConfig | None = None
-    ) -> InlineCallbacksType[mock.Mock]:
+    ) -> mock.Mock:
         if builderid is None:
             b = fakedb.Builder(name=name)
-            yield self.master.db.insert_test_data([b])
+            await self.master.db.insert_test_data([b])
             builderid = b.id  # type: ignore[attr-defined]
 
         bldr = mock.Mock(name=name)
@@ -161,16 +157,14 @@ class TestBRDBase(TestReactorMixin, unittest.TestCase):
 
         return bldr
 
-    @defer.inlineCallbacks
-    def addBuilders(self, names: list[str]) -> InlineCallbacksType[None]:
+    async def addBuilders(self, names: list[str]) -> None:
         self.startedBuilds = []  # type: ignore[var-annotated]
 
         for name in names:
-            yield self.createBuilder(name)
+            await self.createBuilder(name)
 
-    @defer.inlineCallbacks
-    def assert_claims(self, brids: list[int]) -> InlineCallbacksType[None]:
-        brs = yield self.master.data.get(('buildrequests',))
+    async def assert_claims(self, brids: list[int]) -> None:
+        brs = await self.master.data.get(('buildrequests',))
         got_brids = [
             br['buildrequestid']
             for br in brs
@@ -208,18 +202,16 @@ class Test(TestBRDBase):
 
     # tests
 
-    @defer.inlineCallbacks
-    def test_maybeStartBuildsOn_simple(self) -> InlineCallbacksType[None]:
+    async def test_maybeStartBuildsOn_simple(self) -> None:
         self.useMock_maybeStartBuildsOnBuilder()
-        yield self.addBuilders(['bldr1'])
-        yield self.brd.maybeStartBuildsOn(['bldr1'])
+        await self.addBuilders(['bldr1'])
+        await self.brd.maybeStartBuildsOn(['bldr1'])
 
-        yield self.brd._waitForFinish()
+        await self.brd._waitForFinish()
         self.assertEqual(self.maybeStartBuildsOnBuilder_calls, ['bldr1'])
         self.checkAllCleanedUp()
 
-    @defer.inlineCallbacks
-    def test_maybeStartBuildsOn_parallel(self) -> InlineCallbacksType[None]:
+    async def test_maybeStartBuildsOn_parallel(self) -> None:
         # test 15 "parallel" invocations of maybeStartBuildsOn, with a
         # _sortBuilders that takes a while.  This is a regression test for bug
         # 1979.
@@ -235,20 +227,19 @@ class Test(TestBRDBase):
 
             return d.addCallback(done)
 
-        self.master.config.prioritizeBuilders = slow_sorter
+        self.master.config.prioritizeBuilders = slow_sorter  # type: ignore[assignment]
 
         self.useMock_maybeStartBuildsOnBuilder()
-        yield self.addBuilders(builders)
+        await self.addBuilders(builders)
         for bldr in builders:
-            yield self.brd.maybeStartBuildsOn([bldr])
+            await self.brd.maybeStartBuildsOn([bldr])
 
-        yield self.brd._waitForFinish()
+        await self.brd._waitForFinish()
         self.assertEqual(self.maybeStartBuildsOnBuilder_calls, builders)
         self.checkAllCleanedUp()
 
-    @defer.inlineCallbacks
-    def test_maybeStartBuildsOn_exception(self) -> InlineCallbacksType[None]:
-        yield self.addBuilders(['bldr1'])
+    async def test_maybeStartBuildsOn_exception(self) -> None:
+        await self.addBuilders(['bldr1'])
 
         async def _maybeStartBuildsOnBuilder(n: Builder) -> None:
             # fail slowly, so that the activity loop doesn't exit too soon
@@ -258,54 +249,51 @@ class Test(TestBRDBase):
 
         self.brd._maybeStartBuildsOnBuilder = _maybeStartBuildsOnBuilder  # type: ignore[assignment, method-assign]
 
-        yield self.brd.maybeStartBuildsOn(['bldr1'])
+        await self.brd.maybeStartBuildsOn(['bldr1'])
 
-        yield self.brd._waitForFinish()
+        await self.brd._waitForFinish()
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
         self.checkAllCleanedUp()
 
-    @defer.inlineCallbacks
-    def test_maybeStartBuildsOn_collapsing(self) -> InlineCallbacksType[None]:
+    async def test_maybeStartBuildsOn_collapsing(self) -> None:
         self.useMock_maybeStartBuildsOnBuilder()
-        yield self.addBuilders(['bldr1', 'bldr2', 'bldr3'])
-        yield self.brd.maybeStartBuildsOn(['bldr3'])
-        yield self.brd.maybeStartBuildsOn(['bldr2', 'bldr1'])
-        yield self.brd.maybeStartBuildsOn(['bldr4'])  # should be ignored
-        yield self.brd.maybeStartBuildsOn(['bldr2'])  # already queued - ignored
-        yield self.brd.maybeStartBuildsOn(['bldr3', 'bldr2'])
+        await self.addBuilders(['bldr1', 'bldr2', 'bldr3'])
+        await self.brd.maybeStartBuildsOn(['bldr3'])
+        await self.brd.maybeStartBuildsOn(['bldr2', 'bldr1'])
+        await self.brd.maybeStartBuildsOn(['bldr4'])  # should be ignored
+        await self.brd.maybeStartBuildsOn(['bldr2'])  # already queued - ignored
+        await self.brd.maybeStartBuildsOn(['bldr3', 'bldr2'])
 
-        yield self.brd._waitForFinish()
+        await self.brd._waitForFinish()
         # bldr3 gets invoked twice, since it's considered to have started
         # already when the first call to maybeStartBuildsOn returns
         self.assertEqual(self.maybeStartBuildsOnBuilder_calls, ['bldr3', 'bldr1', 'bldr2', 'bldr3'])
         self.checkAllCleanedUp()
 
-    @defer.inlineCallbacks
-    def test_maybeStartBuildsOn_builders_missing(self) -> InlineCallbacksType[None]:
+    async def test_maybeStartBuildsOn_builders_missing(self) -> None:
         self.useMock_maybeStartBuildsOnBuilder()
-        yield self.addBuilders(['bldr1', 'bldr2', 'bldr3'])
-        yield self.brd.maybeStartBuildsOn(['bldr1', 'bldr2', 'bldr3'])
+        await self.addBuilders(['bldr1', 'bldr2', 'bldr3'])
+        await self.brd.maybeStartBuildsOn(['bldr1', 'bldr2', 'bldr3'])
         # bldr1 is already run, so surreptitiously remove the other
         # two - nothing should crash, but the builders should not run
         self.removeBuilder('bldr2')
         self.removeBuilder('bldr3')
 
-        yield self.brd._waitForFinish()
+        await self.brd._waitForFinish()
         self.assertEqual(self.maybeStartBuildsOnBuilder_calls, ['bldr1'])
         self.checkAllCleanedUp()
 
-    @defer.inlineCallbacks
-    def do_test_sortBuilders(
+    async def do_test_sortBuilders(
         self,
         prioritizeBuilders: Callable[..., Any] | None,
         oldestRequestTimes: dict[str, int | None],
         highestPriorities: dict[str, int | None],
         expected: list[str],
         returnDeferred: bool = False,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.useMock_maybeStartBuildsOnBuilder()
-        yield self.addBuilders(list(oldestRequestTimes))
-        self.master.config.prioritizeBuilders = prioritizeBuilders
+        await self.addBuilders(list(oldestRequestTimes))
+        self.master.config.prioritizeBuilders = prioritizeBuilders  # type: ignore[assignment]
 
         def mklambda(t: int | None) -> Callable[[], Any]:  # work around variable-binding issues
             if returnDeferred:
@@ -320,21 +308,21 @@ class Test(TestBRDBase):
         for n, t in highestPriorities.items():
             self.builders[n].get_highest_priority = mklambda(t)
 
-        result = yield self.brd._sortBuilders(list(oldestRequestTimes))
+        result = await self.brd._sortBuilders(list(oldestRequestTimes))
 
         self.assertEqual(result, expected)
         self.checkAllCleanedUp()
 
-    def test_sortBuilders_default_sync(self) -> defer.Deferred[None]:
-        return self.do_test_sortBuilders(
+    async def test_sortBuilders_default_sync(self) -> None:
+        await self.do_test_sortBuilders(
             None,  # use the default sort
             {"bldr1": 777, "bldr2": 999, "bldr3": 888},
             {"bldr1": 10, "bldr2": 15, "bldr3": 5},
             ['bldr2', 'bldr1', 'bldr3'],
         )
 
-    def test_sortBuilders_default_asyn(self) -> defer.Deferred[None]:
-        return self.do_test_sortBuilders(
+    async def test_sortBuilders_default_asyn(self) -> None:
+        await self.do_test_sortBuilders(
             None,  # use the default sort
             {"bldr1": 777, "bldr2": 999, "bldr3": 888},
             {"bldr1": 10, "bldr2": 15, "bldr3": 5},
@@ -342,73 +330,71 @@ class Test(TestBRDBase):
             returnDeferred=True,
         )
 
-    def test_sortBuilders_default_None(self) -> defer.Deferred[None]:
-        return self.do_test_sortBuilders(
+    async def test_sortBuilders_default_None(self) -> None:
+        await self.do_test_sortBuilders(
             None,  # use the default sort
             {"bldr1": 777, "bldr2": None, "bldr3": 888},
             {"bldr1": 10, "bldr2": None, "bldr3": 5},
             ['bldr1', 'bldr3', 'bldr2'],
         )
 
-    def test_sortBuilders_default_priority_match(self) -> defer.Deferred[None]:
-        return self.do_test_sortBuilders(
+    async def test_sortBuilders_default_priority_match(self) -> None:
+        await self.do_test_sortBuilders(
             None,  # use the default sort
             {"bldr1": 777, "bldr2": 999, "bldr3": 888},
             {"bldr1": 10, "bldr2": 10, "bldr3": 10},
             ['bldr1', 'bldr3', 'bldr2'],
         )
 
-    def test_sortBuilders_custom(self) -> defer.Deferred[None]:
+    async def test_sortBuilders_custom(self) -> None:
         def prioritizeBuilders(master: BuildMaster, builders: list[Builder]) -> list[Builder]:
             self.assertIdentical(master, self.master)
             return sorted(builders, key=lambda b: b.name or "")
 
-        return self.do_test_sortBuilders(
+        await self.do_test_sortBuilders(
             prioritizeBuilders,
             {"bldr1": 1, "bldr2": 1, "bldr3": 1},
             {"bldr1": 10, "bldr2": 15, "bldr3": 5},
             ['bldr1', 'bldr2', 'bldr3'],
         )
 
-    def test_sortBuilders_custom_async(self) -> defer.Deferred[None]:
+    async def test_sortBuilders_custom_async(self) -> None:
         def prioritizeBuilders(
             master: BuildMaster, builders: list[Builder]
         ) -> defer.Deferred[list[Builder]]:
             self.assertIdentical(master, self.master)
             return defer.succeed(sorted(builders, key=lambda b: b.name or ""))
 
-        return self.do_test_sortBuilders(
+        await self.do_test_sortBuilders(
             prioritizeBuilders,
             {"bldr1": 1, "bldr2": 1, "bldr3": 1},
             {"bldr1": 10, "bldr2": 15, "bldr3": 5},
             ['bldr1', 'bldr2', 'bldr3'],
         )
 
-    @defer.inlineCallbacks
-    def test_sortBuilders_custom_exception(self) -> InlineCallbacksType[None]:
+    async def test_sortBuilders_custom_exception(self) -> None:
         self.useMock_maybeStartBuildsOnBuilder()
-        yield self.addBuilders(['x', 'y'])
+        await self.addBuilders(['x', 'y'])
 
         def fail(m: BuildMaster, b: list[Builder]) -> None:
             raise RuntimeError("oh noes")
 
-        self.master.config.prioritizeBuilders = fail
+        self.master.config.prioritizeBuilders = fail  # type: ignore[assignment]
 
         # expect to get the builders back in the same order in the event of an
         # exception
-        result = yield self.brd._sortBuilders(['y', 'x'])
+        result = await self.brd._sortBuilders(['y', 'x'])
 
         self.assertEqual(result, ['y', 'x'])
 
         # and expect the exception to be logged
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
 
-    @defer.inlineCallbacks
-    def test_stopService(self) -> InlineCallbacksType[None]:
+    async def test_stopService(self) -> None:
         # check that stopService waits for a builder run to complete, but does not
         # allow a subsequent run to start
         self.useMock_maybeStartBuildsOnBuilder()
-        yield self.addBuilders(['A', 'B'])
+        await self.addBuilders(['A', 'B'])
 
         oldMSBOB = self.brd._maybeStartBuildsOnBuilder
 
@@ -427,21 +413,20 @@ class Test(TestBRDBase):
 
         # start both builds; A should start and complete *before* the service stops,
         # and B should not run.
-        yield self.brd.maybeStartBuildsOn(['A', 'B'])
+        await self.brd.maybeStartBuildsOn(['A', 'B'])
 
-        yield self.brd._waitForFinish()
+        await self.brd._waitForFinish()
 
         self.assertEqual(self.maybeStartBuildsOnBuilder_calls, ['A', 'finished', '(stopped)'])
 
 
 class TestMaybeStartBuilds(TestBRDBase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield super().setUp()
+    async def setUp(self) -> None:  # type: ignore[override]
+        await super().setUp()
 
         self.startedBuilds = []
 
-        self.bldr = yield self.createBuilder('A', builderid=77)
+        self.bldr = await self.createBuilder('A', builderid=77)
         self.builders['A'] = self.bldr
 
     def assertBuildsStarted(self, exp: list[tuple[str, list[int]]]) -> None:
@@ -470,35 +455,31 @@ class TestMaybeStartBuilds(TestBRDBase):
         await self.assert_claims(exp_claims)
         self.assertBuildsStarted(exp_builds)
 
-    @defer.inlineCallbacks
-    def test_no_buildrequests(self) -> InlineCallbacksType[None]:
+    async def test_no_buildrequests(self) -> None:
         self.addWorkers({'test-worker11': 1})
-        yield self.do_test_maybeStartBuildsOnBuilder(exp_claims=[], exp_builds=[])
+        await self.do_test_maybeStartBuildsOnBuilder(exp_claims=[], exp_builds=[])
 
-    @defer.inlineCallbacks
-    def test_no_workerforbuilders(self) -> InlineCallbacksType[None]:
+    async def test_no_workerforbuilders(self) -> None:
         rows = [
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.Builder(id=78, name='bldr'),
             fakedb.Buildset(id=10),
             fakedb.BuildRequest(id=11, buildsetid=10, builderid=78),
         ]
-        yield self.do_test_maybeStartBuildsOnBuilder(rows=rows, exp_claims=[], exp_builds=[])
+        await self.do_test_maybeStartBuildsOnBuilder(rows=rows, exp_claims=[], exp_builds=[])
 
-    @defer.inlineCallbacks
-    def test_limited_by_workers(self) -> InlineCallbacksType[None]:
+    async def test_limited_by_workers(self) -> None:
         self.addWorkers({'test-worker1': 1})
         rows = [
             *self.base_rows,
             fakedb.BuildRequest(id=11, buildsetid=11, builderid=77, submitted_at=135000),
             fakedb.BuildRequest(id=10, buildsetid=11, builderid=77, submitted_at=130000),
         ]
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows, exp_claims=[10], exp_builds=[('test-worker1', [10])]
         )
 
-    @defer.inlineCallbacks
-    def test_sorted_by_submit_time(self) -> InlineCallbacksType[None]:
+    async def test_sorted_by_submit_time(self) -> None:
         # same as "limited_by_workers" but with rows swapped
         self.addWorkers({'test-worker1': 1})
         rows = [
@@ -506,24 +487,22 @@ class TestMaybeStartBuilds(TestBRDBase):
             fakedb.BuildRequest(id=10, buildsetid=11, builderid=77, submitted_at=130000),
             fakedb.BuildRequest(id=11, buildsetid=11, builderid=77, submitted_at=135000),
         ]
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows, exp_claims=[10], exp_builds=[('test-worker1', [10])]
         )
 
-    @defer.inlineCallbacks
-    def test_limited_by_available_workers(self) -> InlineCallbacksType[None]:
+    async def test_limited_by_available_workers(self) -> None:
         self.addWorkers({'test-worker1': 0, 'test-worker2': 1})
         rows = [
             *self.base_rows,
             fakedb.BuildRequest(id=10, buildsetid=11, builderid=77, submitted_at=130000),
             fakedb.BuildRequest(id=11, buildsetid=11, builderid=77, submitted_at=135000),
         ]
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows, exp_claims=[10], exp_builds=[('test-worker2', [10])]
         )
 
-    @defer.inlineCallbacks
-    def test_slow_db(self) -> InlineCallbacksType[None]:
+    async def test_slow_db(self) -> None:
         # test what happens if the "getBuildRequests" fetch takes a "long time"
         self.addWorkers({'test-worker1': 1})
 
@@ -537,19 +516,18 @@ class TestMaybeStartBuilds(TestBRDBase):
             self.reactor.callLater(0, long_d.callback, None)
             return long_d
 
-        self.master.db.buildrequests.getBuildRequests = longGetBuildRequests
+        self.master.db.buildrequests.getBuildRequests = longGetBuildRequests  # type: ignore[method-assign]
 
         rows = [
             *self.base_rows,
             fakedb.BuildRequest(id=10, buildsetid=11, builderid=77, submitted_at=130000),
             fakedb.BuildRequest(id=11, buildsetid=11, builderid=77, submitted_at=135000),
         ]
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows, exp_claims=[10], exp_builds=[('test-worker1', [10])]
         )
 
-    @defer.inlineCallbacks
-    def test_limited_by_canStartBuild(self) -> InlineCallbacksType[None]:
+    async def test_limited_by_canStartBuild(self) -> None:
         """Set the 'canStartBuild' value in the config to something
         that limits the possible options."""
 
@@ -575,7 +553,7 @@ class TestMaybeStartBuilds(TestBRDBase):
             fakedb.BuildRequest(id=11, buildsetid=11, builderid=77, submitted_at=135000),
             fakedb.BuildRequest(id=12, buildsetid=11, builderid=77, submitted_at=140000),
         ]
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows,
             exp_claims=[10, 11],
             exp_builds=[('test-worker1', [10]), ('test-worker3', [11])],
@@ -595,8 +573,7 @@ class TestMaybeStartBuilds(TestBRDBase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_limited_by_canStartBuild_deferreds(self) -> InlineCallbacksType[None]:
+    async def test_limited_by_canStartBuild_deferreds(self) -> None:
         # Another variant that returns Deferred types,
         self.bldr.config.nextWorker = nth_worker(-1)
 
@@ -622,7 +599,7 @@ class TestMaybeStartBuilds(TestBRDBase):
             fakedb.BuildRequest(id=11, buildsetid=11, builderid=77, submitted_at=135000),
             fakedb.BuildRequest(id=12, buildsetid=11, builderid=77, submitted_at=140000),
         ]
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows,
             exp_claims=[10, 11],
             exp_builds=[('test-worker1', [10]), ('test-worker3', [11])],
@@ -641,8 +618,7 @@ class TestMaybeStartBuilds(TestBRDBase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_unlimited(self) -> InlineCallbacksType[None]:
+    async def test_unlimited(self) -> None:
         self.bldr.config.nextWorker = nth_worker(-1)
         self.addWorkers({'test-worker1': 1, 'test-worker2': 1})
         rows = [
@@ -650,14 +626,13 @@ class TestMaybeStartBuilds(TestBRDBase):
             fakedb.BuildRequest(id=10, buildsetid=11, builderid=77, submitted_at=130000),
             fakedb.BuildRequest(id=11, buildsetid=11, builderid=77, submitted_at=135000),
         ]
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows,
             exp_claims=[10, 11],
             exp_builds=[('test-worker2', [10]), ('test-worker1', [11])],
         )
 
-    @defer.inlineCallbacks
-    def test_bldr_maybeStartBuild_fails_always(self) -> InlineCallbacksType[None]:
+    async def test_bldr_maybeStartBuild_fails_always(self) -> None:
         self.bldr.config.nextWorker = nth_worker(-1)
         # the builder fails to start the build; we'll see that the build
         # was requested, but the brids will get claimed again
@@ -676,7 +651,7 @@ class TestMaybeStartBuilds(TestBRDBase):
             fakedb.BuildRequest(id=10, buildsetid=11, builderid=77, submitted_at=130000),
             fakedb.BuildRequest(id=11, buildsetid=11, builderid=77, submitted_at=135000),
         ]
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows,
             # claimed again so none taken!
             exp_claims=[],
@@ -722,45 +697,39 @@ class TestMaybeStartBuilds(TestBRDBase):
             ('test-worker2', [10]),
         ])
 
-    @defer.inlineCallbacks
-    def test_limited_by_requests(self) -> InlineCallbacksType[None]:
+    async def test_limited_by_requests(self) -> None:
         self.bldr.config.nextWorker = nth_worker(1)
         self.addWorkers({'test-worker1': 1, 'test-worker2': 1})
         rows = [*self.base_rows, fakedb.BuildRequest(id=11, buildsetid=11, builderid=77)]
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows, exp_claims=[11], exp_builds=[('test-worker2', [11])]
         )
 
-    @defer.inlineCallbacks
-    def test_nextWorker_None(self) -> InlineCallbacksType[None]:
+    async def test_nextWorker_None(self) -> None:
         self.bldr.config.nextWorker = lambda _1, _2, _3: defer.succeed(None)
         self.addWorkers({'test-worker1': 1, 'test-worker2': 1})
         rows = [*self.base_rows, fakedb.BuildRequest(id=11, buildsetid=11, builderid=77)]
-        yield self.do_test_maybeStartBuildsOnBuilder(rows=rows, exp_claims=[], exp_builds=[])
+        await self.do_test_maybeStartBuildsOnBuilder(rows=rows, exp_claims=[], exp_builds=[])
 
-    @defer.inlineCallbacks
-    def test_nextWorker_bogus(self) -> InlineCallbacksType[None]:
+    async def test_nextWorker_bogus(self) -> None:
         self.bldr.config.nextWorker = lambda _1, _2, _3: defer.succeed(mock.Mock())
         self.addWorkers({'test-worker1': 1, 'test-worker2': 1})
         rows = [*self.base_rows, fakedb.BuildRequest(id=11, buildsetid=11, builderid=77)]
-        yield self.do_test_maybeStartBuildsOnBuilder(rows=rows, exp_claims=[], exp_builds=[])
+        await self.do_test_maybeStartBuildsOnBuilder(rows=rows, exp_claims=[], exp_builds=[])
 
-    @defer.inlineCallbacks
-    def test_nextBuild_None(self) -> InlineCallbacksType[None]:
+    async def test_nextBuild_None(self) -> None:
         self.bldr.config.nextBuild = lambda _1, _2: defer.succeed(None)
         self.addWorkers({'test-worker1': 1, 'test-worker2': 1})
         rows = [*self.base_rows, fakedb.BuildRequest(id=11, buildsetid=11, builderid=77)]
-        yield self.do_test_maybeStartBuildsOnBuilder(rows=rows, exp_claims=[], exp_builds=[])
+        await self.do_test_maybeStartBuildsOnBuilder(rows=rows, exp_claims=[], exp_builds=[])
 
-    @defer.inlineCallbacks
-    def test_nextBuild_bogus(self) -> InlineCallbacksType[None]:
+    async def test_nextBuild_bogus(self) -> None:
         self.bldr.config.nextBuild = lambda _1, _2: mock.Mock()
         self.addWorkers({'test-worker1': 1, 'test-worker2': 1})
         rows = [*self.base_rows, fakedb.BuildRequest(id=11, buildsetid=11, builderid=77)]
-        yield self.do_test_maybeStartBuildsOnBuilder(rows=rows, exp_claims=[], exp_builds=[])
+        await self.do_test_maybeStartBuildsOnBuilder(rows=rows, exp_claims=[], exp_builds=[])
 
-    @defer.inlineCallbacks
-    def test_nextBuild_fails(self) -> InlineCallbacksType[None]:
+    async def test_nextBuild_fails(self) -> None:
         def nextBuildRaises(*args: Any) -> None:
             raise RuntimeError("xx")
 
@@ -769,27 +738,26 @@ class TestMaybeStartBuilds(TestBRDBase):
         rows = [*self.base_rows, fakedb.BuildRequest(id=11, buildsetid=11, builderid=77)]
         result = self.do_test_maybeStartBuildsOnBuilder(rows=rows, exp_claims=[], exp_builds=[])
         self.assertEqual(1, len(self.flushLoggedErrors(RuntimeError)))
-        yield result
+        await result
 
     # check concurrency edge cases
-    @defer.inlineCallbacks
-    def test_claim_race(self) -> InlineCallbacksType[None]:
+    async def test_claim_race(self) -> None:
         self.bldr.config.nextWorker = nth_worker(0)
         # fake a race condition on the buildrequests table
         old_claimBuildRequests = self.master.db.buildrequests.claimBuildRequests
 
         def claimBuildRequests(brids: list[int], claimed_at: float | None = None) -> Any:
             # first, ensure this only happens the first time
-            self.master.db.buildrequests.claimBuildRequests = old_claimBuildRequests
+            self.master.db.buildrequests.claimBuildRequests = old_claimBuildRequests  # type: ignore[method-assign]
             # claim brid 10 for some other master
             assert 10 in brids
-            self.master.db.buildrequests._claim_buildrequests_for_master(
+            self.master.db.buildrequests._claim_buildrequests_for_master(  # type: ignore[unused-awaitable]
                 [10], 136000, 9999
             )  # some other masterid
             # ..and fail
             return defer.fail(buildrequests.AlreadyClaimedError())
 
-        self.master.db.buildrequests.claimBuildRequests = claimBuildRequests
+        self.master.db.buildrequests.claimBuildRequests = claimBuildRequests  # type: ignore[assignment, method-assign]
 
         self.addWorkers({'test-worker1': 1, 'test-worker2': 1})
         rows = [
@@ -800,20 +768,19 @@ class TestMaybeStartBuilds(TestBRDBase):
             ),  # will turn out to be claimed!
             fakedb.BuildRequest(id=11, buildsetid=11, builderid=77, submitted_at=135000),
         ]
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows, exp_claims=[11], exp_builds=[('test-worker1', [11])]
         )
 
     # nextWorker
-    @defer.inlineCallbacks
-    def do_test_nextWorker(
+    async def do_test_nextWorker(
         self,
         nextWorker: Callable[..., Any] | None,
         global_select_next_worker: bool,
         exp_choice: int | None = None,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         if global_select_next_worker:
-            self.master.config.select_next_worker = nextWorker
+            self.master.config.select_next_worker = nextWorker  # type: ignore[assignment]
             builder_config = config.BuilderConfig(
                 name='bldrconf',
                 workernames=['wk1', 'wk2'],
@@ -829,7 +796,7 @@ class TestMaybeStartBuilds(TestBRDBase):
                 nextWorker=nextWorker,
             )
 
-        self.bldr = yield self.createBuilder('B', builderid=78, builder_config=builder_config)
+        self.bldr = await self.createBuilder('B', builderid=78, builder_config=builder_config)
         for i in range(4):
             self.addWorkers({f'test-worker{i}': 1})
 
@@ -849,14 +816,12 @@ class TestMaybeStartBuilds(TestBRDBase):
             exp_claims = [12]
             exp_builds = [(f'test-worker{exp_choice}', [12])]
 
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows, exp_claims=exp_claims, exp_builds=exp_builds
         )
 
     @parameterized.expand([True, False])
-    def test_nextWorker_gets_buildrequest(
-        self, global_select_next_worker: bool
-    ) -> defer.Deferred[None]:
+    async def test_nextWorker_gets_buildrequest(self, global_select_next_worker: bool) -> None:
         def nextWorker(
             bldr: Builder,
             lst: list[AbstractWorkerForBuilder],
@@ -864,19 +829,19 @@ class TestMaybeStartBuilds(TestBRDBase):
         ) -> None:
             self.assertNotEqual(br, None)
 
-        return self.do_test_nextWorker(
+        await self.do_test_nextWorker(
             nextWorker, global_select_next_worker=global_select_next_worker
         )
 
     @parameterized.expand([True, False])
-    def test_nextWorker_default(self, global_select_next_worker: bool) -> defer.Deferred[None]:
+    async def test_nextWorker_default(self, global_select_next_worker: bool) -> None:
         self.patch(random, 'choice', nth_worker(2))
-        return self.do_test_nextWorker(
+        await self.do_test_nextWorker(
             None, exp_choice=2, global_select_next_worker=global_select_next_worker
         )
 
     @parameterized.expand([True, False])
-    def test_nextWorker_simple(self, global_select_next_worker: bool) -> defer.Deferred[None]:
+    async def test_nextWorker_simple(self, global_select_next_worker: bool) -> None:
         def nextWorker(
             bldr: Builder,
             lst: list[AbstractWorkerForBuilder],
@@ -885,12 +850,12 @@ class TestMaybeStartBuilds(TestBRDBase):
             self.assertIdentical(bldr, self.bldr)
             return lst[1]
 
-        return self.do_test_nextWorker(
+        await self.do_test_nextWorker(
             nextWorker, global_select_next_worker=global_select_next_worker, exp_choice=1
         )
 
     @parameterized.expand([True, False])
-    def test_nextWorker_deferred(self, global_select_next_worker: bool) -> defer.Deferred[None]:
+    async def test_nextWorker_deferred(self, global_select_next_worker: bool) -> None:
         def nextWorker(
             bldr: Builder,
             lst: list[AbstractWorkerForBuilder],
@@ -899,15 +864,12 @@ class TestMaybeStartBuilds(TestBRDBase):
             self.assertIdentical(bldr, self.bldr)
             return defer.succeed(lst[1])
 
-        return self.do_test_nextWorker(
+        await self.do_test_nextWorker(
             nextWorker, global_select_next_worker=global_select_next_worker, exp_choice=1
         )
 
     @parameterized.expand([True, False])
-    @defer.inlineCallbacks
-    def test_nextWorker_exception(
-        self, global_select_next_worker: bool
-    ) -> InlineCallbacksType[None]:
+    async def test_nextWorker_exception(self, global_select_next_worker: bool) -> None:
         def nextWorker(
             bldr: Builder,
             lst: list[AbstractWorkerForBuilder],
@@ -915,14 +877,13 @@ class TestMaybeStartBuilds(TestBRDBase):
         ) -> None:
             raise RuntimeError("")
 
-        yield self.do_test_nextWorker(
+        await self.do_test_nextWorker(
             nextWorker, global_select_next_worker=global_select_next_worker
         )
         self.assertEqual(1, len(self.flushLoggedErrors(RuntimeError)))
 
     @parameterized.expand([True, False])
-    @defer.inlineCallbacks
-    def test_nextWorker_failure(self, global_select_next_worker: bool) -> InlineCallbacksType[None]:
+    async def test_nextWorker_failure(self, global_select_next_worker: bool) -> None:
         def nextWorker(
             bldr: Builder,
             lst: list[AbstractWorkerForBuilder],
@@ -930,17 +891,17 @@ class TestMaybeStartBuilds(TestBRDBase):
         ) -> Any:
             return defer.fail(failure.Failure(RuntimeError()))
 
-        yield self.do_test_nextWorker(
+        await self.do_test_nextWorker(
             nextWorker, global_select_next_worker=global_select_next_worker
         )
         self.assertEqual(1, len(self.flushLoggedErrors(RuntimeError)))
 
     # _nextBuild
 
-    @defer.inlineCallbacks
-    def do_test_nextBuild(
+    @async_to_deferred
+    async def do_test_nextBuild(
         self, nextBuild: Callable[..., Any] | None, exp_choice: list[int] | None = None
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.bldr.config.nextWorker = nth_worker(-1)
         self.bldr.config.nextBuild = nextBuild
 
@@ -955,7 +916,7 @@ class TestMaybeStartBuilds(TestBRDBase):
                 exp_builds.append((f'test-worker{worker}', [choice]))
                 worker = worker - 1
 
-        yield self.do_test_maybeStartBuildsOnBuilder(
+        await self.do_test_maybeStartBuildsOnBuilder(
             rows=rows, exp_claims=sorted(exp_claims), exp_builds=exp_builds
         )
 

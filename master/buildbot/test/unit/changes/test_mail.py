@@ -19,7 +19,6 @@ import os
 from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.changes import mail
@@ -30,18 +29,15 @@ from buildbot.test.util import dirs
 if TYPE_CHECKING:
     from email.message import Message
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestMaildirSource(
     changesource.ChangeSourceMixin, dirs.DirsMixin, TestReactorMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.maildir = os.path.abspath("maildir")
 
-        yield self.setUpChangeSource()
+        await self.setUpChangeSource()
         self.setUpDirs(self.maildir)
 
     def populateMaildir(self) -> None:
@@ -67,11 +63,10 @@ class TestMaildirSource(
         mds = mail.MaildirSource(self.maildir)
         self.assertSubstring(self.maildir, mds.describe())
 
-    @defer.inlineCallbacks
-    def test_messageReceived_svn(self) -> InlineCallbacksType[None]:
+    async def test_messageReceived_svn(self) -> None:
         self.populateMaildir()
         mds = mail.MaildirSource(self.maildir)
-        yield self.attachChangeSource(mds)
+        await self.attachChangeSource(mds)
 
         # monkey-patch in a parse method
         def parse(message: Message, prefix: str | None) -> tuple[str, dict[str, Any]] | None:
@@ -80,7 +75,7 @@ class TestMaildirSource(
 
         mds.parse = parse  # type: ignore[assignment, method-assign]
 
-        yield mds.messageReceived('newmsg')
+        await mds.messageReceived('newmsg')
 
         self.assertMailProcessed()
         self.assertEqual(
@@ -105,11 +100,10 @@ class TestMaildirSource(
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_messageReceived_bzr(self) -> InlineCallbacksType[None]:
+    async def test_messageReceived_bzr(self) -> None:
         self.populateMaildir()
         mds = mail.MaildirSource(self.maildir)
-        yield self.attachChangeSource(mds)
+        await self.attachChangeSource(mds)
 
         # monkey-patch in a parse method
         def parse(message: Message, prefix: str | None) -> tuple[str, dict[str, Any]] | None:
@@ -118,7 +112,7 @@ class TestMaildirSource(
 
         mds.parse = parse  # type: ignore[assignment, method-assign]
 
-        yield mds.messageReceived('newmsg')
+        await mds.messageReceived('newmsg')
 
         self.assertMailProcessed()
         self.assertEqual(

@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from unittest import mock
 
 from twisted.internet import defer
@@ -30,18 +29,14 @@ from buildbot.process.results import RETRY
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestCleanShutdown(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantData=True)
+        self.master = await fakemaster.make_master(self, wantData=True)
         self.botmaster = BotMaster()
-        yield self.botmaster.setServiceParent(self.master)
-        yield self.botmaster.startService()
+        await self.botmaster.setServiceParent(self.master)
+        await self.botmaster.startService()
 
     def assertReactorStopped(self, _: None = None) -> None:
         self.assertTrue(self.reactor.stop_called)
@@ -158,20 +153,18 @@ class TestCleanShutdown(TestReactorMixin, unittest.TestCase):
 
 
 class TestBotMaster(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantData=True)
+        self.master = await fakemaster.make_master(self, wantMq=True, wantData=True)
         self.master.mq = self.master.mq
-        self.master.botmaster.disownServiceParent()
+        await self.master.botmaster.disownServiceParent()
         self.botmaster = BotMaster()
-        yield self.botmaster.setServiceParent(self.master)
+        await self.botmaster.setServiceParent(self.master)
         self.new_config = mock.Mock()
-        yield self.botmaster.startService()
+        await self.botmaster.startService()
         self.addCleanup(self.botmaster.stopService)
 
-    @defer.inlineCallbacks
-    def test_reconfigServiceWithBuildbotConfig(self) -> InlineCallbacksType[None]:
+    async def test_reconfigServiceWithBuildbotConfig(self) -> None:
         # check that reconfigServiceBuilders is called.
         self.patch(
             self.botmaster, 'reconfigProjects', mock.Mock(side_effect=lambda c: defer.succeed(None))
@@ -189,19 +182,18 @@ class TestBotMaster(TestReactorMixin, unittest.TestCase):
         self.patch(self.botmaster, 'maybeStartBuildsForAllBuilders', mock.Mock())
 
         new_config = mock.Mock()
-        yield self.botmaster.reconfigServiceWithBuildbotConfig(new_config)
+        await self.botmaster.reconfigServiceWithBuildbotConfig(new_config)
 
         self.botmaster.reconfigServiceBuilders.assert_called_with(new_config)  # type: ignore[attr-defined]
         self.botmaster.reconfigProjects.assert_called_with(new_config)  # type: ignore[attr-defined]
         self.botmaster.reconfig_codebases.assert_called_with(new_config)  # type: ignore[attr-defined]
         self.assertTrue(self.botmaster.maybeStartBuildsForAllBuilders.called)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_reconfigServiceBuilders_add_remove(self) -> InlineCallbacksType[None]:
+    async def test_reconfigServiceBuilders_add_remove(self) -> None:
         bc = config.BuilderConfig(name='bldr', factory=factory.BuildFactory(), workername='f')
         self.new_config.builders = [bc]
 
-        yield self.botmaster.reconfigServiceBuilders(self.new_config)
+        await self.botmaster.reconfigServiceBuilders(self.new_config)
 
         bldr = self.botmaster.builders['bldr']
         self.assertIdentical(bldr.parent, self.botmaster)
@@ -210,7 +202,7 @@ class TestBotMaster(TestReactorMixin, unittest.TestCase):
 
         self.new_config.builders = []
 
-        yield self.botmaster.reconfigServiceBuilders(self.new_config)
+        await self.botmaster.reconfigServiceBuilders(self.new_config)
 
         self.assertIdentical(bldr.parent, None)
         self.assertIdentical(bldr.master, None)

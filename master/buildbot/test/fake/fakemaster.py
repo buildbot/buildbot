@@ -18,7 +18,6 @@ from __future__ import annotations
 import os
 import shutil
 import weakref
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
@@ -40,9 +39,6 @@ from buildbot.test.fake.secrets import FakeSecretStorage
 from buildbot.test.util.db import resolve_test_db_url
 from buildbot.util import service
 from buildbot.util.twisted import async_to_deferred
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeCache:
@@ -154,18 +150,18 @@ class FakeMaster(service.MasterService):
     def release_lock(self) -> None:
         return None
 
-    @defer.inlineCallbacks
-    def stopService(self) -> InlineCallbacksType[None]:
-        yield super().stopService()
-        yield self.test_shutdown()
+    @async_to_deferred
+    async def stopService(self) -> None:
+        await super().stopService()
+        await self.test_shutdown()
 
-    @defer.inlineCallbacks
-    def test_shutdown(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_shutdown(self) -> None:
         if self._test_did_shutdown:
             return
         self._test_did_shutdown = True
         if self._test_want_db:
-            yield self.db._shutdown()
+            await self.db._shutdown()
         if os.path.isdir(self.basedir):
             shutil.rmtree(self.basedir)
 

@@ -18,15 +18,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
-
 from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
+from buildbot.util.twisted import any_to_async
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
+    from twisted.internet import defer
     from twisted.trial import unittest
-
-    from buildbot.util.twisted import InlineCallbacksType
 
     _ChangeSourceMixinBase = unittest.TestCase
 else:
@@ -48,34 +47,33 @@ class ChangeSourceMixin(_ChangeSourceMixinBase):
     OTHER_MASTER_ID = 93
     DEFAULT_NAME = "ChangeSource"
 
-    @defer.inlineCallbacks
-    def setUpChangeSource(self, want_real_reactor: bool = False) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def setUpChangeSource(self, want_real_reactor: bool = False) -> None:
         "Set up the mixin - returns a deferred."
-        self.master = yield fakemaster.make_master(
+        self.master = await fakemaster.make_master(
             self, wantDb=True, wantData=True, wantRealReactor=want_real_reactor
         )
 
-        self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
             fakedb.Master(id=self.OTHER_MASTER_ID, active=1),
             fakedb.ChangeSource(id=self.DUMMY_CHANGESOURCE_ID, name=self.DEFAULT_NAME),
         ])
 
-        @defer.inlineCallbacks
-        def cleanup() -> InlineCallbacksType[None]:
+        async def cleanup() -> None:
             if not self.started:
                 return
             if self.changesource.running:
-                yield self.changesource.stopService()
-            yield self.changesource.disownServiceParent()
+                await any_to_async(self.changesource.stopService())
+            await any_to_async(self.changesource.disownServiceParent())
 
         self.addCleanup(cleanup)
 
-    @defer.inlineCallbacks
-    def attachChangeSource(self, cs: Any) -> InlineCallbacksType[Any]:
+    @async_to_deferred
+    async def attachChangeSource(self, cs: Any) -> Any:
         self.changesource = cs
-        yield self.changesource.setServiceParent(self.master)
-        yield self.changesource.configureService()
+        await any_to_async(self.changesource.setServiceParent(self.master))
+        await any_to_async(self.changesource.configureService())
         return cs
 
     def startChangeSource(self) -> defer.Deferred[None]:
@@ -83,16 +81,16 @@ class ChangeSourceMixin(_ChangeSourceMixinBase):
         self.started = True
         return self.changesource.startService()
 
-    @defer.inlineCallbacks
-    def stopChangeSource(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def stopChangeSource(self) -> None:
         "stop the change source again; returns a deferred"
-        yield self.changesource.stopService()
+        await any_to_async(self.changesource.stopService())
 
         self.started = False
 
-    @defer.inlineCallbacks
-    def setChangeSourceToMaster(self, otherMaster: int | None) -> InlineCallbacksType[Any]:
-        ret = yield self.master.data.updates.trySetChangeSourceMaster(
+    @async_to_deferred
+    async def setChangeSourceToMaster(self, otherMaster: int | None) -> Any:
+        ret = await self.master.data.updates.trySetChangeSourceMaster(
             self.DUMMY_CHANGESOURCE_ID, otherMaster
         )
         return ret

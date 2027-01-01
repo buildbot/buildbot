@@ -32,8 +32,6 @@ from buildbot.util.twisted import async_to_deferred
 if TYPE_CHECKING:
     from twisted.python.failure import Failure
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class DeferredStartStop(service.AsyncService):
     def startService(self) -> defer.Deferred[None]:
@@ -49,15 +47,13 @@ class AsyncMultiService(unittest.TestCase):
     def setUp(self) -> None:
         self.svc = service.AsyncMultiService()
 
-    @defer.inlineCallbacks
-    def test_empty(self) -> InlineCallbacksType[None]:
-        yield self.svc.startService()
-        yield self.svc.stopService()
+    async def test_empty(self) -> None:
+        await self.svc.startService()
+        await self.svc.stopService()
 
-    @defer.inlineCallbacks
-    def test_waits_for_child_services(self) -> InlineCallbacksType[None]:
+    async def test_waits_for_child_services(self) -> None:
         child = DeferredStartStop()
-        yield child.setServiceParent(self.svc)
+        await child.setServiceParent(self.svc)
 
         d: defer.Deferred[Any] = self.svc.startService()
         self.assertFalse(d.called)
@@ -69,10 +65,9 @@ class AsyncMultiService(unittest.TestCase):
         child.d.callback(None)
         self.assertTrue(d.called)
 
-    @defer.inlineCallbacks
-    def test_child_fails(self) -> InlineCallbacksType[None]:
+    async def test_child_fails(self) -> None:
         child = DeferredStartStop()
-        yield child.setServiceParent(self.svc)
+        await child.setServiceParent(self.svc)
 
         d: defer.Deferred[Any] = self.svc.startService()
         self.assertFalse(d.called)
@@ -111,10 +106,9 @@ class ClusteredBuildbotService(TestReactorMixin, unittest.TestCase):
     class DummyService(service.ClusteredBuildbotService):
         pass
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True, wantData=True)
+        self.master = await fakemaster.make_master(self, wantDb=True, wantData=True)
         self.svc = self.makeService()
 
     def makeService(
@@ -228,9 +222,8 @@ class ClusteredBuildbotService(TestReactorMixin, unittest.TestCase):
 
         self.assertFalse(self.svc.isActive())
 
-    @defer.inlineCallbacks
-    def test_start_PollButClaimFails(self) -> InlineCallbacksType[None]:
-        yield self.svc.startService()
+    async def test_start_PollButClaimFails(self) -> None:
+        await self.svc.startService()
 
         # at the POLL time, it gets called again, but we're still inactive...
         self.reactor.advance(self.svc.POLL_INTERVAL_SEC * 1.05)
@@ -518,12 +511,11 @@ class ClusteredBuildbotService(TestReactorMixin, unittest.TestCase):
         self.assertEqual(1, len(self.flushLoggedErrors(RuntimeError)))
         self.assertEqual(False, self.svc.isActive())
 
-    @defer.inlineCallbacks
-    def test_activate_raises(self) -> InlineCallbacksType[None]:
+    async def test_activate_raises(self) -> None:
         self.setServiceClaimable(self.svc, defer.succeed(True))
         self.setActivateToReturn(self.svc, RuntimeError())
 
-        yield self.svc.startService()
+        await self.svc.startService()
 
         self.assertEqual(1, len(self.flushLoggedErrors(RuntimeError)))
         # half-active: we actually return True in this case:
@@ -579,23 +571,20 @@ class BuildbotService(unittest.TestCase):
     def setUp(self) -> None:
         self.master = makeFakeMaster()
 
-    @defer.inlineCallbacks
-    def prepareService(self) -> InlineCallbacksType[MyService]:
+    async def prepareService(self) -> MyService:
         self.master.config = fakeConfig()
         serv = MyService(1, a=2, name="basic")
-        yield serv.setServiceParent(self.master)
-        yield self.master.startService()
-        yield serv.reconfigServiceWithSibling(serv)
+        await serv.setServiceParent(self.master)
+        await self.master.startService()
+        await serv.reconfigServiceWithSibling(serv)
         return serv
 
-    @defer.inlineCallbacks
-    def testNominal(self) -> InlineCallbacksType[None]:
-        yield self.prepareService()
+    async def testNominal(self) -> None:
+        await self.prepareService()
         self.assertEqual(self.master.namedServices["basic"].config, ((1,), {"a": 2}))
 
-    @defer.inlineCallbacks
-    def testConfigDict(self) -> InlineCallbacksType[None]:
-        serv = yield self.prepareService()
+    async def testConfigDict(self) -> None:
+        serv = await self.prepareService()
         self.assertEqual(
             serv.getConfigDict(),
             {
@@ -619,32 +608,29 @@ class BuildbotServiceManager(unittest.TestCase):
     def setUp(self) -> None:
         self.master = makeFakeMaster()
 
-    @defer.inlineCallbacks
-    def prepareService(self) -> InlineCallbacksType[MyService]:
+    async def prepareService(self) -> MyService:
         self.master.config = fakeConfig()
         serv = MyService(1, a=2, name="basic")
         self.master.config.services = {"basic": serv}
         self.manager = service.BuildbotServiceManager()
-        yield self.manager.setServiceParent(self.master)
-        yield self.master.startService()
-        yield self.master.reconfigServiceWithBuildbotConfig(self.master.config)
+        await self.manager.setServiceParent(self.master)
+        await self.master.startService()
+        await self.master.reconfigServiceWithBuildbotConfig(self.master.config)
         return serv
 
-    @defer.inlineCallbacks
-    def testNominal(self) -> InlineCallbacksType[None]:
-        yield self.prepareService()
+    async def testNominal(self) -> None:
+        await self.prepareService()
         self.assertEqual(self.manager.namedServices["basic"].config, ((1,), {"a": 2}))
 
-    @defer.inlineCallbacks
-    def testReconfigNoChange(self) -> InlineCallbacksType[None]:
-        serv = yield self.prepareService()
-        serv.config = None  # 'de-configure' the service
+    async def testReconfigNoChange(self) -> None:
+        serv = await self.prepareService()
+        serv.config = None  # type: ignore[assignment]  # 'de-configure' the service
         # reconfigure with the same config
         serv2 = MyService(1, a=2, name="basic")
         self.master.config.services = {"basic": serv2}
 
         # reconfigure the master
-        yield self.master.reconfigServiceWithBuildbotConfig(self.master.config)
+        await self.master.reconfigServiceWithBuildbotConfig(self.master.config)
         # the first service is still used
         self.assertIdentical(self.manager.namedServices["basic"], serv)
         # the second service is not used
@@ -653,17 +639,16 @@ class BuildbotServiceManager(unittest.TestCase):
         # reconfigServiceWithConstructorArgs was not called
         self.assertEqual(serv.config, None)
 
-    @defer.inlineCallbacks
-    def testReconfigWithChanges(self) -> InlineCallbacksType[None]:
-        serv = yield self.prepareService()
-        serv.config = None  # 'de-configure' the service
+    async def testReconfigWithChanges(self) -> None:
+        serv = await self.prepareService()
+        serv.config = None  # type: ignore[assignment]  # 'de-configure' the service
 
         # reconfigure with the different config
         serv2 = MyService(1, a=4, name="basic")
         self.master.config.services = {"basic": serv2}
 
         # reconfigure the master
-        yield self.master.reconfigServiceWithBuildbotConfig(self.master.config)
+        await self.master.reconfigServiceWithBuildbotConfig(self.master.config)
         # the first service is still used
         self.assertIdentical(self.manager.namedServices["basic"], serv)
         # the second service is not used
@@ -680,9 +665,8 @@ class BuildbotServiceManager(unittest.TestCase):
         with self.assertRaises(config.ConfigErrors):
             MyService(1, name="foo")
 
-    @defer.inlineCallbacks
-    def testReconfigWithNew(self) -> InlineCallbacksType[None]:
-        serv = yield self.prepareService()
+    async def testReconfigWithNew(self) -> None:
+        serv = await self.prepareService()
 
         # reconfigure with the new service
         serv2 = MyService(1, a=4, name="basic2")
@@ -692,7 +676,7 @@ class BuildbotServiceManager(unittest.TestCase):
         self.assertIdentical(self.manager.namedServices.get("basic2"), None)
 
         # reconfigure the master
-        yield self.master.reconfigServiceWithBuildbotConfig(self.master.config)
+        await self.master.reconfigServiceWithBuildbotConfig(self.master.config)
 
         # the first service is still used
         self.assertIdentical(self.manager.namedServices["basic"], serv)
@@ -702,24 +686,22 @@ class BuildbotServiceManager(unittest.TestCase):
         # reconfigServiceWithConstructorArgs was called with new config
         self.assertEqual(serv2.config, ((1,), {"a": 4}))
 
-    @defer.inlineCallbacks
-    def testReconfigWithDeleted(self) -> InlineCallbacksType[None]:
-        serv = yield self.prepareService()
+    async def testReconfigWithDeleted(self) -> None:
+        serv = await self.prepareService()
         self.assertEqual(serv.running, True)
 
         # remove all
         self.master.config.services = {}
 
         # reconfigure the master
-        yield self.master.reconfigServiceWithBuildbotConfig(self.master.config)
+        await self.master.reconfigServiceWithBuildbotConfig(self.master.config)
 
         # the first service is still used
         self.assertIdentical(self.manager.namedServices.get("basic"), None)
         self.assertEqual(serv.running, False)
 
-    @defer.inlineCallbacks
-    def testConfigDict(self) -> InlineCallbacksType[None]:
-        yield self.prepareService()
+    async def testConfigDict(self) -> None:
+        await self.prepareService()
         self.assertEqual(
             self.manager.getConfigDict(),
             {
@@ -735,28 +717,25 @@ class BuildbotServiceManager(unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def testRenderSecrets(self) -> InlineCallbacksType[None]:
-        yield self.prepareService()
+    async def testRenderSecrets(self) -> None:
+        await self.prepareService()
         service = self.manager.namedServices['basic']
-        test = yield service.renderSecrets(Interpolate('test_string'))
+        test = await service.renderSecrets(Interpolate('test_string'))
         self.assertEqual(test, 'test_string')
 
-    @defer.inlineCallbacks
-    def testRenderSecrets2Args(self) -> InlineCallbacksType[None]:
-        yield self.prepareService()
+    async def testRenderSecrets2Args(self) -> None:
+        await self.prepareService()
         service = self.manager.namedServices['basic']
-        test, test2 = yield service.renderSecrets(
+        test, test2 = await service.renderSecrets(
             Interpolate('test_string'), 'ok_for_non_renderable'
         )
         self.assertEqual(test, 'test_string')
         self.assertEqual(test2, 'ok_for_non_renderable')
 
-    @defer.inlineCallbacks
-    def testRenderSecretsWithTuple(self) -> InlineCallbacksType[None]:
-        yield self.prepareService()
+    async def testRenderSecretsWithTuple(self) -> None:
+        await self.prepareService()
         service = self.manager.namedServices['basic']
-        test = yield service.renderSecrets(('user', Interpolate('test_string')))
+        test = await service.renderSecrets(('user', Interpolate('test_string')))
         self.assertEqual(test, ('user', 'test_string'))
 
     @async_to_deferred
@@ -777,59 +756,54 @@ class UnderTestSharedService(service.SharedService):
 
 
 class UnderTestDependentService(service.AsyncService):
-    @defer.inlineCallbacks
-    def startService(self) -> InlineCallbacksType[None]:
-        self.dependent = yield UnderTestSharedService.getService(self.parent)
+    @async_to_deferred
+    async def startService(self) -> None:
+        self.dependent = await UnderTestSharedService.getService(self.parent)
 
     def stopService(self) -> None:
         assert self.dependent.running
 
 
 class SharedService(unittest.TestCase):
-    @defer.inlineCallbacks
-    def test_bad_constructor(self) -> InlineCallbacksType[None]:
+    async def test_bad_constructor(self) -> None:
         parent = service.AsyncMultiService()
         with self.assertRaises(TypeError):
-            yield UnderTestSharedService.getService(parent, arg2="foo")
+            await UnderTestSharedService.getService(parent, arg2="foo")
 
-    @defer.inlineCallbacks
-    def test_creation(self) -> InlineCallbacksType[None]:
+    async def test_creation(self) -> None:
         parent = service.AsyncMultiService()
-        r = yield UnderTestSharedService.getService(parent)
-        r2 = yield UnderTestSharedService.getService(parent)
-        r3 = yield UnderTestSharedService.getService(parent, "arg1")
-        r4 = yield UnderTestSharedService.getService(parent, "arg1")
+        r = await UnderTestSharedService.getService(parent)
+        r2 = await UnderTestSharedService.getService(parent)
+        r3 = await UnderTestSharedService.getService(parent, "arg1")
+        r4 = await UnderTestSharedService.getService(parent, "arg1")
         self.assertIdentical(r, r2)
         self.assertNotIdentical(r, r3)
         self.assertIdentical(r3, r4)
         self.assertEqual(len(list(iter(parent))), 2)
 
-    @defer.inlineCallbacks
-    def test_startup(self) -> InlineCallbacksType[None]:
+    async def test_startup(self) -> None:
         """the service starts when parent starts and stop"""
         parent = service.AsyncMultiService()
-        r = yield UnderTestSharedService.getService(parent)
+        r = await UnderTestSharedService.getService(parent)
         self.assertEqual(r.running, 0)
-        yield parent.startService()
+        await parent.startService()
         self.assertEqual(r.running, 1)
-        yield parent.stopService()
+        await parent.stopService()
         self.assertEqual(r.running, 0)
 
-    @defer.inlineCallbacks
-    def test_already_started(self) -> InlineCallbacksType[None]:
+    async def test_already_started(self) -> None:
         """the service starts during the getService if parent already started"""
         parent = service.AsyncMultiService()
-        yield parent.startService()
-        r = yield UnderTestSharedService.getService(parent)
+        await parent.startService()
+        r = await UnderTestSharedService.getService(parent)
         self.assertEqual(r.running, 1)
         # then we stop the parent, and the shared service stops
-        yield parent.stopService()
+        await parent.stopService()
         self.assertEqual(r.running, 0)
 
-    @defer.inlineCallbacks
-    def test_already_stopped_last(self) -> InlineCallbacksType[None]:
+    async def test_already_stopped_last(self) -> None:
         parent = service.AsyncMultiService()
         o = UnderTestDependentService()
-        yield o.setServiceParent(parent)
-        yield parent.startService()
-        yield parent.stopService()
+        await o.setServiceParent(parent)
+        await parent.startService()
+        await parent.stopService()

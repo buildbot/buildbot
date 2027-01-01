@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
 from twisted.internet import defer
@@ -29,9 +28,6 @@ from buildbot.test.fake import httpclientservice as fakehttpclientservice
 from buildbot.test.fake.fakeprotocol import FakeTrivialConnection as FakeBot
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.worker.marathon import MarathonLatentWorker
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestMarathonLatentWorker(TestReactorMixin, unittest.TestCase):
@@ -47,7 +43,7 @@ class TestMarathonLatentWorker(TestReactorMixin, unittest.TestCase):
                 class FakeResult:
                     code = 200
 
-                self._http.delete = lambda _: defer.succeed(FakeResult())
+                self._http.delete = lambda _: defer.succeed(FakeResult())  # type: ignore[assignment, method-assign, misc]
 
         self.addCleanup(cleanup)
 
@@ -59,39 +55,35 @@ class TestMarathonLatentWorker(TestReactorMixin, unittest.TestCase):
         # class instantiation configures nothing
         self.assertEqual(worker._http, None)
 
-    @defer.inlineCallbacks
-    def makeWorker(self, **kwargs: Any) -> InlineCallbacksType[MarathonLatentWorker]:
+    async def makeWorker(self, **kwargs: Any) -> MarathonLatentWorker:
         kwargs.setdefault('image', 'debian:wheezy')
         worker = MarathonLatentWorker('bot', 'tcp://marathon.local', **kwargs)
         self.worker = worker
-        self.master = yield fakemaster.make_master(self, wantData=True)
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self.master = await fakemaster.make_master(self, wantData=True)
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master, self, 'tcp://marathon.local', auth=kwargs.get('auth')
         )
-        yield worker.setServiceParent(self.master)
+        await worker.setServiceParent(self.master)
         worker.reactor = self.reactor  # type: ignore[attr-defined]
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
         worker.masterhash = "masterhash"
         return worker
 
-    @defer.inlineCallbacks
-    def test_builds_may_be_incompatible(self) -> InlineCallbacksType[None]:
-        worker = self.worker = yield self.makeWorker()
+    async def test_builds_may_be_incompatible(self) -> None:
+        worker = self.worker = await self.makeWorker()
         # http is lazily created on worker substantiation
         self.assertEqual(worker.builds_may_be_incompatible, True)
 
-    @defer.inlineCallbacks
-    def test_start_service(self) -> InlineCallbacksType[None]:
-        worker = self.worker = yield self.makeWorker()
+    async def test_start_service(self) -> None:
+        worker = self.worker = await self.makeWorker()
         # http is lazily created on worker substantiation
         self.assertNotEqual(worker._http, None)
 
-    @defer.inlineCallbacks
-    def test_start_worker(self) -> InlineCallbacksType[None]:
+    async def test_start_worker(self) -> None:
         # http://mesosphere.github.io/marathon/docs/rest-api.html#post-v2-apps
-        worker = yield self.makeWorker()
+        worker = await self.makeWorker()
         worker.password = "pass"
         worker.masterFQDN = "master"
         self._http.expect(method='delete', ep='/v2/apps/buildbot-worker/buildbot-bot-masterhash')
@@ -118,18 +110,17 @@ class TestMarathonLatentWorker(TestReactorMixin, unittest.TestCase):
         )
         self._http.expect(method='delete', ep='/v2/apps/buildbot-worker/buildbot-bot-masterhash')
 
-        d = worker.substantiate(None, fakebuild.FakeBuildForRendering())
+        d = worker.substantiate(None, fakebuild.FakeBuildForRendering())  # type: ignore[arg-type]
         # we simulate a connection
-        worker.attached(FakeBot())
-        yield d
+        await worker.attached(FakeBot())
+        await d
 
         self.assertEqual(worker.instance, {'Id': 'id'})
 
-        yield worker.insubstantiate()
+        await worker.insubstantiate()
 
-    @defer.inlineCallbacks
-    def test_start_worker_but_no_connection_and_shutdown(self) -> InlineCallbacksType[None]:
-        worker = yield self.makeWorker()
+    async def test_start_worker_but_no_connection_and_shutdown(self) -> None:
+        worker = await self.makeWorker()
         worker.password = "pass"
         worker.masterFQDN = "master"
         self._http.expect(method='delete', ep='/v2/apps/buildbot-worker/buildbot-bot-masterhash')
@@ -156,16 +147,15 @@ class TestMarathonLatentWorker(TestReactorMixin, unittest.TestCase):
         )
         self._http.expect(method='delete', ep='/v2/apps/buildbot-worker/buildbot-bot-masterhash')
 
-        d = worker.substantiate(None, fakebuild.FakeBuildForRendering())
+        d = worker.substantiate(None, fakebuild.FakeBuildForRendering())  # type: ignore[arg-type]
         self.assertEqual(worker.instance, {'Id': 'id'})
 
-        yield worker.insubstantiate()
+        await worker.insubstantiate()
         with self.assertRaises(LatentWorkerSubstantiatiationCancelled):
-            yield d
+            await d
 
-    @defer.inlineCallbacks
-    def test_start_worker_but_error(self) -> InlineCallbacksType[None]:
-        worker = yield self.makeWorker()
+    async def test_start_worker_but_error(self) -> None:
+        worker = await self.makeWorker()
         self._http.expect(method='delete', ep='/v2/apps/buildbot-worker/buildbot-bot-masterhash')
         self._http.expect(
             method='post',
@@ -189,17 +179,16 @@ class TestMarathonLatentWorker(TestReactorMixin, unittest.TestCase):
             content_json={'message': 'image not found'},
         )
         self._http.expect(method='delete', ep='/v2/apps/buildbot-worker/buildbot-bot-masterhash')
-        d = worker.substantiate(None, fakebuild.FakeBuildForRendering())
+        d = worker.substantiate(None, fakebuild.FakeBuildForRendering())  # type: ignore[arg-type]
         self.reactor.advance(0.1)
         with self.assertRaises(AssertionError):
-            yield d
+            await d
         self.assertEqual(worker.instance, None)
         # teardown makes sure all containers are cleaned up
 
-    @defer.inlineCallbacks
-    def test_start_worker_with_params(self) -> InlineCallbacksType[None]:
+    async def test_start_worker_with_params(self) -> None:
         # http://mesosphere.github.io/marathon/docs/rest-api.html#post-v2-apps
-        worker = yield self.makeWorker(
+        worker = await self.makeWorker(
             marathon_extra_config={
                 'container': {'docker': {'network': None}},
                 'env': {'PARAMETER': 'foo'},
@@ -232,11 +221,11 @@ class TestMarathonLatentWorker(TestReactorMixin, unittest.TestCase):
         )
         self._http.expect(method='delete', ep='/v2/apps/buildbot-worker/buildbot-bot-masterhash')
 
-        d = worker.substantiate(None, fakebuild.FakeBuildForRendering())
+        d = worker.substantiate(None, fakebuild.FakeBuildForRendering())  # type: ignore[arg-type]
         # we simulate a connection
-        worker.attached(FakeBot())
-        yield d
+        await worker.attached(FakeBot())
+        await d
 
         self.assertEqual(worker.instance, {'Id': 'id'})
 
-        yield worker.insubstantiate()
+        await worker.insubstantiate()

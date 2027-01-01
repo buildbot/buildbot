@@ -1,0 +1,1 @@
+Fixed builds failing with ``Maximum PB reference count exceeded``, seen with workers running Python 3.14 (:issue:`7911`).

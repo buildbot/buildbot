@@ -16,10 +16,8 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial.unittest import SkipTest
 
 from buildbot.config import BuilderConfig
@@ -29,17 +27,13 @@ from buildbot.steps.download_secret_to_worker import DownloadSecretsToWorker
 from buildbot.steps.download_secret_to_worker import RemoveWorkerFileSecret
 from buildbot.test.util.integration import RunMasterBase
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class DownloadSecretsBase(RunMasterBase):
     def setUp(self) -> None:
         self.temp_dir = os.path.abspath(self.mktemp())
         os.mkdir(self.temp_dir)
 
-    @defer.inlineCallbacks
-    def setup_config(self, path: str, data: str, remove: bool = False) -> InlineCallbacksType[None]:
+    async def setup_config(self, path: str, data: str, remove: bool = False) -> None:
         c = {}
 
         c['schedulers'] = [ForceScheduler(name="force", builderNames=["testy"])]
@@ -51,7 +45,7 @@ class DownloadSecretsBase(RunMasterBase):
 
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]  # type: ignore[list-item]
 
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
     def get_homedir(self) -> str | None:
         path = os.path.expanduser('~')
@@ -65,10 +59,7 @@ class DownloadSecretsBase(RunMasterBase):
         ('simple_remove', False, True),
         ('relative_to_home_remove', True, True),
     ])
-    @defer.inlineCallbacks
-    def test_transfer_secrets(
-        self, name: str, relative_to_home: bool, remove: bool
-    ) -> InlineCallbacksType[None]:
+    async def test_transfer_secrets(self, name: str, relative_to_home: bool, remove: bool) -> None:
         bb_path = self.temp_dir
         if relative_to_home:
             homedir = self.get_homedir()
@@ -84,9 +75,9 @@ class DownloadSecretsBase(RunMasterBase):
         path = os.path.join(bb_path, 'secret_path')
         data = 'some data'
 
-        yield self.setup_config(path, data, remove=remove)
+        await self.setup_config(path, data, remove=remove)
 
-        yield self.doForceBuild()
+        await self.doForceBuild()
 
         if remove:
             self.assertFalse(os.path.exists(path))
@@ -94,6 +85,18 @@ class DownloadSecretsBase(RunMasterBase):
             self.assertTrue(os.path.isfile(path))
             with open(path, encoding='utf-8') as f:
                 self.assertEqual(f.read(), data)
+
+    @parameterized.expand([
+        ('keep', False),
+        ('remove', True),
+    ])
+    async def test_transfer_secrets_relative_to_workdir(self, name: str, remove: bool) -> None:
+        await self.setup_config('secret_path', 'some data', remove=remove)
+
+        build = await self.doForceBuild(wantProperties=True)
+
+        path = os.path.join(build['properties']['builddir'][0], 'build', 'secret_path')
+        self.assertEqual(os.path.exists(path), not remove)
 
 
 class DownloadSecretsBasePb(DownloadSecretsBase):

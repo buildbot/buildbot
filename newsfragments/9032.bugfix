@@ -1,0 +1,1 @@
+Fixed login with ``BitbucketAuth``, which failed since Bitbucket Cloud removed the APIs it used to send the access token and list the user's workspaces (:issue:`9032`).

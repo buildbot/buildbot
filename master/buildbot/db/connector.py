@@ -213,9 +213,14 @@ class DBConnector(service.ReconfigurableServiceMixin, service.AsyncMultiService)
                 yield self.model.upgrade()
             current = yield self.model.is_current()
             if not current:
-                for l in upgrade_message.format(basedir=self.master.basedir).split('\n'):  # type: ignore[union-attr]
+                message = upgrade_message.format(basedir=self.master.basedir)  # type: ignore[union-attr]
+                try:
+                    yield defer.Deferred.fromCoroutine(self.model._check_revision_known())
+                except model.DowngradeNotSupportedError as e:
+                    message = str(e)
+                for l in message.split('\n'):
                     log.msg(l)
-                raise exceptions.DatabaseNotReadyError()
+                raise exceptions.DatabaseNotReadyError(message)
 
     @async_to_deferred
     async def _shutdown(self) -> None:

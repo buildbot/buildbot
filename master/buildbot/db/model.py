@@ -62,6 +62,17 @@ class UpgradeFromBefore3p0Error(Exception):
         super().__init__(message)
 
 
+class DowngradeNotSupportedError(Exception):
+    def __init__(self, revision: str, newest_revision: str | None) -> None:
+        super().__init__(
+            f'The database has schema revision {revision}, which this version of Buildbot does not\n'
+            f'know (its newest one is {newest_revision}). '
+            'It was probably last used by a newer Buildbot version.\n'
+            'Downgrading the database is not supported. Use the newer version of Buildbot, or\n'
+            'restore a backup of the database made before the upgrade.'
+        )
+
+
 class Model(base.DBConnectorComponent):
     metadata = sa.MetaData()
 
@@ -1276,6 +1287,17 @@ class Model(base.DBConnectorComponent):
         ret = yield self.db.pool.do(thd)
         return ret
 
+    async def _check_revision_known(self) -> None:
+        # raise outside of the thread, because the pool logs a traceback for exceptions
+        def thd(conn: sa.engine.Connection) -> str | None:
+            return alembic.runtime.migration.MigrationContext.configure(conn).get_current_revision()
+
+        current_rev = await self.db.pool.do(thd)
+        scripts = self.alembic_get_scripts()
+        known_revs = {s.revision for s in scripts.walk_revisions()}
+        if current_rev is not None and current_rev not in known_revs:
+            raise DowngradeNotSupportedError(current_rev, scripts.get_current_head())
+
     # returns a Deferred that returns None
     def create(self) -> defer.Deferred[None]:
         # this is nice and simple, but used only for tests
@@ -1286,6 +1308,8 @@ class Model(base.DBConnectorComponent):
 
     @defer.inlineCallbacks
     def upgrade(self) -> InlineCallbacksType[None]:
+        yield defer.Deferred.fromCoroutine(self._check_revision_known())
+
         # the upgrade process must run in a db thread
         def thd(conn: sa.engine.Connection) -> None:
             alembic_scripts = self.alembic_get_scripts()

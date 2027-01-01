@@ -17,16 +17,46 @@
 
 from __future__ import annotations
 
+import inspect
+from functools import wraps
+from typing import TYPE_CHECKING
 from typing import Any
-from typing import Generator
+from typing import Callable
 from typing import TypeVar
-from typing import Union
+from typing import overload
 
 from twisted.internet import defer
 from typing_extensions import ParamSpec
 
-_T = TypeVar('_T')
-_P = ParamSpec('_P')
+if TYPE_CHECKING:
+    from collections.abc import Awaitable
+    from collections.abc import Coroutine
+
+    _T = TypeVar('_T')
+    _P = ParamSpec('_P')
 
 
-InlineCallbacksType = Generator[Union[Any, defer.Deferred[Any]], Any, _T]
+def async_to_deferred(
+    fn: Callable[_P, Coroutine[Any, Any, _T]],
+) -> Callable[_P, defer.Deferred[_T]]:
+    @wraps(fn)
+    def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> defer.Deferred[_T]:
+        try:
+            return defer.ensureDeferred(fn(*args, **kwargs))
+        except Exception as e:
+            return defer.fail(e)
+
+    return wrapper
+
+
+# without the explicit overload, mypy get confused about Deferred and
+# make the return type `Never`.
+@overload
+async def any_to_async(value: Awaitable[_T]) -> _T: ...
+@overload
+async def any_to_async(value: Awaitable[_T] | _T) -> _T: ...
+async def any_to_async(value: Awaitable[_T] | _T) -> _T:
+    if inspect.isawaitable(value):
+        # defer.Deferred is awaitable too
+        return await value
+    return value

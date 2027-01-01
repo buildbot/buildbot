@@ -15,18 +15,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.db import changesources
 from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 def changeSourceKey(changeSource: changesources.ChangeSourceModel) -> int:
@@ -45,122 +39,113 @@ class Tests(TestReactorMixin, unittest.TestCase):
     master14 = fakedb.Master(id=14, name='m2', active=0)
     cs87master14 = fakedb.ChangeSourceMaster(changesourceid=87, masterid=14)
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.db = self.master.db
 
-    @defer.inlineCallbacks
-    def test_findChangeSourceId_new(self) -> InlineCallbacksType[None]:
+    async def test_findChangeSourceId_new(self) -> None:
         """findChangeSourceId for a new changesource creates it"""
-        id = yield self.db.changesources.findChangeSourceId('csname')
-        cs = yield self.db.changesources.getChangeSource(id)
+        id = await self.db.changesources.findChangeSourceId('csname')
+        cs = await self.db.changesources.getChangeSource(id)
+        assert cs is not None
         self.assertEqual(cs.name, 'csname')
 
-    @defer.inlineCallbacks
-    def test_findChangeSourceId_existing(self) -> InlineCallbacksType[None]:
+    async def test_findChangeSourceId_existing(self) -> None:
         """findChangeSourceId gives the same answer for the same inputs"""
-        id1 = yield self.db.changesources.findChangeSourceId('csname')
-        id2 = yield self.db.changesources.findChangeSourceId('csname')
+        id1 = await self.db.changesources.findChangeSourceId('csname')
+        id2 = await self.db.changesources.findChangeSourceId('csname')
         self.assertEqual(id1, id2)
 
-    @defer.inlineCallbacks
-    def test_setChangeSourceMaster_fresh(self) -> InlineCallbacksType[None]:
+    async def test_setChangeSourceMaster_fresh(self) -> None:
         """setChangeSourceMaster with a good pair"""
-        yield self.db.insert_test_data([self.cs42, self.master13])
-        yield self.db.changesources.setChangeSourceMaster(42, 13)
-        cs = yield self.db.changesources.getChangeSource(42)
+        await self.db.insert_test_data([self.cs42, self.master13])
+        await self.db.changesources.setChangeSourceMaster(42, 13)
+        cs = await self.db.changesources.getChangeSource(42)
+        assert cs is not None
         self.assertEqual(cs.masterid, 13)
 
-    @defer.inlineCallbacks
-    def test_setChangeSourceMaster_inactive_but_linked(self) -> InlineCallbacksType[None]:
+    async def test_setChangeSourceMaster_inactive_but_linked(self) -> None:
         """Inactive changesource but already claimed by an active master"""
-        yield self.db.insert_test_data([
+        await self.db.insert_test_data([
             self.cs87,
             self.master13,
             self.master14,
             self.cs87master14,
         ])
         with self.assertRaises(changesources.ChangeSourceAlreadyClaimedError):
-            yield self.db.changesources.setChangeSourceMaster(87, 13)
+            await self.db.changesources.setChangeSourceMaster(87, 13)
 
-    @defer.inlineCallbacks
-    def test_setChangeSourceMaster_active(self) -> InlineCallbacksType[None]:
+    async def test_setChangeSourceMaster_active(self) -> None:
         """Active changesource already claimed by an active master"""
-        yield self.db.insert_test_data([
+        await self.db.insert_test_data([
             self.cs42,
             self.master13,
             self.cs42master13,
         ])
         with self.assertRaises(changesources.ChangeSourceAlreadyClaimedError):
-            yield self.db.changesources.setChangeSourceMaster(42, 14)
+            await self.db.changesources.setChangeSourceMaster(42, 14)
 
-    @defer.inlineCallbacks
-    def test_setChangeSourceMaster_None(self) -> InlineCallbacksType[None]:
+    async def test_setChangeSourceMaster_None(self) -> None:
         """A 'None' master disconnects the changesource"""
-        yield self.db.insert_test_data([
+        await self.db.insert_test_data([
             self.cs87,
             self.master14,
             self.cs87master14,
         ])
-        yield self.db.changesources.setChangeSourceMaster(87, None)
-        cs = yield self.db.changesources.getChangeSource(87)
+        await self.db.changesources.setChangeSourceMaster(87, None)
+        cs = await self.db.changesources.getChangeSource(87)
+        assert cs is not None
         self.assertEqual(cs.masterid, None)
 
-    @defer.inlineCallbacks
-    def test_setChangeSourceMaster_None_unowned(self) -> InlineCallbacksType[None]:
+    async def test_setChangeSourceMaster_None_unowned(self) -> None:
         """A 'None' master for a disconnected changesource"""
-        yield self.db.insert_test_data([self.cs87])
-        yield self.db.changesources.setChangeSourceMaster(87, None)
-        cs = yield self.db.changesources.getChangeSource(87)
+        await self.db.insert_test_data([self.cs87])
+        await self.db.changesources.setChangeSourceMaster(87, None)
+        cs = await self.db.changesources.getChangeSource(87)
+        assert cs is not None
         self.assertEqual(cs.masterid, None)
 
-    @defer.inlineCallbacks
-    def test_getChangeSource(self) -> InlineCallbacksType[None]:
+    async def test_getChangeSource(self) -> None:
         """getChangeSource for a changesource that exists"""
-        yield self.db.insert_test_data([self.cs87])
-        cs = yield self.db.changesources.getChangeSource(87)
+        await self.db.insert_test_data([self.cs87])
+        cs = await self.db.changesources.getChangeSource(87)
         self.assertIsInstance(cs, changesources.ChangeSourceModel)
         self.assertEqual(cs, changesources.ChangeSourceModel(id=87, name='lame_source'))
 
-    @defer.inlineCallbacks
-    def test_getChangeSource_missing(self) -> InlineCallbacksType[None]:
+    async def test_getChangeSource_missing(self) -> None:
         """getChangeSource for a changesource that doesn't exist"""
-        cs = yield self.db.changesources.getChangeSource(87)
+        cs = await self.db.changesources.getChangeSource(87)
         self.assertEqual(cs, None)
 
-    @defer.inlineCallbacks
-    def test_getChangeSource_active(self) -> InlineCallbacksType[None]:
+    async def test_getChangeSource_active(self) -> None:
         """getChangeSource for a changesource that exists and is active"""
-        yield self.db.insert_test_data([self.cs42, self.master13, self.cs42master13])
-        cs = yield self.db.changesources.getChangeSource(42)
+        await self.db.insert_test_data([self.cs42, self.master13, self.cs42master13])
+        cs = await self.db.changesources.getChangeSource(42)
         self.assertIsInstance(cs, changesources.ChangeSourceModel)
         self.assertEqual(
             cs, changesources.ChangeSourceModel(id=42, name='cool_source', masterid=13)
         )
 
-    @defer.inlineCallbacks
-    def test_getChangeSource_inactive_but_linked(self) -> InlineCallbacksType[None]:
+    async def test_getChangeSource_inactive_but_linked(self) -> None:
         """getChangeSource for a changesource that is assigned but is inactive"""
-        yield self.db.insert_test_data([self.cs87, self.master14, self.cs87master14])
-        cs = yield self.db.changesources.getChangeSource(87)
+        await self.db.insert_test_data([self.cs87, self.master14, self.cs87master14])
+        cs = await self.db.changesources.getChangeSource(87)
         self.assertIsInstance(cs, changesources.ChangeSourceModel)
         self.assertEqual(
             cs, changesources.ChangeSourceModel(id=87, name='lame_source', masterid=14)
         )
         # row exists, but marked inactive
 
-    @defer.inlineCallbacks
-    def test_getChangeSources(self) -> InlineCallbacksType[None]:
+    async def test_getChangeSources(self) -> None:
         """getChangeSources returns all changesources"""
-        yield self.db.insert_test_data([
+        await self.db.insert_test_data([
             self.cs42,
             self.master13,
             self.cs42master13,
             self.cs87,
         ])
-        cslist = yield self.db.changesources.getChangeSources()
+        cslist = await self.db.changesources.getChangeSources()
 
         for cs in cslist:
             self.assertIsInstance(cs, changesources.ChangeSourceModel)
@@ -176,16 +161,15 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getChangeSources_masterid(self) -> InlineCallbacksType[None]:
+    async def test_getChangeSources_masterid(self) -> None:
         """getChangeSources returns all changesources for a given master"""
-        yield self.db.insert_test_data([
+        await self.db.insert_test_data([
             self.cs42,
             self.master13,
             self.cs42master13,
             self.cs87,
         ])
-        cslist = yield self.db.changesources.getChangeSources(masterid=13)
+        cslist = await self.db.changesources.getChangeSources(masterid=13)
 
         for cs in cslist:
             self.assertIsInstance(cs, changesources.ChangeSourceModel)
@@ -200,11 +184,10 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getChangeSources_active(self) -> InlineCallbacksType[None]:
+    async def test_getChangeSources_active(self) -> None:
         """getChangeSources for (active changesources, all masters)"""
-        yield self.db.insert_test_data([self.cs42, self.master13, self.cs42master13, self.cs87])
-        cslist = yield self.db.changesources.getChangeSources(active=True)
+        await self.db.insert_test_data([self.cs42, self.master13, self.cs42master13, self.cs87])
+        cslist = await self.db.changesources.getChangeSources(active=True)
 
         for cs in cslist:
             self.assertIsInstance(cs, changesources.ChangeSourceModel)
@@ -216,11 +199,10 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ]),
         )
 
-    @defer.inlineCallbacks
-    def test_getChangeSources_active_masterid(self) -> InlineCallbacksType[None]:
+    async def test_getChangeSources_active_masterid(self) -> None:
         """getChangeSources returns (active changesources, given masters)"""
-        yield self.db.insert_test_data([self.cs42, self.master13, self.cs42master13, self.cs87])
-        cslist = yield self.db.changesources.getChangeSources(active=True, masterid=13)
+        await self.db.insert_test_data([self.cs42, self.master13, self.cs42master13, self.cs87])
+        cslist = await self.db.changesources.getChangeSources(active=True, masterid=13)
 
         for cs in cslist:
             self.assertIsInstance(cs, changesources.ChangeSourceModel)
@@ -232,18 +214,17 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ]),
         )
 
-        cslist = yield self.db.changesources.getChangeSources(active=True, masterid=14)
+        cslist = await self.db.changesources.getChangeSources(active=True, masterid=14)
 
         for cs in cslist:
             self.assertIsInstance(cs, changesources.ChangeSourceModel)
 
         self.assertEqual(sorted(cslist), [])
 
-    @defer.inlineCallbacks
-    def test_getChangeSources_inactive(self) -> InlineCallbacksType[None]:
+    async def test_getChangeSources_inactive(self) -> None:
         """getChangeSources returns (inactive changesources, all masters)"""
-        yield self.db.insert_test_data([self.cs42, self.master13, self.cs42master13, self.cs87])
-        cslist = yield self.db.changesources.getChangeSources(active=False)
+        await self.db.insert_test_data([self.cs42, self.master13, self.cs42master13, self.cs87])
+        cslist = await self.db.changesources.getChangeSources(active=False)
 
         for cs in cslist:
             self.assertIsInstance(cs, changesources.ChangeSourceModel)
@@ -255,18 +236,17 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ]),
         )
 
-    @defer.inlineCallbacks
-    def test_getChangeSources_inactive_masterid(self) -> InlineCallbacksType[None]:
+    async def test_getChangeSources_inactive_masterid(self) -> None:
         """getChangeSources returns (active changesources, given masters)"""
-        yield self.db.insert_test_data([self.cs42, self.master13, self.cs42master13, self.cs87])
-        cslist = yield self.db.changesources.getChangeSources(active=False, masterid=13)
+        await self.db.insert_test_data([self.cs42, self.master13, self.cs42master13, self.cs87])
+        cslist = await self.db.changesources.getChangeSources(active=False, masterid=13)
 
         for cs in cslist:
             self.assertIsInstance(cs, changesources.ChangeSourceModel)
 
         self.assertEqual(sorted(cslist), [])
 
-        cslist = yield self.db.changesources.getChangeSources(active=False, masterid=14)
+        cslist = await self.db.changesources.getChangeSources(active=False, masterid=14)
 
         for cs in cslist:
             self.assertIsInstance(cs, changesources.ChangeSourceModel)

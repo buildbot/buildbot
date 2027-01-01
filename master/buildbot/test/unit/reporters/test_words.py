@@ -15,12 +15,10 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
 from unittest import mock
 
-from twisted.internet import defer
 from twisted.internet import reactor
 from twisted.trial import unittest
 
@@ -31,9 +29,7 @@ from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util import datetime2epoch
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import any_to_async
 
 
 class ContactMixin(TestReactorMixin, unittest.TestCase):
@@ -49,16 +45,15 @@ class ContactMixin(TestReactorMixin, unittest.TestCase):
 
     patch: Callable[[Any, str, Any], Any]
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.patch(reactor, 'callLater', self.reactor.callLater)
         self.patch(reactor, 'seconds', self.reactor.seconds)
         self.patch(reactor, 'stop', self.reactor.stop)
 
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantData=True, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantMq=True, wantData=True, wantDb=True)
 
-        yield self.master.db.insert_test_data(
+        await self.master.db.insert_test_data(
             [
                 fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
                 fakedb.Master(id=88),
@@ -95,8 +90,8 @@ class ContactMixin(TestReactorMixin, unittest.TestCase):
         self.bot.master.botmaster.cancelCleanShutdown = cancelCleanShutdown
 
         self.contact = self.contactClass(user=self.USER, channel=self.bot.getChannel(self.CHANNEL))
-        yield self.contact.channel.setServiceParent(self.master)
-        yield self.master.startService()
+        await self.contact.channel.setServiceParent(self.master)
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
     def patch_send(self) -> None:
@@ -110,8 +105,7 @@ class ContactMixin(TestReactorMixin, unittest.TestCase):
 
         self.contact.channel.send = send
 
-    @defer.inlineCallbacks
-    def do_test_command(
+    async def do_test_command(
         self,
         command: str,
         args: str = '',
@@ -121,7 +115,7 @@ class ContactMixin(TestReactorMixin, unittest.TestCase):
         exp_UsageError: bool = False,
         shuttingDown: bool = False,
         **kwargs: Any,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         if contact is None:
             contact = self.contact
 
@@ -135,19 +129,18 @@ class ContactMixin(TestReactorMixin, unittest.TestCase):
 
         if exp_UsageError:
             try:
-                yield cmd(args, **kwargs)
+                await cmd(args, **kwargs)
             except words.UsageError:
                 return
             else:
                 self.fail("no UsageError")
         else:
-            yield cmd(args, **kwargs)
+            await any_to_async(cmd(args, **kwargs))
         if clock_ticks:
             self.reactor.pump(clock_ticks)
 
-    @defer.inlineCallbacks
-    def setupSomeBuilds(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def setupSomeBuilds(self) -> None:
+        await self.master.db.insert_test_data([
             # Three builds on builder#0, One build on builder#1
             fakedb.Buildset(id=82),
             fakedb.BuildRequest(id=82, buildsetid=82, builderid=self.BUILDER_IDS[0]),
@@ -190,13 +183,12 @@ class ContactMixin(TestReactorMixin, unittest.TestCase):
                 number=6,
             ),
         ])
-        self.master.db.builds.finishBuild(buildid=14, results=SUCCESS)
+        await self.master.db.builds.finishBuild(buildid=14, results=SUCCESS)
 
-    @defer.inlineCallbacks
-    def setup_multi_builders(self) -> InlineCallbacksType[None]:
+    async def setup_multi_builders(self) -> None:
         # Make first builder configured, but not connected
         # Make second builder configured and connected
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Master(id=13),
             fakedb.Worker(id=1, name='linux1', info={}),  # connected one
             fakedb.Worker(id=2, name='linux2', info={}),  # disconnected one
@@ -212,33 +204,31 @@ class TestContact(ContactMixin, unittest.TestCase):
         self.assertTrue(self.contact.channel.running)
         self.contact.channel.stopService()
 
-    @defer.inlineCallbacks
-    def test_command_notify0(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('notify', exp_UsageError=True)
-        yield self.do_test_command('notify', args="invalid arg", exp_UsageError=True)
-        yield self.do_test_command('notify', args="on")
+    async def test_command_notify0(self) -> None:
+        await self.do_test_command('notify', exp_UsageError=True)
+        await self.do_test_command('notify', args="invalid arg", exp_UsageError=True)
+        await self.do_test_command('notify', args="on")
         self.assertEqual(self.sent, ["The following events are being notified: finished, started."])
-        yield self.do_test_command('notify', args="off")
+        await self.do_test_command('notify', args="off")
         self.assertEqual(self.sent, ['No events are being notified.'])
-        yield self.do_test_command('notify', args="on started")
+        await self.do_test_command('notify', args="on started")
         self.assertEqual(self.sent, ["The following events are being notified: started."])
-        yield self.do_test_command('notify', args="off started")
+        await self.do_test_command('notify', args="off started")
         self.assertEqual(self.sent, ['No events are being notified.'])
         with self.assertRaises(KeyError):
-            yield self.do_test_command('notify', args="off finished")
-        yield self.do_test_command('notify', args="list")
+            await self.do_test_command('notify', args="off finished")
+        await self.do_test_command('notify', args="list")
         self.assertEqual(self.sent, ['No events are being notified.'])
 
-    @defer.inlineCallbacks
-    def notify_build_test(self, notify_args: str) -> InlineCallbacksType[None]:
+    async def notify_build_test(self, notify_args: str) -> None:
         self.bot.tags = None
-        yield self.test_command_watch_builder0()
-        yield self.do_test_command('notify', args=notify_args)
+        await self.test_command_watch_builder0()
+        await self.do_test_command('notify', args=notify_args)
         buildStarted = self.contact.channel.subscribed[0].callback
         buildFinished = self.contact.channel.subscribed[1].callback
         for buildid in (13, 14, 16):
-            self.master.db.builds.finishBuild(buildid=buildid, results=SUCCESS)
-            build = yield self.master.data.get(('builds', buildid))
+            await self.master.db.builds.finishBuild(buildid=buildid, results=SUCCESS)
+            build = await self.master.data.get(('builds', buildid))
             buildStarted("somekey", build)
             buildFinished("somekey", build)
 
@@ -263,10 +253,9 @@ class TestContact(ContactMixin, unittest.TestCase):
     async def test_command_notify_build_started_finished(self) -> None:
         await self.notify_build_test("on")
 
-    @defer.inlineCallbacks
-    def test_notify_missing_worker(self) -> InlineCallbacksType[None]:
+    async def test_notify_missing_worker(self) -> None:
         self.patch_send()
-        yield self.do_test_command('notify', args='on worker')
+        await self.do_test_command('notify', args='on worker')
         missing_worker = self.contact.channel.subscribed[2].callback
         missing_worker(
             (None, None, 'missing'), {"workerid": 1, "name": 'work', "last_connection": 'sometime'}
@@ -274,10 +263,9 @@ class TestContact(ContactMixin, unittest.TestCase):
         self.assertEqual(self.sent[1], "Worker `work` is missing. It was seen last on sometime.")
         self.assertIn(1, self.contact.channel.missing_workers)
 
-    @defer.inlineCallbacks
-    def test_notify_worker_is_back(self) -> InlineCallbacksType[None]:
+    async def test_notify_worker_is_back(self) -> None:
         self.patch_send()
-        yield self.do_test_command('notify', args='on worker')
+        await self.do_test_command('notify', args='on worker')
         self.contact.channel.missing_workers.add(1)
         missing_worker = self.contact.channel.subscribed[2].callback
         missing_worker(
@@ -287,64 +275,55 @@ class TestContact(ContactMixin, unittest.TestCase):
         self.assertEqual(self.sent[1], "Worker `work` is back online.")
         self.assertNotIn(1, self.contact.channel.missing_workers)
 
-    @defer.inlineCallbacks
-    def test_command_help_noargs(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('help')
+    async def test_command_help_noargs(self) -> None:
+        await self.do_test_command('help')
         self.assertIn('help - ', '\n'.join(self.sent))
 
-    @defer.inlineCallbacks
-    def test_command_help_arg(self) -> InlineCallbacksType[None]:
+    async def test_command_help_arg(self) -> None:
         self.contact.command_FOO = lambda: None  # type: ignore[attr-defined]
         self.contact.command_FOO.usage = 'foo - bar'  # type: ignore[attr-defined]
-        yield self.do_test_command('help', args='foo')
+        await self.do_test_command('help', args='foo')
         self.assertIn('Usage: foo - bar', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_help_no_usage(self) -> InlineCallbacksType[None]:
+    async def test_command_help_no_usage(self) -> None:
         self.contact.command_FOO = lambda: None  # type: ignore[attr-defined]
-        yield self.do_test_command('help', args='foo')
+        await self.do_test_command('help', args='foo')
         self.assertIn('No usage info for', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_help_dict_command(self) -> InlineCallbacksType[None]:
+    async def test_command_help_dict_command(self) -> None:
         self.contact.command_FOO = lambda: None  # type: ignore[attr-defined]
         self.contact.command_FOO.usage = {None: 'foo - bar'}  # type: ignore[attr-defined]
-        yield self.do_test_command('help', args='foo')
+        await self.do_test_command('help', args='foo')
         self.assertIn('Usage: foo - bar', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_help_dict_command_no_usage(self) -> InlineCallbacksType[None]:
+    async def test_command_help_dict_command_no_usage(self) -> None:
         self.contact.command_FOO = lambda: None  # type: ignore[attr-defined]
         self.contact.command_FOO.usage = {}  # type: ignore[attr-defined]
-        yield self.do_test_command('help', args='foo')
+        await self.do_test_command('help', args='foo')
         self.assertIn("No usage info for 'foo'", self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_help_dict_command_arg(self) -> InlineCallbacksType[None]:
+    async def test_command_help_dict_command_arg(self) -> None:
         self.contact.command_FOO = lambda: None  # type: ignore[attr-defined]
         self.contact.command_FOO.usage = {'this': 'foo this - bar'}  # type: ignore[attr-defined]
-        yield self.do_test_command('help', args='foo this')
+        await self.do_test_command('help', args='foo this')
         self.assertIn('Usage: foo this - bar', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_help_dict_command_arg_no_usage(self) -> InlineCallbacksType[None]:
+    async def test_command_help_dict_command_arg_no_usage(self) -> None:
         self.contact.command_FOO = lambda: None  # type: ignore[attr-defined]
         self.contact.command_FOO.usage = {  # type: ignore[attr-defined]
             # nothing for arg 'this'
             ('this', 'first'): 'foo this first - bar'
         }
-        yield self.do_test_command('help', args='foo this')
+        await self.do_test_command('help', args='foo this')
         self.assertIn("No usage info for 'foo' 'this'", self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_help_dict_command_arg_subarg(self) -> InlineCallbacksType[None]:
+    async def test_command_help_dict_command_arg_subarg(self) -> None:
         self.contact.command_FOO = lambda: None  # type: ignore[attr-defined]
         self.contact.command_FOO.usage = {('this', 'first'): 'foo this first - bar'}  # type: ignore[attr-defined]
-        yield self.do_test_command('help', args='foo this first')
+        await self.do_test_command('help', args='foo this first')
         self.assertIn('Usage: foo this first - bar', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_help_dict_command_arg_subarg_no_usage(self) -> InlineCallbacksType[None]:
+    async def test_command_help_dict_command_arg_subarg_no_usage(self) -> None:
         self.contact.command_FOO = lambda: None  # type: ignore[attr-defined]
         self.contact.command_FOO.usage = {  # type: ignore[attr-defined]
             None: 'foo - bar',
@@ -352,224 +331,193 @@ class TestContact(ContactMixin, unittest.TestCase):
             ('this', 'first'): 'foo this first - bar',
             # nothing for subarg 'missing'
         }
-        yield self.do_test_command('help', args='foo this missing')
+        await self.do_test_command('help', args='foo this missing')
         self.assertIn("No usage info for 'foo' 'this' 'missing'", self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_help_nosuch(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('help', args='foo', exp_UsageError=True)
+    async def test_command_help_nosuch(self) -> None:
+        await self.do_test_command('help', args='foo', exp_UsageError=True)
 
-    @defer.inlineCallbacks
-    def test_command_shutdown(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('shutdown', exp_UsageError=True)
+    async def test_command_shutdown(self) -> None:
+        await self.do_test_command('shutdown', exp_UsageError=True)
         self.assertEqual(self.bot.master.botmaster.shuttingDown, False)
 
-    @defer.inlineCallbacks
-    def test_command_shutdown_check_running(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('shutdown', args='check', shuttingDown=False)
+    async def test_command_shutdown_check_running(self) -> None:
+        await self.do_test_command('shutdown', args='check', shuttingDown=False)
         self.assertEqual(self.bot.master.botmaster.shuttingDown, False)
         self.assertIn('buildbot is running', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_shutdown_check_shutting_down(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('shutdown', args='check', shuttingDown=True)
+    async def test_command_shutdown_check_shutting_down(self) -> None:
+        await self.do_test_command('shutdown', args='check', shuttingDown=True)
         self.assertEqual(self.bot.master.botmaster.shuttingDown, True)
         self.assertIn('buildbot is shutting down', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_shutdown_start(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('shutdown', args='start', shuttingDown=False)
+    async def test_command_shutdown_start(self) -> None:
+        await self.do_test_command('shutdown', args='start', shuttingDown=False)
         self.assertEqual(self.bot.master.botmaster.shuttingDown, True)
 
-    @defer.inlineCallbacks
-    def test_command_shutdown_stop(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('shutdown', args='stop', shuttingDown=True)
+    async def test_command_shutdown_stop(self) -> None:
+        await self.do_test_command('shutdown', args='stop', shuttingDown=True)
         self.assertEqual(self.bot.master.botmaster.shuttingDown, False)
 
-    @defer.inlineCallbacks
-    def test_command_shutdown_now(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('shutdown', args='now')
+    async def test_command_shutdown_now(self) -> None:
+        await self.do_test_command('shutdown', args='now')
         self.assertEqual(self.bot.master.botmaster.shuttingDown, False)
         self.assertTrue(self.reactor.stop_called)
 
-    @defer.inlineCallbacks
-    def test_command_source(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('source')
+    async def test_command_source(self) -> None:
+        await self.do_test_command('source')
         self.assertIn('My source', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_commands(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('commands')
+    async def test_command_commands(self) -> None:
+        await self.do_test_command('commands')
         self.assertIn('Buildbot commands', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_hello(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('hello', exp_usage=False)
+    async def test_command_hello(self) -> None:
+        await self.do_test_command('hello', exp_usage=False)
         self.assertIn(self.sent[0], words.GREETINGS)
 
-    @defer.inlineCallbacks
-    def test_command_list(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('list', exp_UsageError=True)
+    async def test_command_list(self) -> None:
+        await self.do_test_command('list', exp_UsageError=True)
 
-    @defer.inlineCallbacks
-    def test_command_list_builders(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('list', args='all builders')
+    async def test_command_list_builders(self) -> None:
+        await self.do_test_command('list', args='all builders')
         self.assertEqual(len(self.sent), 1)
         for builder in self.BUILDER_NAMES:
             self.assertIn(f'{builder} [offline]', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_list_workers(self) -> InlineCallbacksType[None]:
+    async def test_command_list_workers(self) -> None:
         workers = ['worker1', 'worker2']
         for worker in workers:
-            yield self.master.db.workers.db.insert_test_data([fakedb.Worker(name=worker)])
-        yield self.do_test_command('list', args='all workers')
+            await self.master.db.workers.db.insert_test_data([fakedb.Worker(name=worker)])  # type: ignore[attr-defined]
+        await self.do_test_command('list', args='all workers')
         self.assertEqual(len(self.sent), 1)
         for worker in workers:
             self.assertIn(f'{worker} [offline]', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_list_workers_online(self) -> InlineCallbacksType[None]:
-        yield self.setup_multi_builders()
+    async def test_command_list_workers_online(self) -> None:
+        await self.setup_multi_builders()
         # Also set the connectedness:
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.ConnectedWorker(id=113, masterid=13, workerid=1)
         ])
-        yield self.do_test_command('list', args='all workers')
+        await self.do_test_command('list', args='all workers')
         self.assertEqual(len(self.sent), 1)
         self.assertNotIn('linux1 [disconnected]', self.sent[0])
         self.assertIn('linux2 [disconnected]', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_list_changes(self) -> InlineCallbacksType[None]:
-        yield self.master.db.workers.db.insert_test_data([
+    async def test_command_list_changes(self) -> None:
+        await self.master.db.workers.db.insert_test_data([  # type: ignore[attr-defined]
             fakedb.SourceStamp(id=92),
             fakedb.Change(sourcestampid=92),
         ])
-        yield self.do_test_command('list', args='2 changes')
+        await self.do_test_command('list', args='2 changes')
         self.assertEqual(len(self.sent), 1)
 
-    @defer.inlineCallbacks
-    def test_command_list_builders_not_connected(self) -> InlineCallbacksType[None]:
-        yield self.setup_multi_builders()
+    async def test_command_list_builders_not_connected(self) -> None:
+        await self.setup_multi_builders()
 
-        yield self.do_test_command('list', args='all builders')
+        await self.do_test_command('list', args='all builders')
         self.assertEqual(len(self.sent), 1)
         self.assertIn(f'{self.BUILDER_NAMES[0]} [offline]', self.sent[0])
         self.assertIn(f'{self.BUILDER_NAMES[1]} [offline]', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_list_builders_connected(self) -> InlineCallbacksType[None]:
-        yield self.setup_multi_builders()
+    async def test_command_list_builders_connected(self) -> None:
+        await self.setup_multi_builders()
         # Also set the connectedness:
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.ConnectedWorker(id=113, masterid=13, workerid=1)
         ])
 
-        yield self.do_test_command('list', args='all builders')
+        await self.do_test_command('list', args='all builders')
         self.assertEqual(len(self.sent), 1)
         self.assertIn(f'{self.BUILDER_NAMES[0]} [offline]', self.sent[0])
         self.assertNotIn(f'{self.BUILDER_NAMES[1]} [offline]', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_status(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('status')
+    async def test_command_status(self) -> None:
+        await self.do_test_command('status')
 
-    @defer.inlineCallbacks
-    def test_command_status_online(self) -> InlineCallbacksType[None]:
+    async def test_command_status_online(self) -> None:
         # we are online and we have some finished builds
-        yield self.setup_multi_builders()
-        yield self.master.db.workers.workerConfigured(1, 4013, [])
-        yield self.master.db.insert_test_data([
+        await self.setup_multi_builders()
+        await self.master.db.workers.workerConfigured(1, 4013, [])
+        await self.master.db.insert_test_data([
             fakedb.ConnectedWorker(id=114, masterid=13, workerid=1),
         ])
-        yield self.setupSomeBuilds()
-        self.master.db.builds.finishBuild(buildid=13, results=FAILURE)
-        self.master.db.builds.finishBuild(buildid=15, results=SUCCESS)
-        self.master.db.builds.finishBuild(buildid=16, results=FAILURE)
-        yield self.do_test_command('status')
+        await self.setupSomeBuilds()
+        await self.master.db.builds.finishBuild(buildid=13, results=FAILURE)
+        await self.master.db.builds.finishBuild(buildid=15, results=SUCCESS)
+        await self.master.db.builds.finishBuild(buildid=16, results=FAILURE)
+        await self.do_test_command('status')
 
-    @defer.inlineCallbacks
-    def test_command_status_all(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('status', args='all')
+    async def test_command_status_all(self) -> None:
+        await self.do_test_command('status', args='all')
 
-    @defer.inlineCallbacks
-    def test_command_status_builder0_offline(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('status', args=self.BUILDER_NAMES[0])
+    async def test_command_status_builder0_offline(self) -> None:
+        await self.do_test_command('status', args=self.BUILDER_NAMES[0])
         self.assertEqual(self.sent, [f'`{self.BUILDER_NAMES[0]}`: offline'])
 
-    @defer.inlineCallbacks
-    def test_command_status_builder0_running(self) -> InlineCallbacksType[None]:
-        yield self.setupSomeBuilds()
-        yield self.do_test_command('status', args=self.BUILDER_NAMES[0])
+    async def test_command_status_builder0_running(self) -> None:
+        await self.setupSomeBuilds()
+        await self.do_test_command('status', args=self.BUILDER_NAMES[0])
         self.assertEqual(len(self.sent), 1)
         self.assertIn('`builder1`: running', self.sent[0])
         self.assertRegex(self.sent[0], r' build \[#3\].* \(no current step\)')
         self.assertRegex(self.sent[0], r' build \[#6\].* \(no current step\)')
 
-    @defer.inlineCallbacks
-    def test_command_status_bogus(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('status', args='bogus_builder', exp_UsageError=True)
+    async def test_command_status_bogus(self) -> None:
+        await self.do_test_command('status', args='bogus_builder', exp_UsageError=True)
 
     def sub_seconds(self, strings: list[str]) -> list[str]:
         # sometimes timing works out wrong, so just call it "n seconds"
         return [re.sub(r'\d seconds|a moment', 'N seconds', s) for s in strings]
 
-    @defer.inlineCallbacks
-    def test_command_last(self) -> InlineCallbacksType[None]:
-        yield self.setupSomeBuilds()
-        yield self.setup_multi_builders()
+    async def test_command_last(self) -> None:
+        await self.setupSomeBuilds()
+        await self.setup_multi_builders()
         # Also set the connectedness:
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.ConnectedWorker(id=113, masterid=13, workerid=2)
         ])
-        yield self.do_test_command('last')
+        await self.do_test_command('last')
         self.assertEqual(len(self.sent), 1)
         sent = self.sub_seconds(self.sent)
         self.assertIn('`builder1`: last build completed successfully (N seconds ago)', sent)
 
-    @defer.inlineCallbacks
-    def test_command_last_all(self) -> InlineCallbacksType[None]:
-        yield self.setupSomeBuilds()
-        yield self.do_test_command('last', args='all')
+    async def test_command_last_all(self) -> None:
+        await self.setupSomeBuilds()
+        await self.do_test_command('last', args='all')
         self.assertEqual(len(self.sent), 1)
         sent = self.sub_seconds(self.sent)
         self.assertIn('`builder1`: last build completed successfully (N seconds ago)', sent[0])
         self.assertIn('`builder2`: no builds run since last restart', sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_last_builder_bogus(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('last', args="BOGUS", exp_UsageError=True)
+    async def test_command_last_builder_bogus(self) -> None:
+        await self.do_test_command('last', args="BOGUS", exp_UsageError=True)
 
-    @defer.inlineCallbacks
-    def test_command_last_builder0(self) -> InlineCallbacksType[None]:
-        yield self.setupSomeBuilds()
-        yield self.do_test_command('last', args=self.BUILDER_NAMES[0])
+    async def test_command_last_builder0(self) -> None:
+        await self.setupSomeBuilds()
+        await self.do_test_command('last', args=self.BUILDER_NAMES[0])
         self.assertEqual(len(self.sent), 1)
         sent = self.sub_seconds(self.sent)
         self.assertIn('`builder1`: last build completed successfully (N seconds ago)', sent)
 
-    @defer.inlineCallbacks
-    def test_command_last_builder1(self) -> InlineCallbacksType[None]:
-        yield self.setupSomeBuilds()
-        yield self.do_test_command('last', args=self.BUILDER_NAMES[1])
+    async def test_command_last_builder1(self) -> None:
+        await self.setupSomeBuilds()
+        await self.do_test_command('last', args=self.BUILDER_NAMES[1])
         self.assertEqual(len(self.sent), 1)
         self.assertIn('`builder2`: no builds run since last restart', self.sent)
 
-    @defer.inlineCallbacks
-    def test_command_watch(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('watch', exp_UsageError=True)
+    async def test_command_watch(self) -> None:
+        await self.do_test_command('watch', exp_UsageError=True)
 
-    @defer.inlineCallbacks
-    def test_command_watch_builder0_no_builds(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('watch', args=self.BUILDER_NAMES[0])
+    async def test_command_watch_builder0_no_builds(self) -> None:
+        await self.do_test_command('watch', args=self.BUILDER_NAMES[0])
         self.assertEqual(len(self.sent), 1)
         self.assertIn('There are no currently running builds.', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_watch_builder0(self) -> InlineCallbacksType[None]:
-        yield self.setupSomeBuilds()
-        yield self.do_test_command('watch', args=self.BUILDER_NAMES[0])
+    async def test_command_watch_builder0(self) -> None:
+        await self.setupSomeBuilds()
+        await self.do_test_command('watch', args=self.BUILDER_NAMES[0])
         self.assertEqual(len(self.sent), 2)
         self.assertIn(
             'Watching build [#3](http://localhost:8080/#/builders/23/builds/3) of '
@@ -582,14 +530,13 @@ class TestContact(ContactMixin, unittest.TestCase):
             self.sent,
         )
 
-    @defer.inlineCallbacks
-    def test_command_watch_builder0_get_notifications(self) -> InlineCallbacksType[None]:
+    async def test_command_watch_builder0_get_notifications(self) -> None:
         # (continue from the prior test)
         self.bot.tags = None
-        yield self.test_command_watch_builder0()
+        await self.test_command_watch_builder0()
         del self.sent[:]
 
-        yield self.sendBuildFinishedMessage(16)
+        await self.sendBuildFinishedMessage(16)
         self.assertEqual(len(self.sent), 1)
         self.assertIn(
             "Build [#6](http://localhost:8080/#/builders/23/builds/6) of "
@@ -597,10 +544,9 @@ class TestContact(ContactMixin, unittest.TestCase):
             self.sent,
         )
 
-    @defer.inlineCallbacks
-    def test_command_watch_builder1(self) -> InlineCallbacksType[None]:
-        yield self.setupSomeBuilds()
-        yield self.do_test_command('watch', args=self.BUILDER_NAMES[0])
+    async def test_command_watch_builder1(self) -> None:
+        await self.setupSomeBuilds()
+        await self.do_test_command('watch', args=self.BUILDER_NAMES[0])
         self.assertEqual(len(self.sent), 2)
         self.assertIn(
             'Watching build [#3](http://localhost:8080/#/builders/23/builds/3) of '
@@ -613,10 +559,9 @@ class TestContact(ContactMixin, unittest.TestCase):
             self.sent,
         )
 
-    @defer.inlineCallbacks
-    def sendBuildFinishedMessage(self, buildid: int, results: int = 0) -> InlineCallbacksType[None]:
-        self.master.db.builds.finishBuild(buildid=buildid, results=SUCCESS)
-        build = yield self.master.data.get(('builds', buildid))
+    async def sendBuildFinishedMessage(self, buildid: int, results: int = 0) -> None:
+        await self.master.db.builds.finishBuild(buildid=buildid, results=SUCCESS)
+        build = await self.master.data.get(('builds', buildid))
         self.master.mq.callConsumer(
             ('builds', str(buildid), 'complete'),
             {
@@ -634,49 +579,41 @@ class TestContact(ContactMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_command_stop(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('stop', exp_UsageError=True)
+    async def test_command_stop(self) -> None:
+        await self.do_test_command('stop', exp_UsageError=True)
 
-    @defer.inlineCallbacks
-    def test_command_stop_bogus_builder(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command(
+    async def test_command_stop_bogus_builder(self) -> None:
+        await self.do_test_command(
             'stop', args="build BOGUS 'i have a reason'", exp_UsageError=True
         )
 
-    @defer.inlineCallbacks
-    def test_command_stop_builder0_no_builds(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('stop', args=f"build {self.BUILDER_NAMES[0]} 'i have a reason'")
+    async def test_command_stop_builder0_no_builds(self) -> None:
+        await self.do_test_command('stop', args=f"build {self.BUILDER_NAMES[0]} 'i have a reason'")
         self.assertEqual(len(self.sent), 1)
         self.assertIn('no build is', self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_stop_builder0_1_builds(self) -> InlineCallbacksType[None]:
-        yield self.setupSomeBuilds()
-        yield self.do_test_command('stop', args=f"build {self.BUILDER_NAMES[0]} 'i have a reason'")
+    async def test_command_stop_builder0_1_builds(self) -> None:
+        await self.setupSomeBuilds()
+        await self.do_test_command('stop', args=f"build {self.BUILDER_NAMES[0]} 'i have a reason'")
         self.assertEqual(len(self.sent), 2)
         self.assertRegex(self.sent[0], r'Build \[#[36]\].* of `builder1` interrupted')
         self.assertRegex(self.sent[1], r'Build \[#[63]\].* of `builder1` interrupted')
 
-    @defer.inlineCallbacks
-    def test_command_force_no_args(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('force', exp_UsageError=True)
+    async def test_command_force_no_args(self) -> None:
+        await self.do_test_command('force', exp_UsageError=True)
 
-    @defer.inlineCallbacks
-    def test_command_force_wrong_first_arg(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('force', args='notbuild', exp_UsageError=True)
+    async def test_command_force_wrong_first_arg(self) -> None:
+        await self.do_test_command('force', args='notbuild', exp_UsageError=True)
 
-    @defer.inlineCallbacks
-    def test_command_force_build_no_args(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('force', args='build', exp_UsageError=True)
+    async def test_command_force_build_no_args(self) -> None:
+        await self.do_test_command('force', args='build', exp_UsageError=True)
 
     # TODO: missing tests for:
     #   - bad args
     #   - arg validation failure (self.master.config.validation)
 
-    @defer.inlineCallbacks
-    def test_command_force(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command(
+    async def test_command_force(self) -> None:
+        await self.do_test_command(
             'force',
             args=(
                 'build --branch BRANCH1 --revision REV1 --props=PROP1=VALUE1 '
@@ -684,68 +621,61 @@ class TestContact(ContactMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_handleMessage_short_command(self) -> InlineCallbacksType[None]:
+    async def test_handleMessage_short_command(self) -> None:
         self.contact.command_TESTY = mock.Mock()  # type: ignore[attr-defined]
-        yield self.contact.handleMessage('testy')
+        await self.contact.handleMessage('testy')
 
         self.contact.command_TESTY.assert_called_with('')  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_handleMessage_long_command(self) -> InlineCallbacksType[None]:
+    async def test_handleMessage_long_command(self) -> None:
         self.contact.command_TESTY = mock.Mock()  # type: ignore[attr-defined]
-        yield self.contact.handleMessage('testy   westy boo')
+        await self.contact.handleMessage('testy   westy boo')
 
         self.contact.command_TESTY.assert_called_with('westy boo')  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_handleMessage_excited(self) -> InlineCallbacksType[None]:
+    async def test_handleMessage_excited(self) -> None:
         self.patch_send()
-        yield self.contact.handleMessage('hi!')
+        await self.contact.handleMessage('hi!')
 
         self.assertEqual(len(self.sent), 1)  # who cares what it says..
 
-    @defer.inlineCallbacks
-    def test_handleMessage_exception(self) -> InlineCallbacksType[None]:
+    async def test_handleMessage_exception(self) -> None:
         self.patch_send()
 
         def command_TESTY(msg: str) -> None:
             raise RuntimeError("FAIL")
 
         self.contact.command_TESTY = command_TESTY  # type: ignore[attr-defined]
-        yield self.contact.handleMessage('testy boom')
+        await self.contact.handleMessage('testy boom')
 
         self.assertEqual(self.sent, ["Something bad happened (see logs)"])
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
 
-    @defer.inlineCallbacks
-    def test_handleMessage_UsageError(self) -> InlineCallbacksType[None]:
+    async def test_handleMessage_UsageError(self) -> None:
         self.patch_send()
 
         def command_TESTY(msg: str) -> None:
             raise words.UsageError("oh noes")
 
         self.contact.command_TESTY = command_TESTY  # type: ignore[attr-defined]
-        yield self.contact.handleMessage('testy boom')
+        await self.contact.handleMessage('testy boom')
 
         self.assertEqual(self.sent, ["oh noes"])
 
-    @defer.inlineCallbacks
-    def test_unclosed_quote(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('list', args='args\'', exp_UsageError=True)
-        yield self.do_test_command('status', args='args\'', exp_UsageError=True)
-        yield self.do_test_command('notify', args='args\'', exp_UsageError=True)
-        yield self.do_test_command('watch', args='args\'', exp_UsageError=True)
-        yield self.do_test_command('force', args='args\'', exp_UsageError=True)
-        yield self.do_test_command('stop', args='args\'', exp_UsageError=True)
-        yield self.do_test_command('last', args='args\'', exp_UsageError=True)
-        yield self.do_test_command('help', args='args\'', exp_UsageError=True)
+    async def test_unclosed_quote(self) -> None:
+        await self.do_test_command('list', args='args\'', exp_UsageError=True)
+        await self.do_test_command('status', args='args\'', exp_UsageError=True)
+        await self.do_test_command('notify', args='args\'', exp_UsageError=True)
+        await self.do_test_command('watch', args='args\'', exp_UsageError=True)
+        await self.do_test_command('force', args='args\'', exp_UsageError=True)
+        await self.do_test_command('stop', args='args\'', exp_UsageError=True)
+        await self.do_test_command('last', args='args\'', exp_UsageError=True)
+        await self.do_test_command('help', args='args\'', exp_UsageError=True)
 
-    @defer.inlineCallbacks
-    def test_buildStarted(self) -> InlineCallbacksType[None]:
-        yield self.setupSomeBuilds()
+    async def test_buildStarted(self) -> None:
+        await self.setupSomeBuilds()
         self.patch_send()
-        build = yield self.master.data.get(('builds', 13))
+        build = await self.master.data.get(('builds', 13))
 
         self.bot.tags = None
         self.contact.channel.notify_for = lambda _: True
@@ -833,24 +763,22 @@ class TestContact(ContactMixin, unittest.TestCase):
         self.contact.access_denied()
         self.assertIn("not pass", self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_bot_loadState(self) -> InlineCallbacksType[None]:
-        boid = yield self.bot._get_object_id()
-        yield self.master.db.insert_test_data([
+    async def test_bot_loadState(self) -> None:
+        boid = await self.bot._get_object_id()
+        await self.master.db.insert_test_data([
             fakedb.ObjectState(
                 objectid=boid, name='notify_events', value_json='[["#channel1", ["warnings"]]]'
             ),
         ])
-        yield self.bot.loadState()
+        await self.bot.loadState()
         self.assertEqual(self.bot.channels['#channel1'].notify_events, {'warnings'})
 
-    @defer.inlineCallbacks
-    def test_buildFinished_status_string_only(self) -> InlineCallbacksType[None]:
+    async def test_buildFinished_status_string_only(self) -> None:
         """Test that buildFinished works when only status_string is set"""
-        yield self.setupSomeBuilds()
+        await self.setupSomeBuilds()
         self.patch_send()
 
-        build = yield self.master.data.get(('builds', 13))
+        build = await self.master.data.get(('builds', 13))
         build['results'] = FAILURE
         build['status_string'] = 'failing tests in worker'
         build['state_string'] = None
@@ -859,7 +787,7 @@ class TestContact(ContactMixin, unittest.TestCase):
         self.contact.channel.notify_for = lambda _: True
         self.contact.useRevisions = False  # type: ignore[attr-defined]
 
-        yield self.contact.channel.buildFinished(build, watched=True)
+        await self.contact.channel.buildFinished(build, watched=True)
 
         self.assertEqual(
             self.sent[0],
@@ -867,13 +795,12 @@ class TestContact(ContactMixin, unittest.TestCase):
             "`builder1` failed: failing tests in worker",
         )
 
-    @defer.inlineCallbacks
-    def test_buildFinished_status_string_fallback(self) -> InlineCallbacksType[None]:
+    async def test_buildFinished_status_string_fallback(self) -> None:
         """Test that buildFinished uses state_string when status_string is None"""
-        yield self.setupSomeBuilds()
+        await self.setupSomeBuilds()
         self.patch_send()
 
-        build = yield self.master.data.get(('builds', 13))
+        build = await self.master.data.get(('builds', 13))
         build['results'] = FAILURE
         build['status_string'] = None
         build['state_string'] = 'failed due to test errors'
@@ -882,7 +809,7 @@ class TestContact(ContactMixin, unittest.TestCase):
         self.contact.channel.notify_for = lambda _: True
         self.contact.useRevisions = False  # type: ignore[attr-defined]
 
-        yield self.contact.channel.buildFinished(build, watched=True)
+        await self.contact.channel.buildFinished(build, watched=True)
 
         self.assertEqual(
             self.sent[0],
@@ -890,13 +817,12 @@ class TestContact(ContactMixin, unittest.TestCase):
             "`builder1` failed: failed due to test errors",
         )
 
-    @defer.inlineCallbacks
-    def test_buildFinished_no_status_strings(self) -> InlineCallbacksType[None]:
+    async def test_buildFinished_no_status_strings(self) -> None:
         """Test that buildFinished works when both status_string and state_string are None"""
-        yield self.setupSomeBuilds()
+        await self.setupSomeBuilds()
         self.patch_send()
 
-        build = yield self.master.data.get(('builds', 13))
+        build = await self.master.data.get(('builds', 13))
         build['results'] = FAILURE
         build['status_string'] = None
         build['state_string'] = None
@@ -905,7 +831,7 @@ class TestContact(ContactMixin, unittest.TestCase):
         self.contact.channel.notify_for = lambda _: True
         self.contact.useRevisions = False  # type: ignore[attr-defined]
 
-        yield self.contact.channel.buildFinished(build, watched=True)
+        await self.contact.channel.buildFinished(build, watched=True)
 
         self.assertEqual(
             self.sent[0],

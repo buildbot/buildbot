@@ -332,7 +332,7 @@ class BuildbotTestCiTrigger(BuildbotTestCiReadConfigMixin, CompositeStepMixin, T
 
         return (scheduler_name, new_build_props)
 
-    def createTriggerProperties(self, props: Any) -> Any:
+    def createTriggerProperties(self, props: Any) -> Properties:
         return props
 
     def getSchedulersAndProperties(self) -> list[Any]:

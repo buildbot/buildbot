@@ -15,9 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process.properties import Properties
@@ -25,24 +22,20 @@ from buildbot.process.properties import Property
 from buildbot.test.fake.fakebuild import FakeBuild
 from buildbot.util.git_credential import GitCredentialInputRenderer
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestGitCredentialInputRenderer(unittest.TestCase):
     def setUp(self) -> None:
         self.props = Properties()
         self.build = FakeBuild(props=self.props)
 
-    @defer.inlineCallbacks
-    def test_render(self) -> InlineCallbacksType[None]:
+    async def test_render(self) -> None:
         self.props.setProperty("password", "property_password", "test")
         renderer = GitCredentialInputRenderer(
             username="user",
             password=Property("password"),
             url="https://example.com/repo.git",
         )
-        rendered = yield self.build.render(renderer)
+        rendered = await self.build.render(renderer)
         self.assertEqual(
             rendered,
             "url=https://example.com/repo.git\nusername=user\npassword=property_password\n",

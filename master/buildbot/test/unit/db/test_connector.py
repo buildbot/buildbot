@@ -16,7 +16,6 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
 from unittest import mock
 
 from twisted.internet import defer
@@ -27,72 +26,75 @@ from buildbot.db import connector
 from buildbot.db import exceptions
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
-
-if TYPE_CHECKING:
-    from twisted.internet.defer import Deferred
-
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.test.util import db
+from buildbot.test.util import logging
 
 
-class TestDBConnector(TestReactorMixin, unittest.TestCase):
+class TestDBConnector(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
     """
     Basic tests of the DBConnector class - all start with an empty DB
     """
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
-        self.master = yield fakemaster.make_master(
+        self.master = await fakemaster.make_master(
             self, wantDb=True, auto_upgrade=False, check_version=False
         )
         self.master.config = MasterConfig()
+        assert self.master.db.configured_db_config is not None
         self.db_url = self.master.db.configured_db_config.db_url
-        yield self.master.db._shutdown()
+        await self.master.db._shutdown()
         self.db = connector.DBConnector(os.path.abspath('basedir'))
-        yield self.db.set_master(self.master)
+        await self.db.set_master(self.master)  # type: ignore[arg-type]
 
-        @defer.inlineCallbacks
-        def cleanup() -> InlineCallbacksType[None]:
+        async def cleanup() -> None:
             if self.db.pool is not None:
-                yield self.db.pool.stop()
+                await self.db.pool.stop()
 
         self.addCleanup(cleanup)
 
-    @defer.inlineCallbacks
-    def startService(self, check_version: bool = False) -> InlineCallbacksType[None]:
+    async def startService(self, check_version: bool = False) -> None:
         self.master.config.db.db_url = self.db_url
-        yield self.db.setup(check_version=check_version)
-        yield self.db.startService()
-        yield self.db.reconfigServiceWithBuildbotConfig(self.master.config)
+        await self.db.setup(check_version=check_version)
+        await self.db.startService()
+        await self.db.reconfigServiceWithBuildbotConfig(self.master.config)
 
     # tests
-    @defer.inlineCallbacks
-    def test_doCleanup_service(self) -> InlineCallbacksType[None]:
-        yield self.startService()
+    async def test_doCleanup_service(self) -> None:
+        await self.startService()
 
         self.assertTrue(self.db.cleanup_timer.running)
+
+    async def test_setup_check_version_newer(self) -> None:
+        self.setUpLogging()
+        db_url = 'sqlite:///' + os.path.abspath(self.mktemp())
+        self.db_url = db_url
+        db.create_database_from_newer_version(db_url)
+        newest = self.db.model.alembic_get_scripts().get_current_head()
+        with self.assertRaisesRegex(exceptions.DatabaseNotReadyError, f'(?s)999.*{newest}'):
+            await self.startService(check_version=True)
+        self.assertLogged('999')
+        self.assertNotLogged('upgrade-master')
 
     def test_doCleanup_unconfigured(self) -> None:
         self.db.changes.pruneChanges = mock.Mock(return_value=defer.succeed(None))  # type: ignore[method-assign]
         self.db._doCleanup()
         self.assertFalse(self.db.changes.pruneChanges.called)
 
-    @defer.inlineCallbacks
-    def test_doCleanup_configured(self) -> InlineCallbacksType[None]:
+    async def test_doCleanup_configured(self) -> None:
         self.db.changes.pruneChanges = mock.Mock(return_value=defer.succeed(None))  # type: ignore[method-assign]
-        yield self.startService()
+        await self.startService()
 
         self.db._doCleanup()
         self.assertTrue(self.db.changes.pruneChanges.called)
 
-    @defer.inlineCallbacks
-    def test_setup_check_version_bad(self) -> InlineCallbacksType[None]:
+    async def test_setup_check_version_bad(self) -> None:
         if self.db_url == 'sqlite://':
             raise unittest.SkipTest('sqlite in-memory model is always upgraded at connection')
         with self.assertRaises(exceptions.DatabaseNotReadyError):
-            yield self.startService(check_version=True)
+            await self.startService(check_version=True)
 
-    def test_setup_check_version_good(self) -> Deferred[None]:
+    async def test_setup_check_version_good(self) -> None:
         self.db.model.is_current = lambda: defer.succeed(True)  # type: ignore[method-assign]
-        return self.startService(check_version=True)
+        await self.startService(check_version=True)

@@ -15,12 +15,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest.mock import patch
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.secrets.providers.vault_hvac import HashiCorpVaultKvSecretProvider
@@ -28,11 +26,6 @@ from buildbot.secrets.providers.vault_hvac import VaultAuthenticatorApprole
 from buildbot.secrets.providers.vault_hvac import VaultAuthenticatorToken
 from buildbot.test.util import interfaces
 from buildbot.test.util.config import ConfigErrorsMixin
-
-if TYPE_CHECKING:
-    from collections.abc import Generator
-
-    from buildbot.util.twisted import InlineCallbacksType
 
 try:
     import hvac
@@ -212,12 +205,11 @@ class TestSecretInHashiCorpVaultKvSecretProvider(ConfigErrorsMixin, unittest.Tes
         value = self.provider.thd_hvac_wrap_read("some/path")
         self.assertEqual(value['data']['data']['key'], "value")
 
-    # for some reason, errors regarding generator function were thrown
     @patch("hvac.Client", side_effect=mock_vault)
-    def test_thd_hvac_wrap_read_unauthorized(self, mock_vault: Any) -> Generator[Any, None, None]:
+    def test_thd_hvac_wrap_read_unauthorized(self, mock_vault: Any) -> None:
         self.provider.client.token = None
         with self.assertRaises(hvac.exceptions.Unauthorized):
-            yield self.provider.thd_hvac_wrap_read("some/path")
+            self.provider.thd_hvac_wrap_read("some/path")
 
     def test_thd_hvac_get_reauthorize(self) -> None:
         """
@@ -227,33 +219,28 @@ class TestSecretInHashiCorpVaultKvSecretProvider(ConfigErrorsMixin, unittest.Tes
         value = self.provider.thd_hvac_get("some/path")
         self.assertEqual(value['data']['data']['key'], "value")
 
-    @defer.inlineCallbacks
-    def test_get_v1(self) -> InlineCallbacksType[None]:
+    async def test_get_v1(self) -> None:
         self.provider.api_version = 1
         self.provider.client.token = "mockToken"
-        value = yield self.provider.get("some/path|key")
+        value = await self.provider.get("some/path|key")
         self.assertEqual(value, "value")
 
-    @defer.inlineCallbacks
-    def test_get_v2(self) -> InlineCallbacksType[None]:
+    async def test_get_v2(self) -> None:
         self.provider.client.token = "mockToken"
-        value = yield self.provider.get("some/path|key")
+        value = await self.provider.get("some/path|key")
         self.assertEqual(value, "value")
 
-    @defer.inlineCallbacks
-    def test_get_fail_no_key(self) -> InlineCallbacksType[None]:
+    async def test_get_fail_no_key(self) -> None:
         self.provider.client.token = "mockToken"
         with self.assertRaises(KeyError):
-            yield self.provider.get("some/path")
+            await self.provider.get("some/path")
 
-    @defer.inlineCallbacks
-    def test_get_fail_wrong_key(self) -> InlineCallbacksType[None]:
+    async def test_get_fail_wrong_key(self) -> None:
         self.provider.client.token = "mockToken"
         with self.assertRaises(KeyError):
-            yield self.provider.get("some/path|wrong_key")
+            await self.provider.get("some/path|wrong_key")
 
-    @defer.inlineCallbacks
-    def test_get_fail_multiple_separators(self) -> InlineCallbacksType[None]:
+    async def test_get_fail_multiple_separators(self) -> None:
         self.provider.client.token = "mockToken"
         with self.assertRaises(KeyError):
-            yield self.provider.get("some/path|unescaped|key")
+            await self.provider.get("some/path|unescaped|key")

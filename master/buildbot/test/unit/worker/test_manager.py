@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from unittest import mock
 
 from twisted.internet import defer
@@ -28,9 +27,6 @@ from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.util import service
 from buildbot.worker import manager as workermanager
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 @implementer(interfaces.IWorker)
@@ -55,29 +51,27 @@ class FakeWorker2(FakeWorker):
 
 
 class TestWorkerManager(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantData=True)
+        self.master = await fakemaster.make_master(self, wantMq=True, wantData=True)
         self.master.mq = self.master.mq
-        self.workers = workermanager.WorkerManager(self.master)
-        yield self.workers.setServiceParent(self.master)
+        self.workers = workermanager.WorkerManager(self.master)  # type: ignore[arg-type]
+        await self.workers.setServiceParent(self.master)
         # workers expect a botmaster as well as a manager.
-        self.master.botmaster.disownServiceParent()
+        await self.master.botmaster.disownServiceParent()
         self.botmaster = botmaster.BotMaster()
-        self.master.botmaster = self.botmaster
-        yield self.master.botmaster.setServiceParent(self.master)
+        self.master.botmaster = self.botmaster  # type: ignore[assignment]
+        await self.master.botmaster.setServiceParent(self.master)
 
         self.new_config = mock.Mock()
-        yield self.workers.startService()
+        await self.workers.startService()
         self.addCleanup(self.workers.stopService)
 
-    @defer.inlineCallbacks
-    def test_reconfigServiceWorkers_add_remove(self) -> InlineCallbacksType[None]:
+    async def test_reconfigServiceWorkers_add_remove(self) -> None:
         worker = FakeWorker('worker1')
         self.new_config.workers = [worker]
 
-        yield self.workers.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.workers.reconfigServiceWithBuildbotConfig(self.new_config)
 
         self.assertIdentical(worker.parent, self.workers)
         self.assertEqual(self.workers.workers, {'worker1': worker})
@@ -85,48 +79,45 @@ class TestWorkerManager(TestReactorMixin, unittest.TestCase):
         self.new_config.workers = []
 
         self.assertEqual(worker.running, True)
-        yield self.workers.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.workers.reconfigServiceWithBuildbotConfig(self.new_config)
 
         self.assertEqual(worker.running, False)
 
-    @defer.inlineCallbacks
-    def test_reconfigServiceWorkers_reconfig(self) -> InlineCallbacksType[None]:
+    async def test_reconfigServiceWorkers_reconfig(self) -> None:
         worker = FakeWorker('worker1')
-        yield worker.setServiceParent(self.workers)
-        worker.parent = self.master
+        await worker.setServiceParent(self.workers)
+        worker.parent = self.master  # type: ignore[assignment]
         worker.manager = self.workers  # type: ignore[attr-defined]
         worker.botmaster = self.master.botmaster  # type: ignore[attr-defined]
 
         worker_new = FakeWorker('worker1')
         self.new_config.workers = [worker_new]
 
-        yield self.workers.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.workers.reconfigServiceWithBuildbotConfig(self.new_config)
 
         # worker was not replaced..
         self.assertIdentical(self.workers.workers['worker1'], worker)
 
-    @defer.inlineCallbacks
-    def test_reconfigServiceWorkers_class_changes(self) -> InlineCallbacksType[None]:
+    async def test_reconfigServiceWorkers_class_changes(self) -> None:
         worker = FakeWorker('worker1')
-        yield worker.setServiceParent(self.workers)
+        await worker.setServiceParent(self.workers)
 
         worker_new = FakeWorker2('worker1')
         self.new_config.workers = [worker_new]
 
-        yield self.workers.reconfigServiceWithBuildbotConfig(self.new_config)
+        await self.workers.reconfigServiceWithBuildbotConfig(self.new_config)
 
         # worker *was* replaced (different class)
         self.assertIdentical(self.workers.workers['worker1'], worker_new)
 
-    @defer.inlineCallbacks
-    def test_newConnection_remoteGetWorkerInfo_failure(self) -> InlineCallbacksType[None]:
+    async def test_newConnection_remoteGetWorkerInfo_failure(self) -> None:
         class Error(RuntimeError):
             pass
 
         conn = mock.Mock()
         conn.remoteGetWorkerInfo = mock.Mock(return_value=defer.fail(Error()))
         with self.assertRaises(Error):
-            yield self.workers.newConnection(conn, "worker")
+            await self.workers.newConnection(conn, "worker")
 
     async def test_newConnection_arbitrates_connection_accepted_meanwhile(
         self,

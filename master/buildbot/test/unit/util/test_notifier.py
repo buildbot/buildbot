@@ -21,16 +21,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
 from twisted.python.failure import Failure
 from twisted.trial import unittest
 
 from buildbot.util import Notifier
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestException(Exception):
@@ -56,8 +50,7 @@ class Tests(unittest.TestCase):
         n.notify(object())
         # Does not raise.
 
-    @defer.inlineCallbacks
-    def test_notify_multiple_waiters(self) -> InlineCallbacksType[None]:
+    async def test_notify_multiple_waiters(self) -> None:
         """
         If there all multiple waiters, `Notifier.notify` fires all
         the deferreds with the same value.
@@ -67,11 +60,10 @@ class Tests(unittest.TestCase):
         ds = [n.wait(), n.wait()]
         n.notify(value)
 
-        self.assertEqual((yield ds[0]), value)
-        self.assertEqual((yield ds[1]), value)
+        self.assertEqual(await ds[0], value)
+        self.assertEqual(await ds[1], value)
 
-    @defer.inlineCallbacks
-    def test_new_waiters_not_notified(self) -> InlineCallbacksType[None]:
+    async def test_new_waiters_not_notified(self) -> None:
         """
         If a new waiter is added while notifying, it won't be
         notified until the next notification.
@@ -88,12 +80,11 @@ class Tests(unittest.TestCase):
         self.assertNoResult(box[0])
         n.notify(value)
         self.assertEqual(
-            (yield box[0]),
+            await box[0],
             value,
         )
 
-    @defer.inlineCallbacks
-    def test_notify_failure(self) -> InlineCallbacksType[None]:
+    async def test_notify_failure(self) -> None:
         """
         If a failure is passed to `Notifier.notify` then the waiters
         are errback'd.
@@ -102,7 +93,7 @@ class Tests(unittest.TestCase):
         d = n.wait()
         n.notify(Failure(TestException()))
         with self.assertRaises(TestException):
-            yield d
+            await d
 
     def test_nonzero_waiters(self) -> None:
         """

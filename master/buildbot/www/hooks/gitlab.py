@@ -284,6 +284,10 @@ class GitLabHandler(BaseHookHandler):
             )
         else:
             changes = []
+        project = bytes2unicode(request.args.get(b'project', [b''])[0])
+        if project:
+            for change in changes:
+                change['project'] = project
         if changes:
             log.msg(f"Received {len(changes)} changes from {event_type!r} gitlab event")
         return (changes, 'git')

@@ -97,4 +97,12 @@ Authentication
 
         This method is called after a successful authentication to get additional information about the user from the oauth2 provider.
 
+    .. py:method:: createSessionFromToken(self, token)
+
+        :param token: the decoded response of ``tokenUri``, a :py:class:`dict` with an ``access_token`` key
+        :returns: the ``requests.Session`` passed to :py:meth:`getUserInfoFromOAuthClient`
+
+        By default, the session sends the access token in the ``Authorization: Bearer`` header.
+        Override this method if the provider expects the token elsewhere, and set ``verify`` to ``self.ssl_verify`` on the returned session.
+
 .. _requests: https://requests.readthedocs.io/en/master/

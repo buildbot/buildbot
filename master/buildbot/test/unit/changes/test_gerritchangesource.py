@@ -23,7 +23,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.changes import gerritchangesource
@@ -36,11 +35,12 @@ from buildbot.test.runprocess import MasterRunProcessMixin
 from buildbot.test.util import changesource
 from buildbot.test.util.state import StateTestMixin
 from buildbot.util import datetime2epoch
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 
 class TestGerritHelpers(unittest.TestCase):
@@ -106,31 +106,28 @@ class TestGerritChangeSource(
     TestReactorMixin,
     unittest.TestCase,
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_master_run_process()
         self._got_events: list[dict[str, Any]] = []
-        yield self.setUpChangeSource()
+        await self.setUpChangeSource()
 
-    @defer.inlineCallbacks
-    def create_gerrit(
+    async def create_gerrit(
         self, host: str, user: str, *args: Any, **kwargs: Any
-    ) -> InlineCallbacksType[gerritchangesource.GerritChangeSource]:
+    ) -> gerritchangesource.GerritChangeSource:
         http_url = kwargs.get("http_url", None)
         if http_url:
-            self._http = yield fakehttpclientservice.HTTPClientService.getService(
+            self._http = await fakehttpclientservice.HTTPClientService.getService(
                 self.master, self, http_url + "/a", auth=kwargs.pop("expected_auth", None)
             )
         s = gerritchangesource.GerritChangeSource(host, user, *args, **kwargs)
-        yield self.attachChangeSource(s)
+        await self.attachChangeSource(s)
         return s
 
-    @defer.inlineCallbacks
-    def create_gerrit_synchronized(
+    async def create_gerrit_synchronized(
         self, host: str, user: str, *args: Any, **kwargs: Any
-    ) -> InlineCallbacksType[Any]:
-        s = yield self.create_gerrit(host, user, *args, **kwargs)
+    ) -> Any:
+        s = await self.create_gerrit(host, user, *args, **kwargs)
         s._is_synchronized = True
         return s
 
@@ -152,17 +149,15 @@ class TestGerritChangeSource(
 
     # tests
 
-    @defer.inlineCallbacks
-    def test_describe(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit('somehost', 'someuser')
+    async def test_describe(self) -> None:
+        s = await self.create_gerrit('somehost', 'someuser')
         self.assertSubstring("GerritChangeSource", s.describe())
 
-    @defer.inlineCallbacks
-    def test_name(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit('somehost', 'someuser')
+    async def test_name(self) -> None:
+        s = await self.create_gerrit('somehost', 'someuser')
         self.assertEqual("GerritChangeSource:someuser@somehost:29418", s.name)
 
-        s = yield self.create_gerrit('somehost', 'someuser', name="MyName")
+        s = await self.create_gerrit('somehost', 'someuser', name="MyName")
         self.assertEqual("MyName", s.name)
 
     patchset_created_event = {
@@ -228,17 +223,15 @@ class TestGerritChangeSource(
         'when_timestamp': None,
     }
 
-    @defer.inlineCallbacks
-    def test_line_received_patchset_created(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit_synchronized('somehost', 'someuser')
-        yield s._line_received_stream(json.dumps(self.patchset_created_event))
+    async def test_line_received_patchset_created(self) -> None:
+        s = await self.create_gerrit_synchronized('somehost', 'someuser')
+        await s._line_received_stream(json.dumps(self.patchset_created_event))
 
         self.assert_changes([self.expected_change_patchset_created], ignore_keys=['properties'])
 
-    @defer.inlineCallbacks
-    def test_line_received_patchset_created_props(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit_synchronized('somehost', 'someuser')
-        yield s._line_received_stream(json.dumps(self.patchset_created_event))
+    async def test_line_received_patchset_created_props(self) -> None:
+        s = await self.create_gerrit_synchronized('somehost', 'someuser')
+        await s._line_received_stream(json.dumps(self.patchset_created_event))
 
         change = copy.deepcopy(self.expected_change_patchset_created)
         change['properties'] = {  # type: ignore[assignment]
@@ -339,19 +332,17 @@ class TestGerritChangeSource(
         'when_timestamp': None,
     }
 
-    @defer.inlineCallbacks
-    def test_line_received_comment_added(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit_synchronized(
+    async def test_line_received_comment_added(self) -> None:
+        s = await self.create_gerrit_synchronized(
             'somehost', 'someuser', handled_events=["comment-added"]
         )
-        yield s._line_received_stream(json.dumps(self.comment_added_event))
+        await s._line_received_stream(json.dumps(self.comment_added_event))
 
         self.assert_changes([self.expected_change_comment_added], ignore_keys=['properties'])
 
-    @defer.inlineCallbacks
-    def test_line_received_ref_updated(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit_synchronized('somehost', 'someuser')
-        yield s._line_received_stream(
+    async def test_line_received_ref_updated(self) -> None:
+        s = await self.create_gerrit_synchronized('somehost', 'someuser')
+        await s._line_received_stream(
             json.dumps({
                 'type': 'ref-updated',
                 'submitter': {
@@ -400,10 +391,9 @@ class TestGerritChangeSource(
             },
         )
 
-    @defer.inlineCallbacks
-    def test_line_received_ref_updated_for_change(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit_synchronized('somehost', 'someuser')
-        yield s._line_received_stream(
+    async def test_line_received_ref_updated_for_change(self) -> None:
+        s = await self.create_gerrit_synchronized('somehost', 'someuser')
+        await s._line_received_stream(
             json.dumps({
                 'type': 'ref-updated',
                 'submitter': {
@@ -422,24 +412,27 @@ class TestGerritChangeSource(
         )
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
-    @defer.inlineCallbacks
-    def test_duplicate_non_source_events_not_ignored(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit_synchronized(
+    async def test_duplicate_non_source_events_not_ignored(self) -> None:
+        s = await self.create_gerrit_synchronized(
             'somehost',
             'someuser',
-            handled_events=['patchset-created', 'ref-updated', 'change-merged', 'comment-added'],
+            handled_events=[
+                'patchset-created',
+                'ref-updated',
+                'change-merged',
+                'comment-added',
+            ],
         )
-        yield s._line_received_stream(json.dumps(self.comment_added_event))
+        await s._line_received_stream(json.dumps(self.comment_added_event))
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
 
-        yield s._line_received_stream(json.dumps(self.comment_added_event))
+        await s._line_received_stream(json.dumps(self.comment_added_event))
         self.assertEqual(len(self.master.data.updates.changesAdded), 2)
 
-    @defer.inlineCallbacks
-    def test_malformed_events_ignored(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit_synchronized('somehost', 'someuser')
+    async def test_malformed_events_ignored(self) -> None:
+        s = await self.create_gerrit_synchronized('somehost', 'someuser')
         # "change" not in event
-        yield s._line_received_stream(
+        await s._line_received_stream(
             json.dumps({
                 "type": "patchset-created",
                 "patchSet": {"revision": 'abcdef', "number": '12'},
@@ -449,7 +442,7 @@ class TestGerritChangeSource(
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
         # "patchSet" not in event
-        yield s._line_received_stream(
+        await s._line_received_stream(
             json.dumps({
                 "type": "patchset-created",
                 "change": {
@@ -480,27 +473,24 @@ class TestGerritChangeSource(
         'eventCreatedOn': 1614528683,
     }
 
-    @defer.inlineCallbacks
-    def test_handled_events_filter_true(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit_synchronized(
+    async def test_handled_events_filter_true(self) -> None:
+        s = await self.create_gerrit_synchronized(
             'somehost', 'some_choosy_user', handled_events=["change-merged"]
         )
-        yield s._line_received_stream(json.dumps(self.change_merged_event))
+        await s._line_received_stream(json.dumps(self.change_merged_event))
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         c = self.master.data.updates.changesAdded[0]
         self.assertEqual(c["category"], "change-merged")
         self.assertEqual(c["branch"], "br")
 
-    @defer.inlineCallbacks
-    def test_handled_events_filter_false(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit_synchronized('somehost', 'some_choosy_user')
-        yield s._line_received_stream(json.dumps(self.change_merged_event))
+    async def test_handled_events_filter_false(self) -> None:
+        s = await self.create_gerrit_synchronized('somehost', 'some_choosy_user')
+        await s._line_received_stream(json.dumps(self.change_merged_event))
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
-    @defer.inlineCallbacks
-    def test_custom_handler(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit_synchronized(
+    async def test_custom_handler(self) -> None:
+        s = await self.create_gerrit_synchronized(
             'somehost', 'some_choosy_user', handled_events=["change-merged"]
         )
 
@@ -514,7 +504,7 @@ class TestGerritChangeSource(
 
         # Patches class to not bother with the inheritance
         s.eventReceived_change_merged = types.MethodType(custom_handler, s)
-        yield s._line_received_stream(json.dumps(self.change_merged_event))
+        await s._line_received_stream(json.dumps(self.change_merged_event))
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         c = self.master.data.updates.changesAdded[0]
@@ -535,14 +525,13 @@ class TestGerritChangeSource(
         "stream-events",
     ]
 
-    @defer.inlineCallbacks
-    def test_activate(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit("somehost", "someuser", debug=True)
+    async def test_activate(self) -> None:
+        s = await self.create_gerrit("somehost", "someuser", debug=True)
 
         self.reactor.expect_spawn("ssh", self.somehost_someuser_ssh_args)  # type: ignore[arg-type]
 
-        yield self.startChangeSource()
-        s.activate()
+        await self.startChangeSource()
+        await s.activate()
 
         self.reactor.process_send_stderr(0, b"test stderr\n")
         self.reactor.process_send_stdout(0, b'{"type":"dropped-output", "eventCreatedOn": 123}\n')
@@ -550,16 +539,15 @@ class TestGerritChangeSource(
         self.reactor.expect_process_signalProcess(0, "KILL")
         d = self.stopChangeSource()
         self.reactor.process_done(0, None)  # type: ignore[arg-type]
-        yield d
+        await d
 
-    @defer.inlineCallbacks
-    def test_failure_backoff(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit("somehost", "someuser", debug=True)
+    async def test_failure_backoff(self) -> None:
+        s = await self.create_gerrit("somehost", "someuser", debug=True)
 
         self.reactor.expect_spawn("ssh", self.somehost_someuser_ssh_args)  # type: ignore[arg-type]
 
-        yield self.startChangeSource()
-        s.activate()
+        await self.startChangeSource()
+        await s.activate()
 
         pid = 0
         self.reactor.process_done(pid, None)  # type: ignore[arg-type]
@@ -580,7 +568,7 @@ class TestGerritChangeSource(
             pid += 1
             self.reactor.advance(0.05)
 
-        yield self.stopChangeSource()
+        await self.stopChangeSource()
 
     def _build_messages_to_bytes(self, timestamps: Iterable[float]) -> bytes:
         messages = [
@@ -607,14 +595,11 @@ class TestGerritChangeSource(
         ("has_ts_in_db", True),
         ("has_no_ts_in_db", False),
     ])
-    @defer.inlineCallbacks
-    def test_poll_after_broken_connection(
-        self, name: str, has_ts_in_db: bool
-    ) -> InlineCallbacksType[None]:
+    async def test_poll_after_broken_connection(self, name: str, has_ts_in_db: bool) -> None:
         self._set_time_to(2021, 1, 2, 3, 4, 5)
         start_time = self.reactor.seconds()
 
-        s = yield self.create_gerrit(
+        s = await self.create_gerrit(
             "somehost",
             "someuser",
             expected_auth=("user", "pass"),
@@ -625,7 +610,7 @@ class TestGerritChangeSource(
 
         if has_ts_in_db:
             # Cannot use set_fake_state because the timestamp has already been retrieved
-            s._last_event_ts = start_time - 124
+            s._last_event_ts = start_time - 124  # type: ignore[assignment]
             first_time_str = "2021-01-02 03:02:01"
         else:
             first_time_str = "2021-01-02 03:04:05"
@@ -644,8 +629,8 @@ class TestGerritChangeSource(
             processing_delay_s=1,
         )
 
-        yield self.startChangeSource()
-        s.activate()
+        await self.startChangeSource()
+        await s.activate()
 
         # Poll after timeout
         self._http.expect(
@@ -703,10 +688,10 @@ class TestGerritChangeSource(
 
         d = self.stopChangeSource()
         self.reactor.process_done(1, None)  # type: ignore[arg-type]
-        yield d
+        await d
 
-        yield self.assert_state(s._oid, last_event_ts=start_time + 42)
-        yield self.assert_state(
+        await self.assert_state(s._oid, last_event_ts=start_time + 42)
+        await self.assert_state(
             s._oid, last_event_hashes=['f075e0927cab81dabee661a5aa3c65d502103a71']
         )
 
@@ -718,12 +703,11 @@ class TestGerritChangeSource(
             {'eventCreatedOn': start_time + 42, 'type': 'patchset-created'},
         ])
 
-    @defer.inlineCallbacks
-    def test_poll_after_broken_connection_with_message_before(self) -> InlineCallbacksType[None]:
+    async def test_poll_after_broken_connection_with_message_before(self) -> None:
         self._set_time_to(2021, 1, 2, 3, 4, 5)
         start_time = self.reactor.seconds()
 
-        s = yield self.create_gerrit(
+        s = await self.create_gerrit(
             "somehost",
             "someuser",
             expected_auth=("user", "pass"),
@@ -745,8 +729,8 @@ class TestGerritChangeSource(
             content=b"",
         )
 
-        yield self.startChangeSource()
-        s.activate()
+        await self.startChangeSource()
+        await s.activate()
 
         self.reactor.advance(2)
 
@@ -831,10 +815,10 @@ class TestGerritChangeSource(
 
         d = self.stopChangeSource()
         self.reactor.process_done(1, None)  # type: ignore[arg-type]
-        yield d
+        await d
 
-        yield self.assert_state(s._oid, last_event_ts=start_time + 42)
-        yield self.assert_state(
+        await self.assert_state(s._oid, last_event_ts=start_time + 42)
+        await self.assert_state(
             s._oid, last_event_hashes=["f075e0927cab81dabee661a5aa3c65d502103a71"]
         )
         self.assert_events_received([
@@ -844,12 +828,11 @@ class TestGerritChangeSource(
             {'eventCreatedOn': start_time + 42, 'type': 'patchset-created'},
         ])
 
-    @defer.inlineCallbacks
-    def test_poll_after_working_connection_but_no_messages(self) -> InlineCallbacksType[None]:
+    async def test_poll_after_working_connection_but_no_messages(self) -> None:
         self._set_time_to(2021, 1, 2, 3, 4, 5)
         start_time = self.reactor.seconds()
 
-        s = yield self.create_gerrit(
+        s = await self.create_gerrit(
             "somehost",
             "someuser",
             expected_auth=("user", "pass"),
@@ -871,8 +854,8 @@ class TestGerritChangeSource(
             content=b"",
         )
 
-        yield self.startChangeSource()
-        s.activate()
+        await self.startChangeSource()
+        await s.activate()
 
         self.reactor.advance(2)
 
@@ -944,9 +927,9 @@ class TestGerritChangeSource(
 
         d = self.stopChangeSource()
         self.reactor.process_done(0, None)  # type: ignore[arg-type]
-        yield d
+        await d
 
-        yield self.assert_state(s._oid, last_event_ts=start_time + 257)
+        await self.assert_state(s._oid, last_event_ts=start_time + 257)
         self.assert_events_received([
             {'eventCreatedOn': start_time + 1, 'type': 'patchset-created'},
             {'eventCreatedOn': start_time + 2, 'type': 'patchset-created'},
@@ -987,9 +970,8 @@ class TestGerritChangeSource(
 
     query_files_failure = b'{"type":"stats","rowCount":0}'
 
-    @defer.inlineCallbacks
-    def test_getFiles(self) -> InlineCallbacksType[None]:
-        s = yield self.create_gerrit_synchronized('host', 'user', gerritport=2222)
+    async def test_getFiles(self) -> None:
+        s = await self.create_gerrit_synchronized('host', 'user', gerritport=2222)
         exp_argv = [
             "ssh",
             "-o",
@@ -1015,16 +997,15 @@ class TestGerritChangeSource(
             ExpectMasterShell(exp_argv).stdout(self.query_files_failure),
         )
 
-        res = yield s.getFiles(1000, 13)
+        res = await s.getFiles(1000, 13)
         self.assertEqual(set(res), {'/COMMIT_MSG', 'file1', 'file2'})
 
-        res = yield s.getFiles(1000, 13)
+        res = await s.getFiles(1000, 13)
         self.assertEqual(res, ['unknown'])
 
         self.assert_all_commands_ran()
 
-    @defer.inlineCallbacks
-    def test_getFilesFromEvent(self) -> InlineCallbacksType[None]:
+    async def test_getFilesFromEvent(self) -> None:
         self.expect_commands(
             ExpectMasterShell([
                 "ssh",
@@ -1047,11 +1028,11 @@ class TestGerritChangeSource(
             ]).stdout(self.query_files_success)
         )
 
-        s = yield self.create_gerrit_synchronized(
+        s = await self.create_gerrit_synchronized(
             'host', 'user', get_files=True, handled_events=["change-merged"]
         )
 
-        yield s._line_received_stream(json.dumps(self.change_merged_event))
+        await s._line_received_stream(json.dumps(self.change_merged_event))
         c = self.master.data.updates.changesAdded[0]
         self.assertEqual(set(c['files']), {'/COMMIT_MSG', 'file1', 'file2'})
 
@@ -1067,17 +1048,15 @@ class TestGerritEventLogPoller(
     EVENT_FORMATTED = '2016-11-16 13:23:19'
     OBJECTID = 1234
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpChangeSource()
-        yield self.master.startService()
+        await self.setUpChangeSource()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
-    @defer.inlineCallbacks
-    def newChangeSource(self, **kwargs: Any) -> InlineCallbacksType[None]:
+    async def newChangeSource(self, **kwargs: Any) -> None:
         auth = kwargs.pop('auth', ('log', 'pass'))
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master, self, 'gerrit', auth=auth
         )
         self.changesource = gerritchangesource.GerritEventLogPoller(
@@ -1088,33 +1067,30 @@ class TestGerritEventLogPoller(
             **kwargs,
         )
 
-    @defer.inlineCallbacks
-    def startChangeSource(self) -> InlineCallbacksType[None]:
-        yield self.changesource.setServiceParent(self.master)
-        yield self.attachChangeSource(self.changesource)
+    @async_to_deferred
+    async def startChangeSource(self) -> None:
+        await self.changesource.setServiceParent(self.master)
+        await self.attachChangeSource(self.changesource)
 
-    @defer.inlineCallbacks
-    def test_describe(self) -> InlineCallbacksType[None]:
+    async def test_describe(self) -> None:
         # describe is not used yet in buildbot nine, but it can still be useful in the future, so
         # lets implement and test it
-        yield self.newChangeSource()
+        await self.newChangeSource()
         self.assertSubstring('GerritEventLogPoller', self.changesource.describe())
 
-    @defer.inlineCallbacks
-    def test_name(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource()
+    async def test_name(self) -> None:
+        await self.newChangeSource()
         self.assertEqual('GerritEventLogPoller:gerrit', self.changesource.name)
 
-    @defer.inlineCallbacks
-    def test_poller_uses_correct_signature(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def test_poller_uses_correct_signature(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.Object(
                 id=self.OBJECTID,
                 name='GerritEventLogPoller:gerrit',
                 class_name='GerritEventLogPoller',
             )
         ])
-        yield self.newChangeSource()
+        await self.newChangeSource()
 
         self._http.expect(
             method='get',
@@ -1123,25 +1099,22 @@ class TestGerritEventLogPoller(
             content=b"",
         )
 
-        yield self.startChangeSource()
+        await self.startChangeSource()
 
-        d = self.changesource._poller()
+        self.changesource._poller()
         self.reactor.advance(0)
-        yield d
 
-        d = self.changesource.disownServiceParent()
-        yield d
+        await self.changesource.disownServiceParent()
 
-    @defer.inlineCallbacks
-    def test_lineReceived_patchset_created(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def test_lineReceived_patchset_created(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.Object(
                 id=self.OBJECTID,
                 name='GerritEventLogPoller:gerrit',
                 class_name='GerritEventLogPoller',
             )
         ])
-        yield self.newChangeSource(get_files=True)
+        await self.newChangeSource(get_files=True)
         thirty_days_ago = datetime.datetime.fromtimestamp(
             self.reactor.seconds(), datetime.timezone.utc
         ) - datetime.timedelta(days=30)
@@ -1174,8 +1147,8 @@ class TestGerritEventLogPoller(
             content=self.change_revision_resp,
         )
 
-        yield self.startChangeSource()
-        yield self.changesource._connector.poll()
+        await self.startChangeSource()
+        await self.changesource._connector.poll()
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
 
@@ -1185,7 +1158,7 @@ class TestGerritEventLogPoller(
             if k in ('files', 'properties'):
                 continue
             self.assertEqual(expected_change[k], v)
-        yield self.assert_state(self.OBJECTID, last_event_ts=self.EVENT_TIMESTAMP)
+        await self.assert_state(self.OBJECTID, last_event_ts=self.EVENT_TIMESTAMP)
 
         self.assertEqual(set(c['files']), {'/COMMIT_MSG', 'file1'})
 
@@ -1219,8 +1192,8 @@ class TestGerritEventLogPoller(
             content=self.change_revision_resp,
         )
 
-        yield self.changesource._connector.poll()
-        yield self.assert_state(self.OBJECTID, last_event_ts=self.EVENT_TIMESTAMP + 1)
+        await self.changesource._connector.poll()
+        await self.assert_state(self.OBJECTID, last_event_ts=self.EVENT_TIMESTAMP + 1)
 
     change_revision_dict = {
         '/COMMIT_MSG': {'status': 'A', 'lines_inserted': 9, 'size_delta': 1, 'size': 1},
@@ -1228,10 +1201,9 @@ class TestGerritEventLogPoller(
     }
     change_revision_resp = b')]}\n' + json.dumps(change_revision_dict).encode('utf8')
 
-    @defer.inlineCallbacks
-    def test_getFiles(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource(get_files=True)
-        yield self.startChangeSource()
+    async def test_getFiles(self) -> None:
+        await self.newChangeSource(get_files=True)
+        await self.startChangeSource()
 
         self._http.expect(
             method='get',
@@ -1239,13 +1211,12 @@ class TestGerritEventLogPoller(
             content=self.change_revision_resp,
         )
 
-        files = yield self.changesource.getFiles(100, 1)
+        files = await self.changesource.getFiles(100, 1)
         self.assertEqual(set(files), {'/COMMIT_MSG', 'file1'})
 
-    @defer.inlineCallbacks
-    def test_getFiles_handle_error(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource(get_files=True)
-        yield self.startChangeSource()
+    async def test_getFiles_handle_error(self) -> None:
+        await self.newChangeSource(get_files=True)
+        await self.startChangeSource()
 
         self._http.expect(
             method='get',
@@ -1253,7 +1224,7 @@ class TestGerritEventLogPoller(
             content=b')]}\n',  # more than one line expected
         )
 
-        files = yield self.changesource.getFiles(100, 1)
+        files = await self.changesource.getFiles(100, 1)
         self.assertEqual(files, [])
         self.assertEqual(len(self.flushLoggedErrors()), 1)
 

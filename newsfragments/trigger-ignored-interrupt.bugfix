@@ -1,0 +1,1 @@
+Fixed the :bb:step:`Trigger` step ignoring an interrupt received before it triggers its builds, for example while waiting for a lock, and a worker connection lost after an interrupt.

@@ -23,7 +23,6 @@ import time
 from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot import config
@@ -44,7 +43,7 @@ from buildbot.test.steps import TestBuildStepMixin
 from buildbot.test.util import config as configmixin
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 
 class TestShellCommandExecution(
@@ -329,8 +328,7 @@ class SetPropertyFromCommand(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.expect_property("b", 2)
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_run_extract_fn_cmdfail(self) -> InlineCallbacksType[None]:
+    async def test_run_extract_fn_cmdfail(self) -> None:
         called = False
 
         def extract_fn(rc: int, stdout: str, stderr: str) -> dict[str, int]:
@@ -343,12 +341,11 @@ class SetPropertyFromCommand(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.expect_outcome(result=FAILURE, state_string="'cmd' (failure)")
         self.expect_no_property("a")
         self.expect_no_property("b")
-        yield self.run_step()
+        await self.run_step()
         self.assertFalse(called)
         self.assertNotIn('property changes', self.get_nth_step(0).logs)
 
-    @defer.inlineCallbacks
-    def test_run_extract_fn_cmdfail_empty(self) -> InlineCallbacksType[None]:
+    async def test_run_extract_fn_cmdfail_empty(self) -> None:
         called = False
 
         def extract_fn(rc: int, stdout: str, stderr: str) -> dict[str, int]:
@@ -359,12 +356,11 @@ class SetPropertyFromCommand(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.setup_step(shell.SetPropertyFromCommand(extract_fn=extract_fn, command="cmd"))
         self.expect_commands(ExpectShell(workdir='wkdir', command="cmd").exit(3))
         self.expect_outcome(result=FAILURE, state_string="'cmd' (failure)")
-        yield self.run_step()
+        await self.run_step()
         self.assertFalse(called)
         self.assertNotIn('property changes', self.get_nth_step(0).logs)
 
-    @defer.inlineCallbacks
-    def test_run_extract_fn_cancelled(self) -> InlineCallbacksType[None]:
+    async def test_run_extract_fn_cancelled(self) -> None:
         called = False
 
         def extract_fn(rc: int, stdout: str, stderr: str) -> dict[str, int]:
@@ -379,12 +375,11 @@ class SetPropertyFromCommand(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.expect_outcome(result=CANCELLED)
         self.expect_no_property("a")
         self.interrupt_nth_remote_command(0)
-        yield self.run_step()
+        await self.run_step()
         self.assertFalse(called)
         self.assertNotIn('property changes', self.get_nth_step(0).logs)
 
-    @defer.inlineCallbacks
-    def test_run_extract_fn_exception(self) -> InlineCallbacksType[None]:
+    async def test_run_extract_fn_exception(self) -> None:
         def extract_fn(rc: int, stdout: str, stderr: str) -> None:
             raise RuntimeError("oh noes")
 
@@ -392,7 +387,7 @@ class SetPropertyFromCommand(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.expect_commands(ExpectShell(workdir='wkdir', command="cmd").exit(0))
         # note that extract_fn *is* called anyway, but returns no properties
         self.expect_outcome(result=EXCEPTION, state_string="'cmd' (exception)")
-        yield self.run_step()
+        await self.run_step()
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
 
     def test_error_both_set(self) -> None:
@@ -524,6 +519,32 @@ class PerlModuleTest(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
         )
         self.expect_outcome(result=FAILURE, state_string='20 tests 17 passed 3 failed (failure)')
         return self.run_step()
+
+    async def test_command_failed_without_test_results(self) -> None:
+        self.setup_step(shell.PerlModuleTest())
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=["prove", "--lib", "lib", "-r", "t"])
+            .stderr('prove: command not found\n')
+            .exit(127)
+        )
+        self.expect_outcome(result=FAILURE, state_string='test (failure)')
+        await self.run_step()
+
+    async def test_command_failed_after_successful_tests(self) -> None:
+        self.setup_step(shell.PerlModuleTest(command="cmd", warningPattern='^OHNOES'))
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command="cmd")
+            .stdout(
+                textwrap.dedent("""\
+                    OHNOES 1
+                    All tests successful.
+                    Files=10, Tests=20,  0 wallclock secs ...
+                    Result: PASS""")
+            )
+            .exit(2)
+        )
+        self.expect_outcome(result=FAILURE, state_string='20 tests 20 passed 1 warnings (failure)')
+        await self.run_step()
 
 
 class Configure(TestBuildStepMixin, TestReactorMixin, unittest.TestCase):
@@ -789,8 +810,7 @@ class WarningCountingShellCommand(
             """)
         return self.do_test_suppressions(step, supps_file, stdout, 2, exp_warning_log)
 
-    @defer.inlineCallbacks
-    def test_suppressions_warningExtractor_exc(self) -> InlineCallbacksType[None]:
+    async def test_suppressions_warningExtractor_exc(self) -> None:
         def warningExtractor(
             step: shell.WarningCountingShellCommand, line: str, match: re.Match[str]
         ) -> None:
@@ -802,7 +822,7 @@ class WarningCountingShellCommand(
         # need at least one supp to trigger warningExtractor
         supps_file = 'x:y'
         stdout = "abc.c:99: warning: seen 1"
-        yield self.do_test_suppressions(step, supps_file, stdout, exp_exception=True)
+        await self.do_test_suppressions(step, supps_file, stdout, exp_exception=True)
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
 
     def test_suppressions_addSuppression(self) -> defer.Deferred[None]:
@@ -855,6 +875,40 @@ class WarningCountingShellCommand(
             abc.c:200: warning: seen 2
             """)
         return self.do_test_suppressions(step, None, stdout, 2, exp_warning_log)
+
+    async def test_suppressions_open_ended_line_range(self) -> None:
+        def warningExtractor(
+            step: shell.WarningCountingShellCommand, line: str, match: re.Match[str]
+        ) -> tuple[str, str | None, str]:
+            file, lineNo, text = line.split(':', 2)
+            return file, lineNo or None, text
+
+        supps = (
+            ("abc.c", ".*", 100, None),
+            ("def.c", ".*", None, 22),
+        )
+        step = shell.WarningCountingShellCommand(
+            command=['make'],
+            suppressionList=supps,
+            warningExtractor=warningExtractor,
+        )
+        stdout = textwrap.dedent("""\
+            abc.c:99: warning: seen 1
+            abc.c:100: warning: unseen
+            abc.c:200: warning: unseen
+            abc.c:: warning: seen 2
+            def.c:1: warning: unseen
+            def.c:22: warning: unseen
+            def.c:23: warning: seen 3
+            def.c:: warning: seen 4
+            """)
+        exp_warning_log = textwrap.dedent("""\
+            abc.c:99: warning: seen 1
+            abc.c:: warning: seen 2
+            def.c:23: warning: seen 3
+            def.c:: warning: seen 4
+            """)
+        await self.do_test_suppressions(step, None, stdout, 4, exp_warning_log)
 
     def test_suppressions_suppressionsRenderableParameter(self) -> defer.Deferred[None]:
         def warningExtractor(

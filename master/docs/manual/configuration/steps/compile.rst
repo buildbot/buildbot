@@ -56,6 +56,7 @@ The ``suppressionList=`` argument can be specified as a list of four-tuples as a
 The tuple should be ``[ FILE-RE, WARNING-RE, START, END ]``.
 If ``FILE-RE`` is ``None``, then the suppression applies to any file.
 ``START`` and ``END`` can be specified as in suppression file, or ``None``.
+If only one of them is ``None``, then the line number range has no limit on that side.
 
 The default warningPattern regexp only matches the warning text, so line numbers and file names are ignored.
 To enable line number and file name matching, provide a different regexp and provide a function (callable) as the argument of ``warningExtractor=``.

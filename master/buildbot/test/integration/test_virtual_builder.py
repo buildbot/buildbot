@@ -16,22 +16,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
-
 from buildbot.test.util.integration import RunMasterBase
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 # This integration test creates a master and worker environment,
 # with one builder and a shellcommand step
 # meant to be a template for integration steps
 class ShellMaster(RunMasterBase):
-    @defer.inlineCallbacks
-    def setup_config(self) -> InlineCallbacksType[None]:
+    async def setup_config(self) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -55,14 +47,13 @@ class ShellMaster(RunMasterBase):
                 factory=f,
             )
         ]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def test_shell(self) -> InlineCallbacksType[None]:
-        yield self.setup_config()
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+    async def test_shell(self) -> None:
+        await self.setup_config()
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
-        builders = yield self.master.data.get(("builders",))
+        builders = await self.master.data.get(("builders",))
         self.assertEqual(len(builders), 2)
         self.assertEqual(
             builders[1],

@@ -16,7 +16,6 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
@@ -30,9 +29,6 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import dirs
 from buildbot.test.util import misc
 from buildbot.test.util import www
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 def mkconfig(**kwargs: Any) -> dict[str, Any]:
@@ -58,8 +54,7 @@ class TestCreateMaster(misc.StdoutAssertionsMixin, unittest.TestCase):
 
     # tests
 
-    @defer.inlineCallbacks
-    def do_test_createMaster(self, config: dict[str, Any]) -> InlineCallbacksType[None]:
+    async def do_test_createMaster(self, config: dict[str, Any]) -> None:
         # mock out everything that createMaster calls, then check that
         # they are called, in order
         functions = ['makeBasedir', 'makeTAC', 'makeSampleConfig', 'createDB']
@@ -70,22 +65,20 @@ class TestCreateMaster(misc.StdoutAssertionsMixin, unittest.TestCase):
             repl.side_effect = lambda config, fn=fn: calls.append(fn)
             self.patch(create_master, fn, repl)
         repls['createDB'].side_effect = lambda config: calls.append(fn) or defer.succeed(None)  # type: ignore[func-returns-value]
-        rc = yield create_master.createMaster(config)
+        rc = await create_master.createMaster(config)
 
         self.assertEqual(rc, 0)
         self.assertEqual(calls, functions)
         for repl in repls.values():
             repl.assert_called_with(config)
 
-    @defer.inlineCallbacks
-    def test_createMaster_quiet(self) -> InlineCallbacksType[None]:
-        yield self.do_test_createMaster(mkconfig(quiet=True))
+    async def test_createMaster_quiet(self) -> None:
+        await self.do_test_createMaster(mkconfig(quiet=True))
 
         self.assertWasQuiet()
 
-    @defer.inlineCallbacks
-    def test_createMaster_loud(self) -> InlineCallbacksType[None]:
-        yield self.do_test_createMaster(mkconfig(quiet=False))
+    async def test_createMaster_loud(self) -> None:
+        await self.do_test_createMaster(mkconfig(quiet=False))
 
         self.assertInStdout('buildmaster configured in')
 
@@ -227,13 +220,12 @@ class TestCreateMasterFunctions(
             self.assertIn("XXYYZZ", f.read())
         self.assertWasQuiet()
 
-    @defer.inlineCallbacks
-    def test_createDB(self) -> InlineCallbacksType[None]:
+    async def test_createDB(self) -> None:
         setup = mock.Mock(side_effect=lambda **kwargs: defer.succeed(None))
         self.patch(connector.DBConnector, 'setup', setup)
         upgrade = mock.Mock(side_effect=lambda **kwargs: defer.succeed(None))
         self.patch(model.Model, 'upgrade', upgrade)
-        yield create_master.createDB(mkconfig(basedir='test', quiet=True))
+        await create_master.createDB(mkconfig(basedir='test', quiet=True))
         setup.asset_called_with(check_version=False, verbose=False)
         upgrade.assert_called_with()
         self.assertWasQuiet()

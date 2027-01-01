@@ -21,8 +21,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 from unittest.case import SkipTest
 
-from twisted.internet import defer
-
 from buildbot.config import BuilderConfig
 from buildbot.plugins import schedulers
 from buildbot.plugins import steps
@@ -34,7 +32,6 @@ from buildbot.worker.upcloud import UpcloudLatentWorker
 if TYPE_CHECKING:
     from buildbot.interfaces import IBuildStepFactory
     from buildbot.process.buildstep import BuildStep
-    from buildbot.util.twisted import InlineCallbacksType
 
 # This integration test creates a master and upcloud worker environment. You
 # need to have upcloud account for this to work. Running this will cost money.
@@ -57,12 +54,11 @@ class UpcloudMaster(RunMasterBase):
                 " is set to valid upcloud credentials "
             )
 
-    @defer.inlineCallbacks
-    def test_trigger(self) -> InlineCallbacksType[None]:
-        yield self.setup_master(masterConfig(num_concurrent=1), startWorker=False)
-        yield self.doForceBuild()
+    async def test_trigger(self) -> None:
+        await self.setup_master(masterConfig(num_concurrent=1), startWorker=False)
+        await self.doForceBuild()
 
-        builds = yield self.master.data.get(("builds",))
+        builds = await self.master.data.get(("builds",))
         # if there are some retry, there will be more builds
         self.assertEqual(len(builds), 1 + NUM_CONCURRENT)
         for b in builds:

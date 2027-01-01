@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.db import test_result_sets
@@ -27,7 +26,7 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from buildbot.test.fakedb.row import Row
 
 
 class Tests(TestReactorMixin, unittest.TestCase):
@@ -49,7 +48,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
         fakedb.Step(id=142, number=242, name='step242', buildid=40),
     ]
 
-    common_test_result_set_data = [
+    common_test_result_set_data: list[Row] = [
         fakedb.TestResultSet(
             id=91,
             builderid=88,
@@ -76,16 +75,14 @@ class Tests(TestReactorMixin, unittest.TestCase):
         ),
     ]
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.db = self.master.db
 
-    @defer.inlineCallbacks
-    def test_add_set_get_set(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data)
-        set_id = yield self.db.test_result_sets.addTestResultSet(
+    async def test_add_set_get_set(self) -> None:
+        await self.db.insert_test_data(self.common_data)
+        set_id = await self.db.test_result_sets.addTestResultSet(
             builderid=88,
             buildid=30,
             stepid=131,
@@ -93,7 +90,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             category='cat',
             value_unit='ms',
         )
-        set_dict = yield self.db.test_result_sets.getTestResultSet(set_id)
+        set_dict = await self.db.test_result_sets.getTestResultSet(set_id)
         self.assertIsInstance(set_dict, test_result_sets.TestResultSetModel)
         self.assertEqual(
             set_dict,
@@ -111,9 +108,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_get_sets(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_get_sets(self) -> None:
+        await self.db.insert_test_data([
             *self.common_data,
             fakedb.TestResultSet(
                 id=91,
@@ -177,33 +173,32 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         ])
 
-        set_dicts = yield self.db.test_result_sets.getTestResultSets()
+        set_dicts = await self.db.test_result_sets.getTestResultSets()
         self.assertEqual([d.id for d in set_dicts], [91, 92, 93, 94, 95])
         for d in set_dicts:
             self.assertIsInstance(d, test_result_sets.TestResultSetModel)
 
-        set_dicts = yield self.db.test_result_sets.getTestResultSets(builderid=88)
+        set_dicts = await self.db.test_result_sets.getTestResultSets(builderid=88)
         self.assertEqual([d.id for d in set_dicts], [91, 93, 94, 95])
-        set_dicts = yield self.db.test_result_sets.getTestResultSets(builderid=89)
+        set_dicts = await self.db.test_result_sets.getTestResultSets(builderid=89)
         self.assertEqual([d.id for d in set_dicts], [92])
-        set_dicts = yield self.db.test_result_sets.getTestResultSets(builderid=88, buildid=30)
+        set_dicts = await self.db.test_result_sets.getTestResultSets(builderid=88, buildid=30)
         self.assertEqual([d.id for d in set_dicts], [91, 94, 95])
-        set_dicts = yield self.db.test_result_sets.getTestResultSets(builderid=88, buildid=31)
+        set_dicts = await self.db.test_result_sets.getTestResultSets(builderid=88, buildid=31)
         self.assertEqual([d.id for d in set_dicts], [93])
-        set_dicts = yield self.db.test_result_sets.getTestResultSets(builderid=88, stepid=131)
+        set_dicts = await self.db.test_result_sets.getTestResultSets(builderid=88, stepid=131)
         self.assertEqual([d.id for d in set_dicts], [91, 95])
-        set_dicts = yield self.db.test_result_sets.getTestResultSets(builderid=88, stepid=132)
+        set_dicts = await self.db.test_result_sets.getTestResultSets(builderid=88, stepid=132)
         self.assertEqual([d.id for d in set_dicts], [94])
-        set_dicts = yield self.db.test_result_sets.getTestResultSets(builderid=88, complete=True)
+        set_dicts = await self.db.test_result_sets.getTestResultSets(builderid=88, complete=True)
         self.assertEqual([d.id for d in set_dicts], [93, 94])
-        set_dicts = yield self.db.test_result_sets.getTestResultSets(builderid=88, complete=False)
+        set_dicts = await self.db.test_result_sets.getTestResultSets(builderid=88, complete=False)
         self.assertEqual([d.id for d in set_dicts], [91, 95])
 
-    @defer.inlineCallbacks
-    def test_get_set_from_data(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data + self.common_test_result_set_data)
+    async def test_get_set_from_data(self) -> None:
+        await self.db.insert_test_data(self.common_data + self.common_test_result_set_data)
 
-        set_dict = yield self.db.test_result_sets.getTestResultSet(91)
+        set_dict = await self.db.test_result_sets.getTestResultSet(91)
         self.assertEqual(
             set_dict,
             test_result_sets.TestResultSetModel(
@@ -220,16 +215,14 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_get_non_existing_set(self) -> InlineCallbacksType[None]:
-        set_dict = yield self.db.test_result_sets.getTestResultSet(91)
+    async def test_get_non_existing_set(self) -> None:
+        set_dict = await self.db.test_result_sets.getTestResultSet(91)
         self.assertEqual(set_dict, None)
 
-    @defer.inlineCallbacks
-    def test_complete_already_completed_set(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data + self.common_test_result_set_data)
+    async def test_complete_already_completed_set(self) -> None:
+        await self.db.insert_test_data(self.common_data + self.common_test_result_set_data)
         with self.assertRaises(test_result_sets.TestResultSetAlreadyCompleted):
-            yield self.db.test_result_sets.completeTestResultSet(92)
+            await self.db.test_result_sets.completeTestResultSet(92)
         self.flushLoggedErrors(test_result_sets.TestResultSetAlreadyCompleted)
 
     @async_to_deferred
@@ -297,13 +290,12 @@ class Tests(TestReactorMixin, unittest.TestCase):
         )
         self.assertEqual(sorted([set.id for set in sets]), [10000, 10010, 10020, 10021, 10040])
 
-    @defer.inlineCallbacks
-    def test_complete_set_with_test_counts(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data + self.common_test_result_set_data)
+    async def test_complete_set_with_test_counts(self) -> None:
+        await self.db.insert_test_data(self.common_data + self.common_test_result_set_data)
 
-        yield self.db.test_result_sets.completeTestResultSet(91, tests_passed=12, tests_failed=2)
+        await self.db.test_result_sets.completeTestResultSet(91, tests_passed=12, tests_failed=2)
 
-        set_dict = yield self.db.test_result_sets.getTestResultSet(91)
+        set_dict = await self.db.test_result_sets.getTestResultSet(91)
         self.assertEqual(
             set_dict,
             test_result_sets.TestResultSetModel(
@@ -320,13 +312,12 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_complete_set_without_test_counts(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.common_data + self.common_test_result_set_data)
+    async def test_complete_set_without_test_counts(self) -> None:
+        await self.db.insert_test_data(self.common_data + self.common_test_result_set_data)
 
-        yield self.db.test_result_sets.completeTestResultSet(91)
+        await self.db.test_result_sets.completeTestResultSet(91)
 
-        set_dict = yield self.db.test_result_sets.getTestResultSet(91)
+        set_dict = await self.db.test_result_sets.getTestResultSet(91)
         self.assertEqual(
             set_dict,
             test_result_sets.TestResultSetModel(

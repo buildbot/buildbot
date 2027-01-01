@@ -1,0 +1,1 @@
+Fixed the :bb:step:`Trigger` step with ``waitForFinish=True`` failing when a scheduler listed in ``unimportantSchedulerNames`` raises an error. The error is still logged on the step.

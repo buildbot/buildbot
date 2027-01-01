@@ -22,19 +22,18 @@ import sys
 from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.internet import threads
 from twisted.python import runtime
 
 from buildbot_worker import runprocess
 from buildbot_worker.commands import base
 from buildbot_worker.commands import utils
+from buildbot_worker.util.twisted import any_to_async
+from buildbot_worker.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from twisted.internet.defer import Deferred
     from twisted.python.failure import Failure
-
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
 
 class MakeDirectory(base.Command):
@@ -69,8 +68,8 @@ class RemoveDirectory(base.Command):
     def setup(self, args: dict[str, Any]) -> None:
         self.logEnviron = args.get('logEnviron', True)
 
-    @defer.inlineCallbacks
-    def start(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def start(self) -> None:
         args = self.args
         dirnames = args['paths']
 
@@ -80,7 +79,7 @@ class RemoveDirectory(base.Command):
 
         assert dirnames
         for path in dirnames:
-            res = yield self.removeSingleDir(path)
+            res = await any_to_async(self.removeSingleDir(path))
             # Even if single removal of single file/dir consider it as
             # failure of whole command, but continue removing other files
             # Send 'rc' to master to handle failure cases
@@ -106,13 +105,13 @@ class RemoveDirectory(base.Command):
 
         return d
 
-    @defer.inlineCallbacks
-    def _clobber(
+    @async_to_deferred
+    async def _clobber(
         self,
         dummy: int | None,
         path: str,
         chmodDone: bool = False,
-    ) -> InlineCallbacksType[int]:
+    ) -> int:
         command = ["rm", "-rf", path]
 
         c = runprocess.RunProcess(
@@ -132,16 +131,15 @@ class RemoveDirectory(base.Command):
         # sendRC=0 means the rm command will send stdout/stderr to the
         # master, but not the rc=0 when it finishes. That job is left to
         # _sendRC
-        rc = yield c.start()
+        rc = await c.start()
         # The rm -rf may fail if there is a left-over subdir with chmod 000
         # permissions. So if we get a failure, we attempt to chmod suitable
         # permissions and re-try the rm -rf.
         if not chmodDone:
-            rc = yield self._tryChmod(rc, path)
+            rc = await self._tryChmod(rc, path)
         return rc
 
-    @defer.inlineCallbacks
-    def _tryChmod(self, rc: int, path: str) -> InlineCallbacksType[int]:
+    async def _tryChmod(self, rc: int, path: str) -> int:
         assert isinstance(rc, int)
         if rc == 0:
             return 0
@@ -168,8 +166,8 @@ class RemoveDirectory(base.Command):
         )
 
         self.command = c
-        rc = yield c.start()
-        rc = yield self._clobber(rc, path, True)
+        rc = await c.start()
+        rc = await self._clobber(rc, path, True)
         return rc
 
 

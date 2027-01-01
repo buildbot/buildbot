@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import re
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
@@ -36,9 +35,6 @@ from buildbot.www import authz
 from buildbot.www import rest
 from buildbot.www.rest import JSONRPC_CODES
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class RestRootResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
     maxVersion = 2
@@ -46,57 +42,51 @@ class RestRootResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setup_test_reactor()
 
-    @defer.inlineCallbacks
-    def test_render(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(url='h:/a/b/')
-        rsrc = rest.RestRootResource(master)
+    async def test_render(self) -> None:
+        master = await self.make_master(url='h:/a/b/')
+        rsrc = rest.RestRootResource(master)  # type: ignore[arg-type]
 
-        rv = yield self.render_resource(rsrc, b'/')
+        rv = await self.render_resource(rsrc, b'/')
 
         self.assertIn(b'api_versions', rv)
 
-    @defer.inlineCallbacks
-    def test_versions(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(url='h:/a/b/')
-        rsrc = rest.RestRootResource(master)
+    async def test_versions(self) -> None:
+        master = await self.make_master(url='h:/a/b/')
+        rsrc = rest.RestRootResource(master)  # type: ignore[arg-type]
         versions = [unicode2bytes(f'v{v}') for v in range(2, self.maxVersion + 1)]
         versions = [unicode2bytes(v) for v in versions]
         versions.append(b'latest')
         self.assertEqual(sorted(rsrc.listNames()), sorted(versions))
 
-    @defer.inlineCallbacks
-    def test_versions_limited(self) -> InlineCallbacksType[None]:
-        master = yield self.make_master(url='h:/a/b/')
+    async def test_versions_limited(self) -> None:
+        master = await self.make_master(url='h:/a/b/')
         master.config.www['rest_minimum_version'] = 2
-        rsrc = rest.RestRootResource(master)
+        rsrc = rest.RestRootResource(master)  # type: ignore[arg-type]
         versions = [unicode2bytes(f'v{v}') for v in range(2, self.maxVersion + 1)]
         versions.append(b'latest')
         self.assertEqual(sorted(rsrc.listNames()), sorted(versions))
 
 
 class V2RootResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield self.make_master(url='http://server/path/')
+        self.master = await self.make_master(url='http://server/path/')
         self.master.data._scanModule(endpoint)
-        self.rsrc = rest.V2RootResource(self.master)
+        self.rsrc = rest.V2RootResource(self.master)  # type: ignore[arg-type]
         self.rsrc.reconfigResource(self.master.config)
 
     def assertSimpleError(self, message: str, responseCode: int) -> None:
         content = json.dumps({'error': message})
         self.assertRequest(content=unicode2bytes(content), responseCode=responseCode)
 
-    @defer.inlineCallbacks
-    def test_failure(self) -> InlineCallbacksType[None]:
+    async def test_failure(self) -> None:
         self.rsrc.renderRest = mock.Mock(return_value=defer.fail(RuntimeError('oh noes')))  # type: ignore[method-assign]
-        yield self.render_resource(self.rsrc, b'/')
+        await self.render_resource(self.rsrc, b'/')
         self.assertSimpleError('internal error - see logs', 500)
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
 
-    @defer.inlineCallbacks
-    def test_invalid_http_method(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/', method=b'PATCH')
+    async def test_invalid_http_method(self) -> None:
+        await self.render_resource(self.rsrc, b'/', method=b'PATCH')
         self.assertSimpleError('invalid HTTP method', 400)
 
     def do_check_origin_regexp(self, goods: list[str], bads: list[str]) -> None:
@@ -144,12 +134,11 @@ class V2RootResource(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
 
 
 class V2RootResource_CORS(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield self.make_master(url='h:/')
+        self.master = await self.make_master(url='h:/')
         self.master.data._scanModule(endpoint)
-        self.rsrc = rest.V2RootResource(self.master)
+        self.rsrc = rest.V2RootResource(self.master)  # type: ignore[arg-type]
         self.master.config.www['allowed_origins'] = [b'h://good']
         self.rsrc.reconfigResource(self.master.config)
 
@@ -178,51 +167,44 @@ class V2RootResource_CORS(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
         content_bytes = unicode2bytes(content_str)
         self.assertRequest(content=content_bytes, responseCode=400)
 
-    @defer.inlineCallbacks
-    def test_cors_no_origin(self) -> InlineCallbacksType[None]:
+    async def test_cors_no_origin(self) -> None:
         # if the browser doesn't send Origin, there's nothing we can do to
         # protect the user
-        yield self.render_resource(self.rsrc, b'/')
+        await self.render_resource(self.rsrc, b'/')
         self.assertOk(expectHeaders=False)
 
-    @defer.inlineCallbacks
-    def test_cors_origin_match(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/', origin=b'h://good')
+    async def test_cors_origin_match(self) -> None:
+        await self.render_resource(self.rsrc, b'/', origin=b'h://good')
         self.assertOk()
 
-    @defer.inlineCallbacks
-    def test_cors_origin_match_star(self) -> InlineCallbacksType[None]:
+    async def test_cors_origin_match_star(self) -> None:
         self.master.config.www['allowed_origins'] = ['*']
         self.rsrc.reconfigResource(self.master.config)
-        yield self.render_resource(self.rsrc, b'/', origin=b'h://good')
+        await self.render_resource(self.rsrc, b'/', origin=b'h://good')
         self.assertOk()
 
-    @defer.inlineCallbacks
-    def test_cors_origin_patterns(self) -> InlineCallbacksType[None]:
+    async def test_cors_origin_patterns(self) -> None:
         self.master.config.www['allowed_origins'] = ['h://*.good', 'hs://*.secure']
         self.rsrc.reconfigResource(self.master.config)
-        yield self.render_resource(self.rsrc, b'/', origin=b'h://foo.good')
+        await self.render_resource(self.rsrc, b'/', origin=b'h://foo.good')
         self.assertOk(origin=b'h://foo.good')
-        yield self.render_resource(self.rsrc, b'/', origin=b'hs://x.secure')
+        await self.render_resource(self.rsrc, b'/', origin=b'hs://x.secure')
         self.assertOk(origin=b'hs://x.secure')
-        yield self.render_resource(self.rsrc, b'/', origin=b'h://x.secure')
+        await self.render_resource(self.rsrc, b'/', origin=b'h://x.secure')
         self.assertNotOk('invalid origin')
 
-    @defer.inlineCallbacks
-    def test_cors_origin_mismatch(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/', origin=b'h://bad')
+    async def test_cors_origin_mismatch(self) -> None:
+        await self.render_resource(self.rsrc, b'/', origin=b'h://bad')
         self.assertNotOk('invalid origin')
 
-    @defer.inlineCallbacks
-    def test_cors_origin_mismatch_post(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/', method=b'POST', origin=b'h://bad')
+    async def test_cors_origin_mismatch_post(self) -> None:
+        await self.render_resource(self.rsrc, b'/', method=b'POST', origin=b'h://bad')
         content_str = json.dumps({'error': {'message': 'invalid origin'}})
         content_bytes = unicode2bytes(content_str)
         self.assertRequest(content=content_bytes, responseCode=400)
 
-    @defer.inlineCallbacks
-    def test_cors_origin_preflight_match_GET(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(
+    async def test_cors_origin_preflight_match_GET(self) -> None:
+        await self.render_resource(
             self.rsrc,
             b'/',
             method=b'OPTIONS',
@@ -231,9 +213,8 @@ class V2RootResource_CORS(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
         )
         self.assertOk(content=b'')
 
-    @defer.inlineCallbacks
-    def test_cors_origin_preflight_match_POST(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(
+    async def test_cors_origin_preflight_match_POST(self) -> None:
+        await self.render_resource(
             self.rsrc,
             b'/',
             method=b'OPTIONS',
@@ -242,9 +223,8 @@ class V2RootResource_CORS(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
         )
         self.assertOk(content=b'')
 
-    @defer.inlineCallbacks
-    def test_cors_origin_preflight_bad_method(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(
+    async def test_cors_origin_preflight_bad_method(self) -> None:
+        await self.render_resource(
             self.rsrc,
             b'/',
             method=b'OPTIONS',
@@ -253,9 +233,8 @@ class V2RootResource_CORS(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
         )
         self.assertNotOk(message='invalid method')
 
-    @defer.inlineCallbacks
-    def test_cors_origin_preflight_bad_origin(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(
+    async def test_cors_origin_preflight_bad_origin(self) -> None:
+        await self.render_resource(
             self.rsrc,
             b'/',
             method=b'OPTIONS',
@@ -266,13 +245,12 @@ class V2RootResource_CORS(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
 
 
 class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield self.make_master(url='h:/')
+        self.master = await self.make_master(url='h:/')
         self.master.config.www['debug'] = True
         self.master.data._scanModule(endpoint)
-        self.rsrc = rest.V2RootResource(self.master)
+        self.rsrc = rest.V2RootResource(self.master)  # type: ignore[arg-type]
         self.rsrc.reconfigResource(self.master.config)
 
         def allow(*args: Any, **kw: Any) -> None:
@@ -341,27 +319,24 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
         self.assertRegex(content['error'], message)
         self.assertEqual(responseCode, gotResponseCode)
 
-    @defer.inlineCallbacks
-    def test_not_found(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/not/found')
+    async def test_not_found(self) -> None:
+        await self.render_resource(self.rsrc, b'/not/found')
         self.assertRequest(
             contentJson={"error": 'Invalid path: not/found'},
             contentType=b'text/plain; charset=utf-8',
             responseCode=404,
         )
 
-    @defer.inlineCallbacks
-    def test_invalid_query(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?huh=1')
+    async def test_invalid_query(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?huh=1')
         self.assertRequest(
             contentJson={"error": "unrecognized query parameter 'huh'"},
             contentType=b'text/plain; charset=utf-8',
             responseCode=400,
         )
 
-    @defer.inlineCallbacks
-    def test_raw(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/rawtest')
+    async def test_raw(self) -> None:
+        await self.render_resource(self.rsrc, b'/rawtest')
         self.assertRequest(
             content=b"value",
             contentType=b'text/test; charset=utf-8',
@@ -369,8 +344,7 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             headers={b"content-disposition": [b'attachment; filename="test.txt"']},
         )
 
-    @defer.inlineCallbacks
-    def test_raw_filename_quoted(self) -> InlineCallbacksType[None]:
+    async def test_raw_filename_quoted(self) -> None:
         # step names may contain ',' or ';', which must not split the header value
         self.patch(
             endpoint.RawTestsEndpoint,
@@ -381,7 +355,7 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
                 "raw": "value",
             }),
         )
-        yield self.render_resource(self.rsrc, b'/rawtest')
+        await self.render_resource(self.rsrc, b'/rawtest')
         self.assertRequest(
             content=b"value",
             contentType=b'text/test; charset=utf-8',
@@ -393,10 +367,9 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             },
         )
 
-    @defer.inlineCallbacks
-    def test_api_head(self) -> InlineCallbacksType[None]:
-        get = yield self.render_resource(self.rsrc, b'/test', method=b'GET')
-        head = yield self.render_resource(self.rsrc, b'/test', method=b'HEAD')
+    async def test_api_head(self) -> None:
+        get = await self.render_resource(self.rsrc, b'/test', method=b'GET')
+        head = await self.render_resource(self.rsrc, b'/test', method=b'HEAD')
         self.assertEqual(head, b'')
         self.assertEqual(int(self.request.headers[b'content-length'][0]), len(get))
 
@@ -419,22 +392,20 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
         self.assertEqual(written_at_finish[0], content)
         self.assertEqual(int(request.headers[b'content-length'][0]), len(written_at_finish[0]))
 
-    @defer.inlineCallbacks
-    def test_api_collection(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test')
+    async def test_api_collection(self) -> None:
+        await self.render_resource(self.rsrc, b'/test')
         self.assertRestCollection(typeName='tests', items=list(endpoint.testData.values()), total=8)
 
-    @defer.inlineCallbacks
-    def do_test_api_collection_pagination(
+    async def do_test_api_collection_pagination(
         self, query: bytes, ids: list[int], links: dict[str, str]
-    ) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test' + query)
+    ) -> None:
+        await self.render_resource(self.rsrc, b'/test' + query)
         self.assertRestCollection(
             typeName='tests', items=[v for k, v in endpoint.testData.items() if k in ids], total=8
         )
 
-    def test_api_collection_limit(self) -> defer.Deferred[None]:
-        return self.do_test_api_collection_pagination(
+    async def test_api_collection_limit(self) -> None:
+        await self.do_test_api_collection_pagination(
             b'?limit=2',
             [13, 14],
             {
@@ -443,8 +414,8 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             },
         )
 
-    def test_api_collection_offset(self) -> defer.Deferred[None]:
-        return self.do_test_api_collection_pagination(
+    async def test_api_collection_offset(self) -> None:
+        await self.do_test_api_collection_pagination(
             b'?offset=2',
             [15, 16, 17, 18, 19, 20],
             {
@@ -453,8 +424,8 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             },
         )
 
-    def test_api_collection_offset_limit(self) -> defer.Deferred[None]:
-        return self.do_test_api_collection_pagination(
+    async def test_api_collection_offset_limit(self) -> None:
+        await self.do_test_api_collection_pagination(
             b'?offset=5&limit=2',
             [18, 19],
             {
@@ -465,8 +436,8 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             },
         )
 
-    def test_api_collection_limit_at_end(self) -> defer.Deferred[None]:
-        return self.do_test_api_collection_pagination(
+    async def test_api_collection_limit_at_end(self) -> None:
+        await self.do_test_api_collection_pagination(
             b'?offset=5&limit=3',
             [18, 19, 20],
             {
@@ -476,8 +447,8 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             },
         )
 
-    def test_api_collection_limit_past_end(self) -> defer.Deferred[None]:
-        return self.do_test_api_collection_pagination(
+    async def test_api_collection_limit_past_end(self) -> None:
+        await self.do_test_api_collection_pagination(
             b'?offset=5&limit=20',
             [18, 19, 20],
             {
@@ -487,8 +458,8 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             },
         )
 
-    def test_api_collection_offset_past_end(self) -> defer.Deferred[None]:
-        return self.do_test_api_collection_pagination(
+    async def test_api_collection_offset_past_end(self) -> None:
+        await self.do_test_api_collection_pagination(
             b'?offset=50&limit=10',
             [],
             {
@@ -498,45 +469,40 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             },
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_invalid_limit(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?limit=foo!')
+    async def test_api_collection_invalid_limit(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?limit=foo!')
         self.assertRequest(
             contentJson={"error": 'invalid limit'},
             contentType=b'text/plain; charset=utf-8',
             responseCode=400,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_invalid_offset(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?offset=foo!')
+    async def test_api_collection_invalid_offset(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?offset=foo!')
         self.assertRequest(
             contentJson={"error": 'invalid offset'},
             contentType=b'text/plain; charset=utf-8',
             responseCode=400,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_invalid_simple_filter_value(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?success=sorta')
+    async def test_api_collection_invalid_simple_filter_value(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?success=sorta')
         self.assertRequest(
             contentJson={"error": 'invalid filter value for success'},
             contentType=b'text/plain; charset=utf-8',
             responseCode=400,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_invalid_filter_value(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?testid__lt=fifteen')
+    async def test_api_collection_invalid_filter_value(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?testid__lt=fifteen')
         self.assertRequest(
             contentJson={"error": 'invalid filter value for testid__lt'},
             contentType=b'text/plain; charset=utf-8',
             responseCode=400,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_fields(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?field=success&field=info')
+    async def test_api_collection_fields(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?field=success&field=info')
         self.assertRestCollection(
             typeName='tests',
             items=[
@@ -545,43 +511,38 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             total=8,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_invalid_field(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?field=success&field=WTF')
+    async def test_api_collection_invalid_field(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?field=success&field=WTF')
         self.assertRequest(
             contentJson={"error": "no such field 'WTF'"},
             contentType=b'text/plain; charset=utf-8',
             responseCode=400,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_simple_filter(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?success=yes')
+    async def test_api_collection_simple_filter(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?success=yes')
         self.assertRestCollection(
             typeName='tests', items=[v for v in endpoint.testData.values() if v['success']], total=5
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_list_filter(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?tags__contains=a')
+    async def test_api_collection_list_filter(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?tags__contains=a')
         self.assertRestCollection(
             typeName='tests',
             items=[v for v in endpoint.testData.values() if 'a' in v['tags']],  # type: ignore[operator]
             total=2,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_operator_filter(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?info__lt=skipped')
+    async def test_api_collection_operator_filter(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?info__lt=skipped')
         self.assertRestCollection(
             typeName='tests',
             items=[v for v in endpoint.testData.values() if v['info'] < 'skipped'],  # type: ignore[operator]
             total=4,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_order(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?order=info')
+    async def test_api_collection_order(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?order=info')
         self.assertRestCollection(
             typeName='tests',
             items=sorted(list(endpoint.testData.values()), key=lambda v: v['info']),
@@ -589,9 +550,8 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             orderSignificant=True,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_filter_and_order(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?field=info&order=info')
+    async def test_api_collection_filter_and_order(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?field=info&order=info')
         self.assertRestCollection(
             typeName='tests',
             items=sorted(
@@ -601,9 +561,8 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             orderSignificant=True,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_order_desc(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?order=-info')
+    async def test_api_collection_order_desc(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?order=-info')
         self.assertRestCollection(
             typeName='tests',
             items=sorted(list(endpoint.testData.values()), key=lambda v: v['info'], reverse=True),
@@ -611,9 +570,8 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             orderSignificant=True,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_filter_and_order_desc(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?field=info&order=-info')
+    async def test_api_collection_filter_and_order_desc(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?field=info&order=-info')
         self.assertRestCollection(
             typeName='tests',
             items=sorted(
@@ -625,19 +583,16 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             orderSignificant=True,
         )
 
-    @defer.inlineCallbacks
-    def test_api_collection_order_on_unselected(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?field=testid&order=info')
+    async def test_api_collection_order_on_unselected(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?field=testid&order=info')
         self.assertRestError(message="cannot order on un-selected fields", responseCode=400)
 
-    @defer.inlineCallbacks
-    def test_api_collection_filter_on_unselected(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?field=testid&info__gt=xx')
+    async def test_api_collection_filter_on_unselected(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?field=testid&info__gt=xx')
         self.assertRestError(message="cannot filter on un-selected fields", responseCode=400)
 
-    @defer.inlineCallbacks
-    def test_api_collection_filter_pagination(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test?success=false&limit=2')
+    async def test_api_collection_filter_pagination(self) -> None:
+        await self.render_resource(self.rsrc, b'/test?success=false&limit=2')
         # note that the limit/offset and total are *after* the filter
         self.assertRestCollection(
             typeName='tests',
@@ -648,15 +603,13 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             total=3,
         )
 
-    @defer.inlineCallbacks
-    def test_api_details(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test/13')
+    async def test_api_details(self) -> None:
+        await self.render_resource(self.rsrc, b'/test/13')
         self.assertRestDetails(typeName='tests', item=endpoint.testData[13])
 
-    @defer.inlineCallbacks
-    def test_api_details_none(self) -> InlineCallbacksType[None]:
+    async def test_api_details_none(self) -> None:
         self.maxDiff = None
-        yield self.render_resource(self.rsrc, b'/test/0')
+        await self.render_resource(self.rsrc, b'/test/0')
         self.assertRequest(
             contentJson={
                 'error': "not found while getting from endpoint for "
@@ -670,33 +623,29 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             responseCode=404,
         )
 
-    @defer.inlineCallbacks
-    def test_api_details_filter_fails(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test/13?success=false')
+    async def test_api_details_filter_fails(self) -> None:
+        await self.render_resource(self.rsrc, b'/test/13?success=false')
         self.assertRequest(
             contentJson={"error": 'this is not a collection'},
             contentType=b'text/plain; charset=utf-8',
             responseCode=400,
         )
 
-    @defer.inlineCallbacks
-    def test_api_details_fields(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test/13?field=info')
+    async def test_api_details_fields(self) -> None:
+        await self.render_resource(self.rsrc, b'/test/13?field=info')
         self.assertRestDetails(typeName='tests', item={'info': endpoint.testData[13]['info']})
 
-    @defer.inlineCallbacks
-    def test_api_with_accept(self) -> InlineCallbacksType[None]:
+    async def test_api_with_accept(self) -> None:
         # when 'application/json' is accepted, the result has that type
-        yield self.render_resource(self.rsrc, b'/test/13', accept=b'application/json')
+        await self.render_resource(self.rsrc, b'/test/13', accept=b'application/json')
         self.assertRestDetails(
             typeName='tests',
             item=endpoint.testData[13],
             contentType=b'application/json; charset=utf-8',
         )
 
-    @defer.inlineCallbacks
-    def test_api_fails(self) -> InlineCallbacksType[None]:
-        yield self.render_resource(self.rsrc, b'/test/fail')
+    async def test_api_fails(self) -> None:
+        await self.render_resource(self.rsrc, b'/test/fail')
         self.assertRestError(message=r"RuntimeError\('oh noes',?\)", responseCode=500)
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
 
@@ -772,8 +721,7 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
         spec = self.rsrc.decodeResultSpec(self.request, endpoint.TestEndpoint)  # type: ignore[arg-type]
         self.assertEqual(spec.properties[0].values, expected_props)
 
-    @defer.inlineCallbacks
-    def test_authz_forbidden(self) -> InlineCallbacksType[None]:
+    async def test_authz_forbidden(self) -> None:
         def deny(request: Any, ep: str, action: str, options: Any) -> None:
             if "test" in ep:
                 raise authz.Forbidden("no no")  # type: ignore[arg-type]
@@ -781,7 +729,7 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
 
         self.master.www.assertUserAllowed = deny
 
-        yield self.render_resource(self.rsrc, b'/test')
+        await self.render_resource(self.rsrc, b'/test')
         self.assertRestAuthError(message=re.compile('no no'), responseCode=403)
 
     def assertRestAuthError(self, message: str | re.Pattern[str], responseCode: int = 400) -> None:
@@ -809,10 +757,9 @@ class V2RootResource_REST(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
 
 
 class V2RootResource_JSONRPC2(TestReactorMixin, www.WwwTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield self.make_master(url='h:/')
+        self.master = await self.make_master(url='h:/')
 
         def allow(*args: Any, **kw: Any) -> None:
             return
@@ -820,7 +767,7 @@ class V2RootResource_JSONRPC2(TestReactorMixin, www.WwwTestMixin, unittest.TestC
         self.master.www.assertUserAllowed = allow
 
         self.master.data._scanModule(endpoint)
-        self.rsrc = rest.V2RootResource(self.master)
+        self.rsrc = rest.V2RootResource(self.master)  # type: ignore[arg-type]
         self.rsrc.reconfigResource(self.master.config)
 
     def assertJsonRpcError(
@@ -851,34 +798,30 @@ class V2RootResource_JSONRPC2(TestReactorMixin, www.WwwTestMixin, unittest.TestC
 
         self.assertEqual(got, exp)
 
-    @defer.inlineCallbacks
-    def test_invalid_path(self) -> InlineCallbacksType[None]:
-        yield self.render_control_resource(self.rsrc, b'/not/found')
+    async def test_invalid_path(self) -> None:
+        await self.render_control_resource(self.rsrc, b'/not/found')
         self.assertJsonRpcError(
             message='Invalid path: not/found',
             jsonrpccode=JSONRPC_CODES['invalid_request'],
             responseCode=404,
         )
 
-    @defer.inlineCallbacks
-    def test_invalid_action(self) -> InlineCallbacksType[None]:
-        yield self.render_control_resource(self.rsrc, b'/test', action='nosuch')
+    async def test_invalid_action(self) -> None:
+        await self.render_control_resource(self.rsrc, b'/test', action='nosuch')
         self.assertJsonRpcError(
             message='action: nosuch is not supported',
             jsonrpccode=JSONRPC_CODES['method_not_found'],
             responseCode=501,
         )
 
-    @defer.inlineCallbacks
-    def test_invalid_json(self) -> InlineCallbacksType[None]:
-        yield self.render_control_resource(self.rsrc, b'/test', requestJson="{abc")
+    async def test_invalid_json(self) -> None:
+        await self.render_control_resource(self.rsrc, b'/test', requestJson="{abc")
         self.assertJsonRpcError(
             message=re.compile('^JSON parse error'), jsonrpccode=JSONRPC_CODES['parse_error']
         )
 
-    @defer.inlineCallbacks
-    def test_invalid_content_type(self) -> InlineCallbacksType[None]:
-        yield self.render_control_resource(
+    async def test_invalid_content_type(self) -> None:
+        await self.render_control_resource(
             self.rsrc,
             b'/test',
             requestJson='{"jsonrpc": "2.0", "method": "foo","id":"abcdef", "params": {}}',
@@ -888,80 +831,76 @@ class V2RootResource_JSONRPC2(TestReactorMixin, www.WwwTestMixin, unittest.TestC
             message=re.compile('Invalid content-type'), jsonrpccode=JSONRPC_CODES['invalid_request']
         )
 
-    @defer.inlineCallbacks
-    def test_list_request(self) -> InlineCallbacksType[None]:
-        yield self.render_control_resource(self.rsrc, b'/test', requestJson="[1,2]")
+    async def test_list_request(self) -> None:
+        await self.render_control_resource(self.rsrc, b'/test', requestJson="[1,2]")
         self.assertJsonRpcError(
             message="JSONRPC batch requests are not supported",
             jsonrpccode=JSONRPC_CODES['invalid_request'],
         )
 
-    @defer.inlineCallbacks
-    def test_bad_req_type(self) -> InlineCallbacksType[None]:
-        yield self.render_control_resource(self.rsrc, b'/test', requestJson='"a string?!"')
+    async def test_bad_req_type(self) -> None:
+        await self.render_control_resource(self.rsrc, b'/test', requestJson='"a string?!"')
         self.assertJsonRpcError(
             message="JSONRPC root object must be an object",
             jsonrpccode=JSONRPC_CODES['invalid_request'],
         )
 
-    @defer.inlineCallbacks
-    def do_test_invalid_req(self, requestJson: str, message: str) -> InlineCallbacksType[None]:
-        yield self.render_control_resource(self.rsrc, b'/test', requestJson=requestJson)
+    async def do_test_invalid_req(self, requestJson: str, message: str) -> None:
+        await self.render_control_resource(self.rsrc, b'/test', requestJson=requestJson)
         self.assertJsonRpcError(message=message, jsonrpccode=JSONRPC_CODES['invalid_request'])
 
-    def test_bad_req_jsonrpc_missing(self) -> defer.Deferred[None]:
-        return self.do_test_invalid_req(
+    async def test_bad_req_jsonrpc_missing(self) -> None:
+        await self.do_test_invalid_req(
             '{"method": "foo", "id":"abcdef", "params": {}}', "missing key 'jsonrpc'"
         )
 
-    def test_bad_req_jsonrpc_type(self) -> defer.Deferred[None]:
-        return self.do_test_invalid_req(
+    async def test_bad_req_jsonrpc_type(self) -> None:
+        await self.do_test_invalid_req(
             '{"jsonrpc": 13, "method": "foo", "id":"abcdef", "params": {}}',
             "'jsonrpc' must be a string",
         )
 
-    def test_bad_req_jsonrpc_value(self) -> defer.Deferred[None]:
-        return self.do_test_invalid_req(
+    async def test_bad_req_jsonrpc_value(self) -> None:
+        await self.do_test_invalid_req(
             '{"jsonrpc": "3.0", "method": "foo", "id":"abcdef", "params": {}}',
             "only JSONRPC 2.0 is supported",
         )
 
-    def test_bad_req_method_missing(self) -> defer.Deferred[None]:
-        return self.do_test_invalid_req(
+    async def test_bad_req_method_missing(self) -> None:
+        await self.do_test_invalid_req(
             '{"jsonrpc": "2.0", "id":"abcdef", "params": {}}', "missing key 'method'"
         )
 
-    def test_bad_req_method_type(self) -> defer.Deferred[None]:
-        return self.do_test_invalid_req(
+    async def test_bad_req_method_type(self) -> None:
+        await self.do_test_invalid_req(
             '{"jsonrpc": "2.0", "method": 999, "id":"abcdef", "params": {}}',
             "'method' must be a string",
         )
 
-    def test_bad_req_id_missing(self) -> defer.Deferred[None]:
-        return self.do_test_invalid_req(
+    async def test_bad_req_id_missing(self) -> None:
+        await self.do_test_invalid_req(
             '{"jsonrpc": "2.0", "method": "foo", "params": {}}', "missing key 'id'"
         )
 
-    def test_bad_req_id_type(self) -> defer.Deferred[None]:
-        return self.do_test_invalid_req(
+    async def test_bad_req_id_type(self) -> None:
+        await self.do_test_invalid_req(
             '{"jsonrpc": "2.0", "method": "foo", "id": {}, "params": {}}',
             "'id' must be a string, number, or null",
         )
 
-    def test_bad_req_params_missing(self) -> defer.Deferred[None]:
-        return self.do_test_invalid_req(
+    async def test_bad_req_params_missing(self) -> None:
+        await self.do_test_invalid_req(
             '{"jsonrpc": "2.0", "method": "foo", "id": "abc"}', "missing key 'params'"
         )
 
-    def test_bad_req_params_type(self) -> defer.Deferred[None]:
-        return self.do_test_invalid_req(
+    async def test_bad_req_params_type(self) -> None:
+        await self.do_test_invalid_req(
             '{"jsonrpc": "2.0", "method": "foo", "id": "abc", "params": 999}',
             "'params' must be an object",
         )
 
-    @defer.inlineCallbacks
-    def test_valid(self) -> InlineCallbacksType[None]:
-        yield self.render_control_resource(
+    async def test_valid(self) -> None:
+        await self.render_control_resource(
             self.rsrc, b'/test/13', action="testy", params={'foo': 3, 'bar': 5}
         )
         self.assertRequest(
@@ -978,9 +917,8 @@ class V2RootResource_JSONRPC2(TestReactorMixin, www.WwwTestMixin, unittest.TestC
             responseCode=200,
         )
 
-    @defer.inlineCallbacks
-    def test_valid_int_id(self) -> InlineCallbacksType[None]:
-        yield self.render_control_resource(
+    async def test_valid_int_id(self) -> None:
+        await self.render_control_resource(
             self.rsrc, b'/test/13', action="testy", params={'foo': 3, 'bar': 5}, id=1823
         )
         self.assertRequest(
@@ -1001,9 +939,8 @@ class V2RootResource_JSONRPC2(TestReactorMixin, www.WwwTestMixin, unittest.TestC
             responseCode=200,
         )
 
-    @defer.inlineCallbacks
-    def test_valid_fails(self) -> InlineCallbacksType[None]:
-        yield self.render_control_resource(self.rsrc, b'/test/13', action="fail")
+    async def test_valid_fails(self) -> None:
+        await self.render_control_resource(self.rsrc, b'/test/13', action="fail")
         self.assertJsonRpcError(
             message=re.compile('^RuntimeError'),
             jsonrpccode=JSONRPC_CODES['internal_error'],
@@ -1012,29 +949,27 @@ class V2RootResource_JSONRPC2(TestReactorMixin, www.WwwTestMixin, unittest.TestC
         # the error gets logged, too:
         self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 1)
 
-    @defer.inlineCallbacks
-    def test_authz_forbidden(self) -> InlineCallbacksType[None]:
+    async def test_authz_forbidden(self) -> None:
         def deny(request: Any, ep: str, action: str, options: Any) -> None:
             if "13" in ep:
                 raise authz.Forbidden("no no")  # type: ignore[arg-type]
             return None
 
         self.master.www.assertUserAllowed = deny
-        yield self.render_control_resource(self.rsrc, b'/test/13', action="fail")
+        await self.render_control_resource(self.rsrc, b'/test/13', action="fail")
         self.assertJsonRpcError(
             message=re.compile('no no'),
             jsonrpccode=JSONRPC_CODES['invalid_request'],
             responseCode=403,
         )
 
-    @defer.inlineCallbacks
-    def test_owner_without_email(self) -> InlineCallbacksType[None]:
-        self.master.session.user_info = {
+    async def test_owner_without_email(self) -> None:
+        self.master.session.user_info = {  # type: ignore[attr-defined]
             "username": "defunkt",
             "full_name": "Defunkt user",
         }
 
-        yield self.render_control_resource(self.rsrc, b'/test/13', action="testy")
+        await self.render_control_resource(self.rsrc, b'/test/13', action="testy")
         self.assertRequest(
             contentJson={
                 'id': self.UUID,
@@ -1049,13 +984,12 @@ class V2RootResource_JSONRPC2(TestReactorMixin, www.WwwTestMixin, unittest.TestC
             responseCode=200,
         )
 
-    @defer.inlineCallbacks
-    def test_owner_with_only_full_name(self) -> InlineCallbacksType[None]:
-        self.master.session.user_info = {
+    async def test_owner_with_only_full_name(self) -> None:
+        self.master.session.user_info = {  # type: ignore[attr-defined]
             "full_name": "Defunkt user",
         }
 
-        yield self.render_control_resource(self.rsrc, b'/test/13', action="testy")
+        await self.render_control_resource(self.rsrc, b'/test/13', action="testy")
         self.assertRequest(
             contentJson={
                 'id': self.UUID,
@@ -1070,15 +1004,14 @@ class V2RootResource_JSONRPC2(TestReactorMixin, www.WwwTestMixin, unittest.TestC
             responseCode=200,
         )
 
-    @defer.inlineCallbacks
-    def test_owner_with_email(self) -> InlineCallbacksType[None]:
-        self.master.session.user_info = {
+    async def test_owner_with_email(self) -> None:
+        self.master.session.user_info = {  # type: ignore[attr-defined]
             "email": "defunkt@example.org",
             "username": "defunkt",
             "full_name": "Defunkt user",
         }
 
-        yield self.render_control_resource(self.rsrc, b'/test/13', action="testy")
+        await self.render_control_resource(self.rsrc, b'/test/13', action="testy")
         self.assertRequest(
             contentJson={
                 'id': self.UUID,

@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process.results import CANCELLED
@@ -37,22 +36,18 @@ from buildbot.test.util.config import ConfigErrorsMixin
 from buildbot.test.util.reporter import ReporterTestMixin
 
 if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+    from buildbot.reporters.utils import ReportBuild
 
 
 class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase, ReporterTestMixin):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_reporter_test()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
-    @defer.inlineCallbacks
-    def insert_build_finished_get_props(
-        self, results: int, **kwargs: Any
-    ) -> InlineCallbacksType[dict[str, Any]]:
-        build = yield self.insert_build_finished(results, **kwargs)
-        yield utils.getDetailsForBuild(self.master, build, want_properties=True)
+    async def insert_build_finished_get_props(self, results: int, **kwargs: Any) -> ReportBuild:
+        build = await self.insert_build_finished(results, **kwargs)
+        await utils.getDetailsForBuild(self.master, build, want_properties=True)
         return build
 
     def create_generator(
@@ -117,193 +112,181 @@ class TestBuildGenerator(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase,
         with self.assertRaisesConfigError('Newlines are not allowed'):
             g.check()
 
-    @defer.inlineCallbacks
-    def test_is_message_needed_ignores_unspecified_tags(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(SUCCESS)
+    async def test_is_message_needed_ignores_unspecified_tags(self) -> None:
+        build = await self.insert_build_finished_get_props(SUCCESS)
 
         # force tags
         build['builder']['tags'] = ['slow']
         g = self.create_generator(tags=["fast"])
         self.assertFalse(g.is_message_needed_by_props(build))
 
-    @defer.inlineCallbacks
-    def test_is_message_needed_tags(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(SUCCESS)
+    async def test_is_message_needed_tags(self) -> None:
+        build = await self.insert_build_finished_get_props(SUCCESS)
 
         # force tags
         build['builder']['tags'] = ['fast']
         g = self.create_generator(tags=["fast"])
         self.assertTrue(g.is_message_needed_by_props(build))
 
-    @defer.inlineCallbacks
-    def test_is_message_needed_schedulers_sends_mail(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(SUCCESS)
+    async def test_is_message_needed_schedulers_sends_mail(self) -> None:
+        build = await self.insert_build_finished_get_props(SUCCESS)
         g = self.create_generator(schedulers=['checkin'])
         self.assertTrue(g.is_message_needed_by_props(build))
 
-    @defer.inlineCallbacks
-    def test_is_message_needed_schedulers_doesnt_send_mail(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(SUCCESS)
+    async def test_is_message_needed_schedulers_doesnt_send_mail(self) -> None:
+        build = await self.insert_build_finished_get_props(SUCCESS)
         g = self.create_generator(schedulers=['some-random-scheduler'])
         self.assertFalse(g.is_message_needed_by_props(build))
 
-    @defer.inlineCallbacks
-    def test_is_message_needed_branches_sends_mail(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(SUCCESS)
+    async def test_is_message_needed_branches_sends_mail(self) -> None:
+        build = await self.insert_build_finished_get_props(SUCCESS)
         g = self.create_generator(branches=['refs/pull/34/merge'])
         self.assertTrue(g.is_message_needed_by_props(build))
 
-    @defer.inlineCallbacks
-    def test_is_message_needed_branches_doesnt_send_mail(self) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(SUCCESS)
+    async def test_is_message_needed_branches_doesnt_send_mail(self) -> None:
+        build = await self.insert_build_finished_get_props(SUCCESS)
         g = self.create_generator(branches=['some-random-branch'])
         self.assertFalse(g.is_message_needed_by_props(build))
 
-    @defer.inlineCallbacks
-    def run_simple_test_sends_message_for_mode(
+    async def run_simple_test_sends_message_for_mode(
         self, mode: str, result: int, should_send: bool = True
-    ) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(result)
+    ) -> None:
+        build = await self.insert_build_finished_get_props(result)
 
         g = self.create_generator(mode=mode)
 
         self.assertEqual(g.is_message_needed_by_results(build), should_send)
 
-    def run_simple_test_ignores_message_for_mode(
-        self, mode: str, result: int
-    ) -> defer.Deferred[None]:
-        return self.run_simple_test_sends_message_for_mode(mode, result, False)
+    async def run_simple_test_ignores_message_for_mode(self, mode: str, result: int) -> None:
+        await self.run_simple_test_sends_message_for_mode(mode, result, False)
 
-    def test_is_message_needed_mode_all_for_success(self) -> defer.Deferred[None]:
-        return self.run_simple_test_sends_message_for_mode("all", SUCCESS)
+    async def test_is_message_needed_mode_all_for_success(self) -> None:
+        await self.run_simple_test_sends_message_for_mode("all", SUCCESS)
 
-    def test_is_message_needed_mode_all_for_failure(self) -> defer.Deferred[None]:
-        return self.run_simple_test_sends_message_for_mode("all", FAILURE)
+    async def test_is_message_needed_mode_all_for_failure(self) -> None:
+        await self.run_simple_test_sends_message_for_mode("all", FAILURE)
 
-    def test_is_message_needed_mode_all_for_warnings(self) -> defer.Deferred[None]:
-        return self.run_simple_test_sends_message_for_mode("all", WARNINGS)
+    async def test_is_message_needed_mode_all_for_warnings(self) -> None:
+        await self.run_simple_test_sends_message_for_mode("all", WARNINGS)
 
-    def test_is_message_needed_mode_all_for_exception(self) -> defer.Deferred[None]:
-        return self.run_simple_test_sends_message_for_mode("all", EXCEPTION)
+    async def test_is_message_needed_mode_all_for_exception(self) -> None:
+        await self.run_simple_test_sends_message_for_mode("all", EXCEPTION)
 
-    def test_is_message_needed_mode_all_for_cancelled(self) -> defer.Deferred[None]:
-        return self.run_simple_test_sends_message_for_mode("all", CANCELLED)
+    async def test_is_message_needed_mode_all_for_cancelled(self) -> None:
+        await self.run_simple_test_sends_message_for_mode("all", CANCELLED)
 
-    def test_is_message_needed_mode_failing_for_success(self) -> defer.Deferred[None]:
-        return self.run_simple_test_ignores_message_for_mode("failing", SUCCESS)
+    async def test_is_message_needed_mode_failing_for_success(self) -> None:
+        await self.run_simple_test_ignores_message_for_mode("failing", SUCCESS)
 
-    def test_is_message_needed_mode_failing_for_failure(self) -> defer.Deferred[None]:
-        return self.run_simple_test_sends_message_for_mode("failing", FAILURE)
+    async def test_is_message_needed_mode_failing_for_failure(self) -> None:
+        await self.run_simple_test_sends_message_for_mode("failing", FAILURE)
 
-    def test_is_message_needed_mode_failing_for_warnings(self) -> defer.Deferred[None]:
-        return self.run_simple_test_ignores_message_for_mode("failing", WARNINGS)
+    async def test_is_message_needed_mode_failing_for_warnings(self) -> None:
+        await self.run_simple_test_ignores_message_for_mode("failing", WARNINGS)
 
-    def test_is_message_needed_mode_failing_for_exception(self) -> defer.Deferred[None]:
-        return self.run_simple_test_ignores_message_for_mode("failing", EXCEPTION)
+    async def test_is_message_needed_mode_failing_for_exception(self) -> None:
+        await self.run_simple_test_ignores_message_for_mode("failing", EXCEPTION)
 
-    def test_is_message_needed_mode_exception_for_success(self) -> defer.Deferred[None]:
-        return self.run_simple_test_ignores_message_for_mode("exception", SUCCESS)
+    async def test_is_message_needed_mode_exception_for_success(self) -> None:
+        await self.run_simple_test_ignores_message_for_mode("exception", SUCCESS)
 
-    def test_is_message_needed_mode_exception_for_failure(self) -> defer.Deferred[None]:
-        return self.run_simple_test_ignores_message_for_mode("exception", FAILURE)
+    async def test_is_message_needed_mode_exception_for_failure(self) -> None:
+        await self.run_simple_test_ignores_message_for_mode("exception", FAILURE)
 
-    def test_is_message_needed_mode_exception_for_warnings(self) -> defer.Deferred[None]:
-        return self.run_simple_test_ignores_message_for_mode("exception", WARNINGS)
+    async def test_is_message_needed_mode_exception_for_warnings(self) -> None:
+        await self.run_simple_test_ignores_message_for_mode("exception", WARNINGS)
 
-    def test_is_message_needed_mode_exception_for_exception(self) -> defer.Deferred[None]:
-        return self.run_simple_test_sends_message_for_mode("exception", EXCEPTION)
+    async def test_is_message_needed_mode_exception_for_exception(self) -> None:
+        await self.run_simple_test_sends_message_for_mode("exception", EXCEPTION)
 
-    def test_is_message_needed_mode_warnings_for_success(self) -> defer.Deferred[None]:
-        return self.run_simple_test_ignores_message_for_mode("warnings", SUCCESS)
+    async def test_is_message_needed_mode_warnings_for_success(self) -> None:
+        await self.run_simple_test_ignores_message_for_mode("warnings", SUCCESS)
 
-    def test_is_message_needed_mode_warnings_for_failure(self) -> defer.Deferred[None]:
-        return self.run_simple_test_sends_message_for_mode("warnings", FAILURE)
+    async def test_is_message_needed_mode_warnings_for_failure(self) -> None:
+        await self.run_simple_test_sends_message_for_mode("warnings", FAILURE)
 
-    def test_is_message_needed_mode_warnings_for_warnings(self) -> defer.Deferred[None]:
-        return self.run_simple_test_sends_message_for_mode("warnings", WARNINGS)
+    async def test_is_message_needed_mode_warnings_for_warnings(self) -> None:
+        await self.run_simple_test_sends_message_for_mode("warnings", WARNINGS)
 
-    def test_is_message_needed_mode_warnings_for_exception(self) -> defer.Deferred[None]:
-        return self.run_simple_test_ignores_message_for_mode("warnings", EXCEPTION)
+    async def test_is_message_needed_mode_warnings_for_exception(self) -> None:
+        await self.run_simple_test_ignores_message_for_mode("warnings", EXCEPTION)
 
-    def test_is_message_needed_mode_passing_for_success(self) -> defer.Deferred[None]:
-        return self.run_simple_test_sends_message_for_mode("passing", SUCCESS)
+    async def test_is_message_needed_mode_passing_for_success(self) -> None:
+        await self.run_simple_test_sends_message_for_mode("passing", SUCCESS)
 
-    def test_is_message_needed_mode_passing_for_failure(self) -> defer.Deferred[None]:
-        return self.run_simple_test_ignores_message_for_mode("passing", FAILURE)
+    async def test_is_message_needed_mode_passing_for_failure(self) -> None:
+        await self.run_simple_test_ignores_message_for_mode("passing", FAILURE)
 
-    def test_is_message_needed_mode_passing_for_warnings(self) -> defer.Deferred[None]:
-        return self.run_simple_test_ignores_message_for_mode("passing", WARNINGS)
+    async def test_is_message_needed_mode_passing_for_warnings(self) -> None:
+        await self.run_simple_test_ignores_message_for_mode("passing", WARNINGS)
 
-    def test_is_message_needed_mode_passing_for_exception(self) -> defer.Deferred[None]:
-        return self.run_simple_test_ignores_message_for_mode("passing", EXCEPTION)
+    async def test_is_message_needed_mode_passing_for_exception(self) -> None:
+        await self.run_simple_test_ignores_message_for_mode("passing", EXCEPTION)
 
-    @defer.inlineCallbacks
-    def run_sends_message_for_problems(
+    async def run_sends_message_for_problems(
         self, mode: str, results1: int | None, results2: int, should_send: bool = True
-    ) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(results2)
+    ) -> None:
+        build = await self.insert_build_finished_get_props(results2)
 
         g = self.create_generator(mode=mode)
 
         if results1 is not None:
             build['prev_build'] = copy.deepcopy(build)
-            build['prev_build']['results'] = results1
+            build['prev_build']['results'] = results1  # type: ignore[index]
         else:
             build['prev_build'] = None
         self.assertEqual(g.is_message_needed_by_results(build), should_send)
 
-    def test_is_message_needed_mode_problem_sends_on_problem(self) -> defer.Deferred[None]:
-        return self.run_sends_message_for_problems("problem", SUCCESS, FAILURE, True)
+    async def test_is_message_needed_mode_problem_sends_on_problem(self) -> None:
+        await self.run_sends_message_for_problems("problem", SUCCESS, FAILURE, True)
 
-    def test_is_message_needed_mode_problem_ignores_successful_build(self) -> defer.Deferred[None]:
-        return self.run_sends_message_for_problems("problem", SUCCESS, SUCCESS, False)
+    async def test_is_message_needed_mode_problem_ignores_successful_build(self) -> None:
+        await self.run_sends_message_for_problems("problem", SUCCESS, SUCCESS, False)
 
-    def test_is_message_needed_mode_problem_ignores_two_failed_builds_in_sequence(
+    async def test_is_message_needed_mode_problem_ignores_two_failed_builds_in_sequence(
         self,
-    ) -> defer.Deferred[None]:
-        return self.run_sends_message_for_problems("problem", FAILURE, FAILURE, False)
+    ) -> None:
+        await self.run_sends_message_for_problems("problem", FAILURE, FAILURE, False)
 
-    @defer.inlineCallbacks
-    def test_is_message_needed_mode_problem_ignores_incomplete_previous_build(
+    async def test_is_message_needed_mode_problem_ignores_incomplete_previous_build(
         self,
-    ) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(FAILURE)
+    ) -> None:
+        build = await self.insert_build_finished_get_props(FAILURE)
         build['prev_build'] = copy.deepcopy(build)
-        build['prev_build']['results'] = None
+        build['prev_build']['results'] = None  # type: ignore[index]
         g = self.create_generator(mode="problem")
         self.assertFalse(g.is_message_needed_by_results(build))
 
-    @defer.inlineCallbacks
-    def test_is_message_needed_mode_change_ignores_incomplete_previous_build(
+    async def test_is_message_needed_mode_change_ignores_incomplete_previous_build(
         self,
-    ) -> InlineCallbacksType[None]:
-        build = yield self.insert_build_finished_get_props(FAILURE)
+    ) -> None:
+        build = await self.insert_build_finished_get_props(FAILURE)
         build['prev_build'] = copy.deepcopy(build)
-        build['prev_build']['results'] = None
+        build['prev_build']['results'] = None  # type: ignore[index]
         g = self.create_generator(mode="change")
         self.assertFalse(g.is_message_needed_by_results(build))
 
-    def test_is_message_needed_mode_change_sends_on_change(self) -> defer.Deferred[None]:
-        return self.run_sends_message_for_problems("change", FAILURE, SUCCESS, True)
+    async def test_is_message_needed_mode_change_sends_on_change(self) -> None:
+        await self.run_sends_message_for_problems("change", FAILURE, SUCCESS, True)
 
-    def test_is_message_needed_mode_change_sends_on_failure(self) -> defer.Deferred[None]:
-        return self.run_sends_message_for_problems("change", SUCCESS, FAILURE, True)
+    async def test_is_message_needed_mode_change_sends_on_failure(self) -> None:
+        await self.run_sends_message_for_problems("change", SUCCESS, FAILURE, True)
 
-    def test_is_message_needed_mode_change_ignores_first_build(self) -> defer.Deferred[None]:
-        return self.run_sends_message_for_problems("change", None, FAILURE, False)
+    async def test_is_message_needed_mode_change_ignores_first_build(self) -> None:
+        await self.run_sends_message_for_problems("change", None, FAILURE, False)
 
-    def test_is_message_needed_mode_change_ignores_first_build2(self) -> defer.Deferred[None]:
-        return self.run_sends_message_for_problems("change", None, SUCCESS, False)
+    async def test_is_message_needed_mode_change_ignores_first_build2(self) -> None:
+        await self.run_sends_message_for_problems("change", None, SUCCESS, False)
 
-    def test_is_message_needed_mode_change_ignores_same_result_in_sequence(
+    async def test_is_message_needed_mode_change_ignores_same_result_in_sequence(
         self,
-    ) -> defer.Deferred[None]:
-        return self.run_sends_message_for_problems("change", SUCCESS, SUCCESS, False)
+    ) -> None:
+        await self.run_sends_message_for_problems("change", SUCCESS, SUCCESS, False)
 
-    def test_is_message_needed_mode_change_ignores_same_result_in_sequence2(
+    async def test_is_message_needed_mode_change_ignores_same_result_in_sequence2(
         self,
-    ) -> defer.Deferred[None]:
-        return self.run_sends_message_for_problems("change", FAILURE, FAILURE, False)
+    ) -> None:
+        await self.run_sends_message_for_problems("change", FAILURE, FAILURE, False)
 
     @parameterized.expand([
         ('both_none', None, None, (None, False)),

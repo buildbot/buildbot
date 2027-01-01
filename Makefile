@@ -79,7 +79,7 @@ prettier-check: check_for_npm
 		cd $$subdir && \
 		echo "Running prettier in $$subdir" && \
 		$(NPM) exec -- prettier --check src *.ts *.js \
-		) \
+		) || exit 1; \
 	done
 
 prettier: check_for_npm

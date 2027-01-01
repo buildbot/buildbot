@@ -15,11 +15,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
 from packaging.version import parse as parse_version
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot import config
@@ -33,22 +31,16 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util.config import ConfigErrorsMixin
 from buildbot.worker import docker as dockerworker
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestCase):
     _client: docker.Client
 
-    @defer.inlineCallbacks
-    def setupWorker(
-        self, *args: Any, **kwargs: Any
-    ) -> InlineCallbacksType[dockerworker.DockerLatentWorker]:
+    async def setupWorker(self, *args: Any, **kwargs: Any) -> dockerworker.DockerLatentWorker:
         worker = dockerworker.DockerLatentWorker(*args, **kwargs)
-        master = yield fakemaster.make_master(self, wantData=True)
+        master = await fakemaster.make_master(self, wantData=True)
         fakemaster.master = master  # type: ignore[attr-defined]
         worker.setServiceParent(master)
-        yield master.startService()
+        await master.startService()
         self.addCleanup(master.stopService)
         return worker
 
@@ -72,29 +64,25 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
         docker.Client.containerCreated = False
         docker.Client.start_exception = None
 
-    @defer.inlineCallbacks
-    def test_constructor_noimage_nodockerfile(self) -> InlineCallbacksType[None]:
+    async def test_constructor_noimage_nodockerfile(self) -> None:
         with self.assertRaises(config.ConfigErrors):
-            yield self.setupWorker('bot', 'pass', 'http://localhost:2375')
+            await self.setupWorker('bot', 'pass', 'http://localhost:2375')
 
-    @defer.inlineCallbacks
-    def test_constructor_noimage_dockerfile(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_constructor_noimage_dockerfile(self) -> None:
+        bs = await self.setupWorker(
             'bot', 'pass', 'http://localhost:2375', dockerfile="FROM ubuntu"
         )
         self.assertEqual(bs.dockerfile, "FROM ubuntu")
         self.assertEqual(bs.image, None)
 
-    @defer.inlineCallbacks
-    def test_constructor_image_nodockerfile(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker('bot', 'pass', 'http://localhost:2375', image="myworker")
+    async def test_constructor_image_nodockerfile(self) -> None:
+        bs = await self.setupWorker('bot', 'pass', 'http://localhost:2375', image="myworker")
         self.assertEqual(bs.dockerfile, None)
         self.assertEqual(bs.image, 'myworker')
 
-    @defer.inlineCallbacks
-    def test_constructor_minimal(self) -> InlineCallbacksType[None]:
+    async def test_constructor_minimal(self) -> None:
         # Minimal set of parameters
-        bs = yield self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
+        bs = await self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
         self.assertEqual(bs.workername, 'bot')
         self.assertEqual(bs.password, 'pass')
         self.assertEqual(bs.docker_host, 'tcp://1234:2375')
@@ -102,37 +90,32 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
         self.assertEqual(bs.image, 'worker')
         self.assertEqual(bs.command, [])
 
-    @defer.inlineCallbacks
-    def test_builds_may_be_incompatible(self) -> InlineCallbacksType[None]:
+    async def test_builds_may_be_incompatible(self) -> None:
         # Minimal set of parameters
-        bs = yield self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
+        bs = await self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
         self.assertEqual(bs.builds_may_be_incompatible, True)
 
-    @defer.inlineCallbacks
-    def test_contruction_too_old_docker(self) -> InlineCallbacksType[None]:
+    async def test_contruction_too_old_docker(self) -> None:
         self.patch(dockerworker, 'docker_py_version', parse_version("3.2"))
         with self.assertRaisesConfigError("The python module 'docker>=4.0'"):
-            yield self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
+            await self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
 
-    @defer.inlineCallbacks
-    def test_contruction_minimal_docker(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
-        yield bs.start_instance(self.build)
+    async def test_contruction_minimal_docker(self) -> None:
+        bs = await self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
+        await bs.start_instance(self.build)
         self.assertEqual(
             [c["Names"] for c in self._client._containers.values()], [["/buildbot-bot-87de7e"]]
         )
 
-    @defer.inlineCallbacks
-    def test_constructor_nopassword(self) -> InlineCallbacksType[None]:
+    async def test_constructor_nopassword(self) -> None:
         # when no password, it is created automatically
-        bs = yield self.setupWorker('bot', None, 'tcp://1234:2375', 'worker')
+        bs = await self.setupWorker('bot', None, 'tcp://1234:2375', 'worker')
         self.assertEqual(bs.workername, 'bot')
         self.assertEqual(len(bs.password), 20)
 
-    @defer.inlineCallbacks
-    def test_constructor_all_docker_parameters(self) -> InlineCallbacksType[None]:
+    async def test_constructor_all_docker_parameters(self) -> None:
         # Volumes have their own tests
-        bs = yield self.setupWorker(
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'unix:///var/run/docker.sock',
@@ -159,10 +142,9 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
         self.assertEqual(bs.buildargs, None)
         self.assertEqual(bs.encoding, 'gzip')
 
-    @defer.inlineCallbacks
-    def test_constructor_host_config_build(self) -> InlineCallbacksType[None]:
+    async def test_constructor_host_config_build(self) -> None:
         # Volumes have their own tests
-        bs = yield self.setupWorker(
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'unix:///var/run/docker.sock',
@@ -175,7 +157,7 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             buildargs=None,
             encoding='gzip',
         )
-        yield bs.start_instance(self.build)
+        await bs.start_instance(self.build)
         expected = {
             'network_mode': 'fake',
             'dns': ['1.1.1.1', '1.2.3.4'],
@@ -184,10 +166,9 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
         }
         self.assertEqual(self._client.call_args_create_host_config, [expected])
 
-    @defer.inlineCallbacks
-    def test_constructor_host_config_build_set_init(self) -> InlineCallbacksType[None]:
+    async def test_constructor_host_config_build_set_init(self) -> None:
         # Volumes have their own tests
-        bs = yield self.setupWorker(
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'unix:///var/run/docker.sock',
@@ -200,7 +181,7 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             buildargs=None,
             encoding='gzip',
         )
-        yield bs.start_instance(self.build)
+        await bs.start_instance(self.build)
         self.assertEqual(
             self._client.call_args_create_host_config,
             [
@@ -213,17 +194,18 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_start_instance_docker_host_renderable(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
-            'bot', 'pass', docker_host=Interpolate('tcp://value-%(prop:builder)s'), image='worker'
+    async def test_start_instance_docker_host_renderable(self) -> None:
+        bs = await self.setupWorker(
+            'bot',
+            'pass',
+            docker_host=Interpolate('tcp://value-%(prop:builder)s'),
+            image='worker',
         )
-        yield bs.start_instance(self.build)
+        await bs.start_instance(self.build)
         self.assertEqual(self._client.base_url, 'tcp://value-docker_worker')
 
-    @defer.inlineCallbacks
-    def test_start_instance_volume_renderable(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_volume_renderable(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'tcp://1234:2375',
@@ -233,30 +215,28 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
                 Interpolate('/data:/worker/%(kw:builder)s/build', builder=Property('builder'))
             ],
         )
-        yield bs.start_instance(self.build)
+        await bs.start_instance(self.build)
         self.assertEqual(len(self._client.call_args_create_container), 1)
         self.assertEqual(
             self._client.call_args_create_container[0]['volumes'], ['/worker/docker_worker/build']
         )
 
-    @defer.inlineCallbacks
-    def test_start_instance_hostconfig_renderable(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_hostconfig_renderable(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             docker_host='tcp://1234:2375',
             image='worker',
             hostconfig={'prop': Interpolate('value-%(kw:builder)s', builder=Property('builder'))},
         )
-        yield bs.start_instance(self.build)
+        await bs.start_instance(self.build)
         self.assertEqual(len(self._client.call_args_create_container), 1)
 
         expected = {'prop': 'value-docker_worker', 'binds': [], "init": True}
         self.assertEqual(self._client.call_args_create_host_config, [expected])
 
-    @defer.inlineCallbacks
-    def test_interpolate_renderables_for_new_build(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_interpolate_renderables_for_new_build(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'tcp://1234:2375',
@@ -266,16 +246,15 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
                 Interpolate('/data:/worker/%(kw:builder)s/build', builder=Property('builder'))
             ],
         )
-        yield bs.start_instance(self.build)
+        await bs.start_instance(self.build)
         docker.Client.containerCreated = True
         # the worker recreates the (mock) client on every action, clearing the containers
         # but stop_instance only works if the there is a docker container running
-        yield bs.stop_instance()
-        self.assertTrue((yield bs.isCompatibleWithBuild(self.build2)))
+        await bs.stop_instance()
+        self.assertTrue(await bs.isCompatibleWithBuild(self.build2))
 
-    @defer.inlineCallbacks
-    def test_reject_incompatible_build_while_running(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_reject_incompatible_build_while_running(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'tcp://1234:2375',
@@ -285,12 +264,11 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
                 Interpolate('/data:/worker/%(kw:builder)s/build', builder=Property('builder'))
             ],
         )
-        yield bs.start_instance(self.build)
-        self.assertFalse((yield bs.isCompatibleWithBuild(self.build2)))
+        await bs.start_instance(self.build)
+        self.assertFalse(await bs.isCompatibleWithBuild(self.build2))
 
-    @defer.inlineCallbacks
-    def test_volume_no_suffix(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_volume_no_suffix(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'tcp://1234:2375',
@@ -298,7 +276,7 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             ['bin/bash'],
             volumes=['/src/webapp:/opt/webapp'],
         )
-        yield bs.start_instance(self.build)
+        await bs.start_instance(self.build)
         self.assertEqual(len(self._client.call_args_create_container), 1)
         self.assertEqual(len(self._client.call_args_create_host_config), 1)
         self.assertEqual(self._client.call_args_create_container[0]['volumes'], ['/opt/webapp'])
@@ -306,9 +284,8 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             self._client.call_args_create_host_config[0]['binds'], ["/src/webapp:/opt/webapp"]
         )
 
-    @defer.inlineCallbacks
-    def test_volume_ro_rw(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_volume_ro_rw(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'tcp://1234:2375',
@@ -316,7 +293,7 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             ['bin/bash'],
             volumes=['/src/webapp:/opt/webapp:ro', '~:/backup:rw'],
         )
-        yield bs.start_instance(self.build)
+        await bs.start_instance(self.build)
         self.assertEqual(len(self._client.call_args_create_container), 1)
         self.assertEqual(len(self._client.call_args_create_host_config), 1)
         self.assertEqual(
@@ -327,16 +304,14 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             ['/src/webapp:/opt/webapp:ro', '~:/backup:rw'],
         )
 
-    @defer.inlineCallbacks
-    def test_volume_bad_format(self) -> InlineCallbacksType[None]:
+    async def test_volume_bad_format(self) -> None:
         with self.assertRaises(config.ConfigErrors):
-            yield self.setupWorker(
+            await self.setupWorker(
                 'bot', 'pass', 'http://localhost:2375', image="worker", volumes=['abcd=efgh']
             )
 
-    @defer.inlineCallbacks
-    def test_volume_bad_format_renderable(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_volume_bad_format_renderable(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'http://localhost:2375',
@@ -346,108 +321,95 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             ],
         )
         with self.assertRaises(config.ConfigErrors):
-            yield bs.start_instance(self.build)
+            await bs.start_instance(self.build)
 
-    @defer.inlineCallbacks
-    def test_start_instance_image_no_version(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'busybox', ['bin/bash'])
-        _, name = yield bs.start_instance(self.build)
+    async def test_start_instance_image_no_version(self) -> None:
+        bs = await self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'busybox', ['bin/bash'])
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'busybox')
 
-    @defer.inlineCallbacks
-    def test_start_instance_image_right_version(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_image_right_version(self) -> None:
+        bs = await self.setupWorker(
             'bot', 'pass', 'tcp://1234:2375', 'busybox:latest', ['bin/bash']
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'busybox:latest')
 
-    @defer.inlineCallbacks
-    def test_start_instance_image_wrong_version(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'busybox:123', ['bin/bash'])
+    async def test_start_instance_image_wrong_version(self) -> None:
+        bs = await self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'busybox:123', ['bin/bash'])
         with self.assertRaises(interfaces.LatentWorkerCannotSubstantiate):
-            yield bs.start_instance(self.build)
+            await bs.start_instance(self.build)
 
-    @defer.inlineCallbacks
-    def test_start_instance_image_renderable(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_image_renderable(self) -> None:
+        bs = await self.setupWorker(
             'bot', 'pass', 'tcp://1234:2375', Property('image'), ['bin/bash']
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'busybox:latest')
 
-    @defer.inlineCallbacks
-    def test_start_instance_noimage_nodockerfile(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'customworker', ['bin/bash'])
+    async def test_start_instance_noimage_nodockerfile(self) -> None:
+        bs = await self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'customworker', ['bin/bash'])
         with self.assertRaises(interfaces.LatentWorkerCannotSubstantiate):
-            yield bs.start_instance(self.build)
+            await bs.start_instance(self.build)
 
-    @defer.inlineCallbacks
-    def test_start_instance_image_and_dockefile(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_image_and_dockefile(self) -> None:
+        bs = await self.setupWorker(
             'bot', 'pass', 'tcp://1234:2375', 'customworker', dockerfile='BUG'
         )
         with self.assertRaises(interfaces.LatentWorkerCannotSubstantiate):
-            yield bs.start_instance(self.build)
+            await bs.start_instance(self.build)
 
-    @defer.inlineCallbacks
-    def test_start_instance_noimage_gooddockerfile(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_noimage_gooddockerfile(self) -> None:
+        bs = await self.setupWorker(
             'bot', 'pass', 'tcp://1234:2375', 'customworker', dockerfile='FROM debian:wheezy'
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'customworker')
 
-    @defer.inlineCallbacks
-    def test_start_instance_noimage_pull(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_noimage_pull(self) -> None:
+        bs = await self.setupWorker(
             'bot', 'pass', 'tcp://1234:2375', 'alpine:latest', autopull=True
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'alpine:latest')
 
-    @defer.inlineCallbacks
-    def test_start_instance_image_pull(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_image_pull(self) -> None:
+        bs = await self.setupWorker(
             'bot', 'pass', 'tcp://1234:2375', 'tester:latest', autopull=True
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'tester:latest')
         self.assertEqual(self._client._pullCount, 0)
 
-    @defer.inlineCallbacks
-    def test_start_instance_image_alwayspull(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_image_alwayspull(self) -> None:
+        bs = await self.setupWorker(
             'bot', 'pass', 'tcp://1234:2375', 'tester:latest', autopull=True, alwaysPull=True
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'tester:latest')
         self.assertEqual(self._client._pullCount, 1)
 
-    @defer.inlineCallbacks
-    def test_start_instance_image_noauto_alwayspull(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_image_noauto_alwayspull(self) -> None:
+        bs = await self.setupWorker(
             'bot', 'pass', 'tcp://1234:2375', 'tester:latest', autopull=False, alwaysPull=True
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'tester:latest')
         self.assertEqual(self._client._pullCount, 0)
 
-    @defer.inlineCallbacks
-    def test_start_instance_noimage_renderabledockerfile(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_noimage_renderabledockerfile(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'tcp://1234:2375',
             'customworker',
             dockerfile=Interpolate('FROM debian:%(kw:distro)s', distro=Property('distro')),
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'customworker')
 
-    @defer.inlineCallbacks
-    def test_start_instance_custom_context_and_buildargs(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_custom_context_and_buildargs(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'tcp://1234:2375',
@@ -456,12 +418,11 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             custom_context=True,
             buildargs={'sample_arg1': 'test_val1'},
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'tester:latest')
 
-    @defer.inlineCallbacks
-    def test_start_instance_custom_context_no_buildargs(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_custom_context_no_buildargs(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'tcp://1234:2375',
@@ -469,12 +430,11 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             dockerfile=Interpolate('FROM debian:latest'),
             custom_context=True,
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'tester:latest')
 
-    @defer.inlineCallbacks
-    def test_start_instance_buildargs_no_custom_context(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_instance_buildargs_no_custom_context(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'tcp://1234:2375',
@@ -482,31 +442,28 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             dockerfile=Interpolate('FROM debian:latest'),
             buildargs={'sample_arg1': 'test_val1'},
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'tester:latest')
 
-    @defer.inlineCallbacks
-    def test_start_worker_but_already_created_with_same_name(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_start_worker_but_already_created_with_same_name(self) -> None:
+        bs = await self.setupWorker(
             'existing', 'pass', 'tcp://1234:2375', 'busybox:latest', ['bin/bash']
         )
-        _, name = yield bs.start_instance(self.build)
+        _, name = await bs.start_instance(self.build)
         self.assertEqual(name, 'busybox:latest')
 
-    @defer.inlineCallbacks
-    def test_start_instance_client_start_exception(self) -> InlineCallbacksType[None]:
+    async def test_start_instance_client_start_exception(self) -> None:
         msg = 'The container operating system does not match the host operating system'
         docker.Client.start_exception = docker.errors.APIError(msg)
 
-        bs = yield self.setupWorker(
+        bs = await self.setupWorker(
             'bot', 'pass', 'tcp://1234:2375', 'busybox:latest', ['bin/bash']
         )
         with self.assertRaises(interfaces.LatentWorkerCannotSubstantiate):
-            yield bs.start_instance(self.build)
+            await bs.start_instance(self.build)
 
-    @defer.inlineCallbacks
-    def test_constructor_hostname(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker(
+    async def test_constructor_hostname(self) -> None:
+        bs = await self.setupWorker(
             'bot',
             'pass',
             'http://localhost:2375',
@@ -515,16 +472,14 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
         )
         self.assertEqual(bs.hostname, 'myworker_hostname')
 
-    @defer.inlineCallbacks
-    def test_check_instance_running(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
-        yield bs.start_instance(self.build)
-        self.assertEqual((yield bs.check_instance()), (True, ""))
+    async def test_check_instance_running(self) -> None:
+        bs = await self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
+        await bs.start_instance(self.build)
+        self.assertEqual(await bs.check_instance(), (True, ""))
 
-    @defer.inlineCallbacks
-    def test_check_instance_exited(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
-        yield bs.start_instance(self.build)
+    async def test_check_instance_exited(self) -> None:
+        bs = await self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
+        await bs.start_instance(self.build)
         for c in self._client._containers.values():
             c["State"] = "exited"
 
@@ -536,29 +491,27 @@ class TestDockerLatentWorker(ConfigErrorsMixin, TestReactorMixin, unittest.TestC
             "3\n"
             "end\n"
         )
-        self.assertEqual((yield bs.check_instance()), (False, expected_logs))
+        self.assertEqual(await bs.check_instance(), (False, expected_logs))
 
-    @defer.inlineCallbacks
-    def test_stop_instance_stop_NotFound(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
-        yield bs.start_instance(self.build)
+    async def test_stop_instance_stop_NotFound(self) -> None:
+        bs = await self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
+        await bs.start_instance(self.build)
 
         def stop(_: Any, params: Any) -> None:
             raise docker.errors.NotFound
 
         self.patch(docker.Client, "stop", stop)
-        yield bs.stop_instance(self.build)
+        await bs.stop_instance(self.build)  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_stop_instance_remove_container_NotFound(self) -> InlineCallbacksType[None]:
-        bs = yield self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
-        yield bs.start_instance(self.build)
+    async def test_stop_instance_remove_container_NotFound(self) -> None:
+        bs = await self.setupWorker('bot', 'pass', 'tcp://1234:2375', 'worker')
+        await bs.start_instance(self.build)
 
         def remove_container(_: Any, params: Any, v: bool = False, force: bool = False) -> None:
             raise docker.errors.NotFound
 
         self.patch(docker.Client, "remove_container", remove_container)
-        yield bs.stop_instance(self.build)
+        await bs.stop_instance(self.build)  # type: ignore[arg-type]
 
 
 class testDockerPyStreamLogs(unittest.TestCase):

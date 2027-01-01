@@ -47,6 +47,8 @@ from buildbot_worker.msgpack import ProtocolCommandMsgpack
 from buildbot_worker.pbutil import AutoLoginPBFactory
 from buildbot_worker.pbutil import decode
 from buildbot_worker.tunnel import HTTPTunnelEndpoint
+from buildbot_worker.util.twisted import any_to_async
+from buildbot_worker.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from twisted.internet.defer import Deferred
@@ -56,8 +58,6 @@ if TYPE_CHECKING:
     from twisted.internet.interfaces import IStreamClientEndpoint
     from twisted.python.failure import Failure
     from twisted.spread.pb import RemoteReference
-
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
 
 class UnknownCommand(pb.Error):
@@ -198,12 +198,25 @@ class ProtocolCommandPb(ProtocolCommandBase):
         assert self.command_ref is not None
         self.command_ref.notifyOnDisconnect(self.on_lost_remote_step)
 
-    @defer.inlineCallbacks
-    def protocol_complete(self, failure: Failure | None) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def protocol_complete(self, failure: Failure | None) -> None:
         self.flush_command_output()
         assert self.command_ref is not None
+        command_ref = self.command_ref
+        # Release the reference as soon as the master has the result. Otherwise the master has to
+        # keep its side until this object is garbage collected.
+        self.command_ref = None
+        command_ref.dontNotifyOnDisconnect(self.on_lost_remote_step)
+        await command_ref.callRemote("complete", failure)
+
+    def protocol_release_command_ref(self) -> None:
+        if self.command_ref is None:
+            # the connection to the master was lost
+            return
+        # what is in the buffer can't be sent later
+        self.buffer.flush()
         self.command_ref.dontNotifyOnDisconnect(self.on_lost_remote_step)
-        yield self.command_ref.callRemote("complete", failure)
+        self.command_ref = None
 
     def protocol_update_upload_file_close(self, writer: RemoteReference) -> Deferred:
         return writer.callRemote("close")
@@ -277,9 +290,9 @@ class WorkerForBuilderPbLike(WorkerForBuilderBase):
     def __repr__(self) -> str:
         return f"<WorkerForBuilder '{self.name}' at {id(self)}>"
 
-    @defer.inlineCallbacks
-    def setServiceParent(self, parent: service.Service) -> InlineCallbacksType[None]:
-        yield service.Service.setServiceParent(self, parent)
+    @async_to_deferred
+    async def setServiceParent(self, parent: service.Service) -> None:
+        await any_to_async(service.Service.setServiceParent(self, parent))
         self.bot = self.parent
         # note that self.parent will go away when the buildmaster's config
         # file changes and this Builder is removed (possibly because it has
@@ -302,6 +315,8 @@ class WorkerForBuilderPbLike(WorkerForBuilderBase):
         service.Service.stopService(self)
         if self.protocol_command:
             self.protocol_command.builder_is_running = False
+            # the result of the command will not be sent to the master anymore
+            self.protocol_command.protocol_release_command_ref()
         if self.stopCommandOnShutdown:
             self.stopCommand()
 
@@ -408,11 +423,11 @@ class WorkerForBuilderPb(WorkerForBuilderPbLike, pb.Referenceable):
 class BotPbLike(BotBase):
     WorkerForBuilder = WorkerForBuilderPbLike
 
-    @defer.inlineCallbacks
-    def remote_setBuilderList(
+    @async_to_deferred
+    async def remote_setBuilderList(
         self,
         wanted: list[tuple[str, str]],
-    ) -> InlineCallbacksType[list[str]]:
+    ) -> list[str]:
         retval: dict[str, WorkerForBuilderBase] = {}
         wanted_names = {name for (name, builddir) in wanted}
         wanted_dirs = {builddir for (name, builddir) in wanted}
@@ -441,7 +456,7 @@ class BotPbLike(BotBase):
         # disown any builders no longer desired
         to_remove = list(set(self.builders.keys()) - wanted_names)
         if to_remove:
-            yield defer.gatherResults(
+            await defer.gatherResults(
                 [
                     defer.maybeDeferred(self.builders[name].disownServiceParent)
                     for name in to_remove
@@ -494,13 +509,9 @@ class BotMsgpack(BotBase):
         )
         self.protocol_commands: dict[str, ProtocolCommandMsgpack] = {}
 
-    @defer.inlineCallbacks
-    def startService(self) -> InlineCallbacksType[None]:
-        yield BotBase.startService(self)
-
-    @defer.inlineCallbacks
-    def stopService(self) -> InlineCallbacksType[None]:
-        yield BotBase.stopService(self)
+    @async_to_deferred
+    async def stopService(self) -> None:
+        await BotBase.stopService(self)
 
         # Make any currently-running command die, with no further status
         # output. This is used when the worker is shutting down or the
@@ -636,13 +647,13 @@ class BotFactory(AutoLoginPBFactory):
         assert self.keepaliveInterval
         assert not self.keepaliveTimer
 
-        @defer.inlineCallbacks
-        def doKeepalive() -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def doKeepalive() -> None:
             self._active_keepalives += 1
             self.keepaliveTimer = None
             self.startTimers()
 
-            yield self.keepalive_lock.acquire()
+            await self.keepalive_lock.acquire()
             self.currentKeepaliveWaiter = defer.Deferred()
 
             # Send the keepalive request.  If an error occurs
@@ -650,7 +661,7 @@ class BotFactory(AutoLoginPBFactory):
             log.msg("sending app-level keepalive")
             try:
                 assert self.perspective is not None
-                details = yield self.perspective.callRemote("keepalive")
+                details = await self.perspective.callRemote("keepalive")
                 log.msg("Master replied to keepalive, everything's fine")
                 self.currentKeepaliveWaiter.callback(details)
                 self.currentKeepaliveWaiter = None
@@ -691,12 +702,12 @@ class BotFactory(AutoLoginPBFactory):
         self.stopTimers()
         AutoLoginPBFactory.stopFactory(self)
 
-    @defer.inlineCallbacks
-    def waitForCompleteShutdown(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def waitForCompleteShutdown(self) -> None:
         # This function waits for a complete shutdown to happen. It's fired when all keepalives
         # have been finished and there are no pending ones.
         if self._shutdown_notifier is not None:
-            yield self._shutdown_notifier.wait()
+            await self._shutdown_notifier.wait()
 
 
 class Worker(WorkerBase):
@@ -875,13 +886,13 @@ class Worker(WorkerBase):
             self.shutdown_loop = loop = task.LoopingCall(self._checkShutdownFile)
             loop.start(interval=10)
 
-    @defer.inlineCallbacks
-    def stopService(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def stopService(self) -> None:
         if self.shutdown_loop:
             self.shutdown_loop.stop()
             self.shutdown_loop = None
-        yield WorkerBase.stopService(self)
-        yield self.bf.waitForCompleteShutdown()
+        await WorkerBase.stopService(self)
+        await any_to_async(self.bf.waitForCompleteShutdown())
 
     def _handleSIGHUP(self, *args: Any) -> Deferred[Any] | None:
         log.msg("Initiating shutdown because we got SIGHUP")

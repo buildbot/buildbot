@@ -1,0 +1,1 @@
+Fixed the :bb:step:`Gerrit` step fetching an invalid ref in forced builds when the last two digits of the ``gerrit_change`` change number are below 10, for example ``1205/3`` (:issue:`9329`).

@@ -1,0 +1,1 @@
+:bb:step:`PerlModuleTest` now fails when its command fails without reporting any failed test, for example when ``prove`` is not installed or the test directory does not exist.

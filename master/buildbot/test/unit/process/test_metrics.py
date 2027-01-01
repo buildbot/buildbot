@@ -17,11 +17,9 @@ from __future__ import annotations
 
 import gc
 import sys
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import skipIf
 
-from twisted.internet import defer
 from twisted.internet import task
 from twisted.trial import unittest
 
@@ -29,25 +27,20 @@ from buildbot.process import metrics
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestMetricBase(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.observer = metrics.MetricLogObserver()
-        self.observer.parent = self.master = yield fakemaster.make_master(self)
+        self.observer.parent = self.master = await fakemaster.make_master(self)  # type: ignore[assignment]
         self.master.config.metrics = {"log_interval": 0, "periodic_interval": 0}
         self.observer._reactor = self.reactor
         self.observer.startService()
         self.observer.reconfigServiceWithBuildbotConfig(self.master.config)
 
-        @defer.inlineCallbacks
-        def cleanup() -> InlineCallbacksType[None]:
+        async def cleanup() -> None:
             if self.observer.running:
-                yield self.observer.stopService()  # type: ignore[func-returns-value]
+                self.observer.stopService()
 
         self.addCleanup(cleanup)
 

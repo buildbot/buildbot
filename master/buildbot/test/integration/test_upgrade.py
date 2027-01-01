@@ -19,7 +19,6 @@ import os
 import pprint
 import sqlite3
 import tarfile
-from typing import TYPE_CHECKING
 from typing import Any
 
 import sqlalchemy as sa
@@ -36,11 +35,6 @@ from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import querylog
 
-if TYPE_CHECKING:
-    from collections.abc import Callable
-
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class UpgradeTestMixin(TestReactorMixin):
     """Supporting code to test upgrading from older versions by untarring a
@@ -55,8 +49,7 @@ class UpgradeTestMixin(TestReactorMixin):
     # (e.g., lion, see #2256)
     timeout = 1200
 
-    @defer.inlineCallbacks
-    def setUpUpgradeTest(self) -> InlineCallbacksType[None]:
+    async def setUpUpgradeTest(self) -> None:
         self.basedir = None
 
         if self.source_tarball:
@@ -85,7 +78,7 @@ class UpgradeTestMixin(TestReactorMixin):
             self.basedir = os.path.abspath("basedir")
             db_url = None
 
-        self.master = yield fakemaster.make_master(
+        self.master = await fakemaster.make_master(
             self,
             basedir=self.basedir,
             wantDb=True,
@@ -101,12 +94,11 @@ class UpgradeTestMixin(TestReactorMixin):
 
     # save subclasses the trouble of calling our setUp and tearDown methods
 
-    def setUp(self) -> defer.Deferred[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        return self.setUpUpgradeTest()
+        await self.setUpUpgradeTest()
 
-    @defer.inlineCallbacks
-    def assertModelMatches(self) -> InlineCallbacksType[None]:
+    async def assertModelMatches(self) -> None:
         def comp(engine: sa.engine.Engine) -> str | None:
             # use compare_model_to_db, which gets everything but indexes
             with engine.connect() as conn:
@@ -132,7 +124,7 @@ class UpgradeTestMixin(TestReactorMixin):
             # unique, name, column_names
             diff = []
             for tbl in self.master.db.model.metadata.sorted_tables:
-                exp = sorted(
+                exp: list[Any] = sorted(
                     [
                         {
                             "name": idx.name,
@@ -181,7 +173,7 @@ class UpgradeTestMixin(TestReactorMixin):
             return None
 
         try:
-            diff = yield self.master.db.pool.do_with_engine(comp)
+            diff = await self.master.db.pool.do_with_engine(comp)
         except TypeError as e:
             # older sqlites cause failures in reflection, which manifest as a
             # TypeError.  Reflection is only used for tests, so we can just skip
@@ -201,27 +193,18 @@ class UpgradeTestMixin(TestReactorMixin):
                 self.flushLoggedErrors(DatabaseError)
                 raise unittest.SkipTest(f"sqlite dump not readable on this machine {e!s}")
 
-    @defer.inlineCallbacks
-    def do_test_upgrade(
-        self, pre_callbacks: list[Callable[[], Any]] | None = None
-    ) -> InlineCallbacksType[None]:
-        if pre_callbacks is None:
-            pre_callbacks = []
-
-        yield from pre_callbacks
-
+    async def do_test_upgrade(self) -> None:
         try:
-            yield self.master.db.model.upgrade()
+            await self.master.db.model.upgrade()
         except Exception as e:
             self.gotError(e)
 
-        yield self.master.db.pool.do(self.verify_thd)  # type: ignore[attr-defined]
-        yield self.assertModelMatches()
+        await self.master.db.pool.do(self.verify_thd)  # type: ignore[attr-defined]
+        await self.assertModelMatches()
 
 
 class UpgradeTestEmpty(UpgradeTestMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def test_emptydb_modelmatches(self) -> InlineCallbacksType[None]:
+    async def test_emptydb_modelmatches(self) -> None:
         os_encoding = locale.getpreferredencoding()
         try:
             '\N{SNOWMAN}'.encode(os_encoding)
@@ -232,36 +215,34 @@ class UpgradeTestEmpty(UpgradeTestMixin, unittest.TestCase):
                 f"Cannot encode weird unicode on this platform with {os_encoding}"
             ) from e
 
-        yield self.master.db.model.upgrade()
-        yield self.assertModelMatches()
+        await self.master.db.model.upgrade()
+        await self.assertModelMatches()
 
 
 class UpgradeTestV2_10_5(UpgradeTestMixin, unittest.TestCase):
     source_tarball = "v2.10.5.tgz"
 
-    def test_upgrade(self) -> defer.Deferred[None]:
-        return self.do_test_upgrade()
+    async def test_upgrade(self) -> None:
+        await self.do_test_upgrade()
 
     def verify_thd(self, conn: sa.engine.Connection) -> None:
         pass
 
-    @defer.inlineCallbacks
-    def test_got_invalid_sqlite_file(self) -> InlineCallbacksType[None]:
+    async def test_got_invalid_sqlite_file(self) -> None:
         def upgrade() -> defer.Deferred[None]:
             return defer.fail(sqlite3.DatabaseError('file is encrypted or is not a database'))
 
-        self.master.db.model.upgrade = upgrade
+        self.master.db.model.upgrade = upgrade  # type: ignore[method-assign]
         with self.assertRaises(unittest.SkipTest):
-            yield self.do_test_upgrade()
+            await self.do_test_upgrade()
 
-    @defer.inlineCallbacks
-    def test_got_invalid_sqlite_file2(self) -> InlineCallbacksType[None]:
+    async def test_got_invalid_sqlite_file2(self) -> None:
         def upgrade() -> defer.Deferred[None]:
             return defer.fail(DatabaseError('file is encrypted or is not a database', None, None))  # type: ignore[arg-type]
 
-        self.master.db.model.upgrade = upgrade
+        self.master.db.model.upgrade = upgrade  # type: ignore[method-assign]
         with self.assertRaises(unittest.SkipTest):
-            yield self.do_test_upgrade()
+            await self.do_test_upgrade()
 
 
 class UpgradeTestV090b4(UpgradeTestMixin, unittest.TestCase):
@@ -270,15 +251,15 @@ class UpgradeTestV090b4(UpgradeTestMixin, unittest.TestCase):
     def gotError(self, e: Exception) -> None:
         self.flushLoggedErrors(UpgradeFromBefore3p0Error)
 
-    def test_upgrade(self) -> defer.Deferred[None]:
-        return self.do_test_upgrade()
+    async def test_upgrade(self) -> None:
+        await self.do_test_upgrade()
 
     def verify_thd(self, conn: sa.engine.Connection) -> None:
         r = conn.execute(sa.text("select version from migrate_version limit 1"))
         version = r.scalar()
         self.assertEqual(version, 44)
 
-    def assertModelMatches(self) -> None:  # type: ignore[override]
+    async def assertModelMatches(self) -> None:
         pass
 
 
@@ -293,8 +274,8 @@ class UpgradeTestV087p1(UpgradeTestMixin, unittest.TestCase):
         version = r.scalar()
         self.assertEqual(version, 22)
 
-    def assertModelMatches(self) -> None:  # type: ignore[override]
+    async def assertModelMatches(self) -> None:
         pass
 
-    def test_upgrade(self) -> defer.Deferred[None]:
-        return self.do_test_upgrade()
+    async def test_upgrade(self) -> None:
+        await self.do_test_upgrade()

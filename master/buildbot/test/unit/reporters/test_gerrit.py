@@ -23,7 +23,6 @@ from unittest.mock import call
 
 from packaging.version import parse as parse_version
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.internet import error
 from twisted.internet import reactor
 from twisted.python import failure
@@ -51,12 +50,12 @@ from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util.reporter import ReporterTestMixin
+from buildbot.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from twisted.internet.protocol import ProcessProtocol
 
     from buildbot.reporters.utils import Report
-    from buildbot.util.twisted import InlineCallbacksType
 
 warnings.filterwarnings('error', message='.*Gerrit status')
 
@@ -70,27 +69,25 @@ def sampleReviewCB(
     )
 
 
-@defer.inlineCallbacks
-def sampleReviewCBDeferred(
+@async_to_deferred
+async def sampleReviewCBDeferred(
     builderName: str, build: dict[str, Any], result: int, status: Any, arg: Any
-) -> InlineCallbacksType[dict[str, Any]]:
+) -> dict[str, Any]:
     verified = 1 if result == SUCCESS else -1
-    review_result = yield makeReviewResult(
+    return makeReviewResult(
         str({'name': builderName, 'result': result}), (GERRIT_LABEL_VERIFIED, verified)
     )
-    return review_result
 
 
 def sampleStartCB(builderName: str, build: dict[str, Any], arg: Any) -> dict[str, Any]:
     return makeReviewResult(str({'name': builderName}), (GERRIT_LABEL_REVIEWED, 0))
 
 
-@defer.inlineCallbacks
-def sampleStartCBDeferred(
+@async_to_deferred
+async def sampleStartCBDeferred(
     builderName: str, build: dict[str, Any], arg: Any
-) -> InlineCallbacksType[dict[str, Any]]:
-    result = yield makeReviewResult(str({'name': builderName}), (GERRIT_LABEL_REVIEWED, 0))
-    return result
+) -> dict[str, Any]:
+    return makeReviewResult(str({'name': builderName}), (GERRIT_LABEL_REVIEWED, 0))
 
 
 def sampleSummaryCB(
@@ -115,10 +112,10 @@ def sampleSummaryCB(
     return makeReviewResult(str(buildInfoList), (GERRIT_LABEL_VERIFIED, verified))
 
 
-@defer.inlineCallbacks
-def sampleSummaryCBDeferred(
+@async_to_deferred
+async def sampleSummaryCBDeferred(
     buildInfoList: list[dict[str, Any]], results: str, master: Any, arg: Any
-) -> InlineCallbacksType[dict[str, Any]]:
+) -> dict[str, Any]:
     success = False
     failure = False
 
@@ -135,7 +132,7 @@ def sampleSummaryCBDeferred(
     else:
         verified = 0
 
-    result = yield makeReviewResult(str(buildInfoList), (GERRIT_LABEL_VERIFIED, verified))
+    result = makeReviewResult(str(buildInfoList), (GERRIT_LABEL_VERIFIED, verified))
     return result
 
 
@@ -164,11 +161,10 @@ class TestGerritStatusGeneratorName(unittest.TestCase):
 
 
 class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixin):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_reporter_test()
-        self.master = yield fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
+        self.master = await fakemaster.make_master(self, wantData=True, wantDb=True, wantMq=True)
 
     async def test_build_end_generator_report_has_all_report_keys(self) -> None:
         build = await self.insert_build_finished(SUCCESS)
@@ -198,38 +194,31 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             },
         )
 
-    @defer.inlineCallbacks
-    def setupGerritStatusPushSimple(
-        self, *args: Any, **kwargs: Any
-    ) -> InlineCallbacksType[GerritStatusPush]:
+    async def setupGerritStatusPushSimple(self, *args: Any, **kwargs: Any) -> GerritStatusPush:
         serv = kwargs.pop("server", "serv")
         username = kwargs.pop("username", "user")
         gsp = GerritStatusPush(serv, username, *args, **kwargs)
-        yield gsp.setServiceParent(self.master)
-        yield gsp.startService()
+        await gsp.setServiceParent(self.master)
+        await gsp.startService()
         return gsp
 
-    @defer.inlineCallbacks
-    def setupGerritStatusPush(
-        self, *args: Any, **kwargs: Any
-    ) -> InlineCallbacksType[GerritStatusPush]:
-        gsp = yield self.setupGerritStatusPushSimple(*args, **kwargs)
-        gsp.send_code_review = Mock()
+    async def setupGerritStatusPush(self, *args: Any, **kwargs: Any) -> GerritStatusPush:
+        gsp = await self.setupGerritStatusPushSimple(*args, **kwargs)
+        gsp.send_code_review = Mock()  # type: ignore[method-assign]
         return gsp
 
-    @defer.inlineCallbacks
-    def setupBuildResults(
+    async def setupBuildResults(
         self, buildResults: list[int | None], finalResult: int | None
-    ) -> InlineCallbacksType[Any]:
-        yield self.insert_test_data(buildResults, finalResult)
-        res = yield utils.getDetailsForBuildset(self.master, 98, want_properties=True)
+    ) -> Any:
+        await self.insert_test_data(buildResults, finalResult)
+        res = await utils.getDetailsForBuildset(self.master, 98, want_properties=True)
         builds = res['builds']
         buildset = res['buildset']
 
-        @defer.inlineCallbacks
-        def getChangesForBuild(buildid: int) -> InlineCallbacksType[Any]:
+        @async_to_deferred
+        async def getChangesForBuild(buildid: int) -> Any:
             assert buildid == 20
-            ch = yield self.master.db.changes.getChange(13)
+            ch = await self.master.db.changes.getChange(13)
             return [ch]
 
         self.master.db.changes.getChangesForBuild = getChangesForBuild
@@ -253,17 +242,16 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             })
         return info
 
-    @defer.inlineCallbacks
-    def run_fake_summary_build(
+    async def run_fake_summary_build(
         self,
         gsp: GerritStatusPush,
         buildResults: list[int | None],
         finalResult: int | None,
         resultText: list[str],
         expWarning: bool = False,
-    ) -> InlineCallbacksType[str]:
-        buildset, builds = yield self.setupBuildResults(buildResults, finalResult)
-        yield gsp._got_event(("buildsets", 98, "complete"), buildset)  # type: ignore[arg-type]
+    ) -> str:
+        buildset, builds = await self.setupBuildResults(buildResults, finalResult)
+        await gsp._got_event(("buildsets", 98, "complete"), buildset)  # type: ignore[arg-type]
 
         info = self.makeBuildInfo(buildResults, resultText, builds)
         if expWarning:
@@ -277,15 +265,14 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             )
         return str(info)
 
-    @defer.inlineCallbacks
-    def check_summary_build_deferred(
+    async def check_summary_build_deferred(
         self,
         buildResults: list[int | None],
         finalResult: int | None,
         resultText: list[str],
         verifiedScore: int,
-    ) -> InlineCallbacksType[None]:
-        gsp = yield self.setupGerritStatusPush(
+    ) -> None:
+        gsp = await self.setupGerritStatusPush(
             generators=[
                 GerritBuildSetStatusGenerator(
                     callback=sampleSummaryCBDeferred,
@@ -297,24 +284,23 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             ]
         )
 
-        msg = yield self.run_fake_summary_build(gsp, buildResults, finalResult, resultText)
+        msg = await self.run_fake_summary_build(gsp, buildResults, finalResult, resultText)
 
-        gsp.send_code_review.assert_called_once_with(
+        gsp.send_code_review.assert_called_once_with(  # type: ignore[attr-defined]
             self.reporter_test_project,
             self.reporter_test_revision,
             msg,
             {GERRIT_LABEL_VERIFIED: verifiedScore},
         )
 
-    @defer.inlineCallbacks
-    def check_summary_build(
+    async def check_summary_build(
         self,
         buildResults: list[int | None],
         finalResult: int | None,
         resultText: list[str],
         verifiedScore: int,
-    ) -> InlineCallbacksType[None]:
-        gsp = yield self.setupGerritStatusPush(
+    ) -> None:
+        gsp = await self.setupGerritStatusPush(
             generators=[
                 GerritBuildSetStatusGenerator(
                     callback=sampleSummaryCB,
@@ -326,22 +312,21 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             ]
         )
 
-        msg = yield self.run_fake_summary_build(gsp, buildResults, finalResult, resultText)
+        msg = await self.run_fake_summary_build(gsp, buildResults, finalResult, resultText)
 
-        gsp.send_code_review.assert_called_once_with(
+        gsp.send_code_review.assert_called_once_with(  # type: ignore[attr-defined]
             self.reporter_test_project,
             self.reporter_test_revision,
             msg,
             {GERRIT_LABEL_VERIFIED: verifiedScore},
         )
 
-    @defer.inlineCallbacks
-    def test_gerrit_ssh_cmd(self) -> InlineCallbacksType[None]:
+    async def test_gerrit_ssh_cmd(self) -> None:
         kwargs = {
             'server': 'example.com',
             'username': 'buildbot',
         }
-        without_identity = yield self.setupGerritStatusPush(**kwargs)
+        without_identity = await self.setupGerritStatusPush(**kwargs)
 
         expected1 = [
             'ssh',
@@ -354,8 +339,8 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             'foo',
         ]
         self.assertEqual(expected1, without_identity._gerritCmd('foo'))
-        yield without_identity.disownServiceParent()
-        with_identity = yield self.setupGerritStatusPush(identity_file='/path/to/id_rsa', **kwargs)
+        await without_identity.disownServiceParent()
+        with_identity = await self.setupGerritStatusPush(identity_file='/path/to/id_rsa', **kwargs)
         expected2 = [
             'ssh',
             '-o',
@@ -370,51 +355,46 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
         ]
         self.assertEqual(expected2, with_identity._gerritCmd('foo'))
 
-    def test_buildsetComplete_success_sends_summary_review_deferred(self) -> defer.Deferred[None]:
-        d = self.check_summary_build_deferred(
+    async def test_buildsetComplete_success_sends_summary_review_deferred(self) -> None:
+        await self.check_summary_build_deferred(
             buildResults=[SUCCESS, SUCCESS],
             finalResult=SUCCESS,
             resultText=["succeeded", "succeeded"],
             verifiedScore=1,
         )
-        return d
 
-    def test_buildsetComplete_success_sends_summary_review(self) -> defer.Deferred[None]:
-        d = self.check_summary_build(
+    async def test_buildsetComplete_success_sends_summary_review(self) -> None:
+        await self.check_summary_build(
             buildResults=[SUCCESS, SUCCESS],
             finalResult=SUCCESS,
             resultText=["succeeded", "succeeded"],
             verifiedScore=1,
         )
-        return d
 
-    def test_buildsetComplete_failure_sends_summary_review(self) -> defer.Deferred[None]:
-        d = self.check_summary_build(
+    async def test_buildsetComplete_failure_sends_summary_review(self) -> None:
+        await self.check_summary_build(
             buildResults=[FAILURE, FAILURE],
             finalResult=FAILURE,
             resultText=["failed", "failed"],
             verifiedScore=-1,
         )
-        return d
 
-    def test_buildsetComplete_mixed_sends_summary_review(self) -> defer.Deferred[None]:
-        d = self.check_summary_build(
+    async def test_buildsetComplete_mixed_sends_summary_review(self) -> None:
+        await self.check_summary_build(
             buildResults=[SUCCESS, FAILURE],
             finalResult=FAILURE,
             resultText=["succeeded", "failed"],
             verifiedScore=-1,
         )
-        return d
 
     @parameterized.expand([
         ("matched", ["Builder1"], True),
         ("not_matched", ["foo"], False),
     ])
-    @defer.inlineCallbacks
-    def test_buildset_complete_filtered_builder(
+    async def test_buildset_complete_filtered_builder(
         self, name: str, builders: list[str], should_call: bool
-    ) -> InlineCallbacksType[None]:
-        gsp = yield self.setupGerritStatusPush(
+    ) -> None:
+        gsp = await self.setupGerritStatusPush(
             generators=[
                 GerritBuildSetStatusGenerator(
                     callback=sampleSummaryCB,
@@ -425,25 +405,24 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
                 )
             ]
         )
-        yield self.run_fake_summary_build(gsp, [FAILURE, FAILURE], FAILURE, ["failed", "failed"])
+        await self.run_fake_summary_build(gsp, [FAILURE, FAILURE], FAILURE, ["failed", "failed"])
 
-        self.assertEqual(gsp.send_code_review.called, should_call)
+        self.assertEqual(gsp.send_code_review.called, should_call)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def run_fake_single_build(
+    async def run_fake_single_build(
         self, gsp: GerritStatusPush, buildResult: int | None, expWarning: bool = False
-    ) -> InlineCallbacksType[Any]:
-        _, builds = yield self.setupBuildResults([None], None)
+    ) -> Any:
+        _, builds = await self.setupBuildResults([None], None)
 
-        yield gsp._got_event(('builds', builds[0]['buildid'], 'new'), builds[0])
+        await gsp._got_event(('builds', builds[0]['buildid'], 'new'), builds[0])
 
-        yield self.master.db.builds.finishBuild(builds[0]["buildid"], buildResult)
-        yield self.master.db.buildsets.completeBuildset(98, buildResult)
+        await self.master.db.builds.finishBuild(builds[0]["buildid"], buildResult)
+        await self.master.db.buildsets.completeBuildset(98, buildResult)
 
-        res = yield utils.getDetailsForBuildset(self.master, 98, want_properties=True)
+        res = await utils.getDetailsForBuildset(self.master, 98, want_properties=True)
         builds = res['builds']
 
-        yield gsp._got_event(('builds', builds[0]['buildid'], 'finished'), builds[0])
+        await gsp._got_event(('builds', builds[0]['buildid'], 'finished'), builds[0])  # type: ignore[arg-type]
 
         if expWarning:
             self.assertEqual(
@@ -458,9 +437,8 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
         return str({'name': 'Builder0', 'result': buildResult})
 
     # same goes for check_single_build
-    @defer.inlineCallbacks
-    def check_single_build(self, buildResult: int, verifiedScore: int) -> InlineCallbacksType[None]:
-        gsp = yield self.setupGerritStatusPush(
+    async def check_single_build(self, buildResult: int, verifiedScore: int) -> None:
+        gsp = await self.setupGerritStatusPush(
             generators=[
                 GerritBuildEndStatusGenerator(
                     callback=sampleReviewCB,
@@ -479,7 +457,7 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             ]
         )
 
-        msg = yield self.run_fake_single_build(gsp, buildResult)
+        msg = await self.run_fake_single_build(gsp, buildResult)
         calls = [
             call(
                 self.reporter_test_project,
@@ -494,24 +472,23 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
                 {GERRIT_LABEL_VERIFIED: verifiedScore},
             ),
         ]
-        gsp.send_code_review.assert_has_calls(calls)
+        gsp.send_code_review.assert_has_calls(calls)  # type: ignore[attr-defined]
 
-    def test_buildComplete_success_sends_review(self) -> defer.Deferred[None]:
-        return self.check_single_build(SUCCESS, 1)
+    async def test_buildComplete_success_sends_review(self) -> None:
+        await self.check_single_build(SUCCESS, 1)
 
-    def test_buildComplete_failure_sends_review(self) -> defer.Deferred[None]:
-        return self.check_single_build(FAILURE, -1)
+    async def test_buildComplete_failure_sends_review(self) -> None:
+        await self.check_single_build(FAILURE, -1)
 
     # same goes for check_single_build
     @parameterized.expand([
         ("matched", ["Builder0"], True),
         ("not_matched", ["foo"], False),
     ])
-    @defer.inlineCallbacks
-    def test_single_build_filtered(
+    async def test_single_build_filtered(
         self, name: str, builders: list[str], should_call: bool
-    ) -> InlineCallbacksType[None]:
-        gsp = yield self.setupGerritStatusPush(
+    ) -> None:
+        gsp = await self.setupGerritStatusPush(
             generators=[
                 GerritBuildEndStatusGenerator(
                     callback=sampleReviewCB,
@@ -530,20 +507,19 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             ]
         )
 
-        yield self.run_fake_single_build(gsp, SUCCESS)
-        self.assertEqual(gsp.send_code_review.called, should_call)
+        await self.run_fake_single_build(gsp, SUCCESS)
+        self.assertEqual(gsp.send_code_review.called, should_call)  # type: ignore[attr-defined]
 
     @parameterized.expand([
         ("success", SUCCESS, 1),
         ("failure", FAILURE, -1),
     ])
-    @defer.inlineCallbacks
-    def test_single_build_generators(
+    async def test_single_build_generators(
         self, name: str, build_result: int, verified_score: int
-    ) -> InlineCallbacksType[None]:
-        gsp = yield self.setupGerritStatusPush(generators=[BuildStartEndStatusGenerator()])
+    ) -> None:
+        gsp = await self.setupGerritStatusPush(generators=[BuildStartEndStatusGenerator()])
 
-        yield self.run_fake_single_build(gsp, build_result)
+        await self.run_fake_single_build(gsp, build_result)
         calls = [
             call(
                 self.reporter_test_project,
@@ -558,23 +534,22 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
                 {GERRIT_LABEL_VERIFIED: verified_score},
             ),
         ]
-        gsp.send_code_review.assert_has_calls(calls)
+        gsp.send_code_review.assert_has_calls(calls)  # type: ignore[attr-defined]
 
     @parameterized.expand([
         ("success", SUCCESS, 1),
         ("failure", FAILURE, -1),
     ])
-    @defer.inlineCallbacks
-    def test_single_buildset_generators(
+    async def test_single_buildset_generators(
         self, name: str, build_result: int, verified_score: int
-    ) -> InlineCallbacksType[None]:
-        gsp = yield self.setupGerritStatusPush(
+    ) -> None:
+        gsp = await self.setupGerritStatusPush(
             generators=[
                 BuildSetStatusGenerator(message_formatter=MessageFormatterRenderable("Build done."))  # type: ignore[arg-type]
             ]
         )
 
-        yield self.run_fake_summary_build(gsp, [build_result], build_result, "text")  # type: ignore[arg-type]
+        await self.run_fake_summary_build(gsp, [build_result], build_result, "text")  # type: ignore[arg-type]
         calls = [
             call(
                 self.reporter_test_project,
@@ -583,10 +558,9 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
                 {GERRIT_LABEL_VERIFIED: verified_score},
             )
         ]
-        gsp.send_code_review.assert_has_calls(calls)
+        gsp.send_code_review.assert_has_calls(calls)  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_single_buildset_generators_override_label(self) -> InlineCallbacksType[None]:
+    async def test_single_buildset_generators_override_label(self) -> None:
         formatter = MessageFormatterFunctionRaw(
             lambda _, __: {
                 "body": "text1",
@@ -596,11 +570,11 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             }
         )
 
-        gsp = yield self.setupGerritStatusPush(
+        gsp = await self.setupGerritStatusPush(
             generators=[BuildSetStatusGenerator(message_formatter=formatter)]  # type: ignore[arg-type]
         )
 
-        yield self.run_fake_summary_build(gsp, [SUCCESS], SUCCESS, "text")  # type: ignore[arg-type]
+        await self.run_fake_summary_build(gsp, [SUCCESS], SUCCESS, "text")  # type: ignore[arg-type]
         calls = [
             call(
                 self.reporter_test_project,
@@ -609,7 +583,7 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
                 {GERRIT_LABEL_VERIFIED: -2},
             )
         ]
-        gsp.send_code_review.assert_has_calls(calls)
+        gsp.send_code_review.assert_has_calls(calls)  # type: ignore[attr-defined]
 
     def test_defaultReviewCBSuccess(self) -> None:
         res = defaultReviewCB("builderName", {}, SUCCESS, None, None)
@@ -625,12 +599,11 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
         res = defaultSummaryCB(info, SUCCESS, None, None)
         self.assertEqual(res['labels'], {'Verified': 1})
 
-    @defer.inlineCallbacks
-    def testBuildGerritCommand(self) -> InlineCallbacksType[None]:
-        gsp = yield self.setupGerritStatusPushSimple()
+    async def testBuildGerritCommand(self) -> None:
+        gsp = await self.setupGerritStatusPushSimple()
         spawnSkipFirstArg = Mock()
-        gsp.spawnProcess = lambda _, *a, **k: spawnSkipFirstArg(*a, **k)
-        yield gsp.send_code_review("project", "revision", "bla", {'Verified': 1})
+        gsp.spawnProcess = lambda _, *a, **k: spawnSkipFirstArg(*a, **k)  # type: ignore[method-assign]
+        gsp.send_code_review("project", "revision", "bla", {'Verified': 1})
         spawnSkipFirstArg.assert_called_once_with(
             'ssh',
             ['ssh', '-o', 'BatchMode=yes', 'user@serv', '-p', '29418', 'gerrit', 'version'],
@@ -638,7 +611,7 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
         )
         gsp.processVersion(parse_version("2.6"), lambda: None)
         spawnSkipFirstArg = Mock()
-        yield gsp.send_code_review("project", "revision", "bla", {'Verified': 1})
+        gsp.send_code_review("project", "revision", "bla", {'Verified': 1})
         spawnSkipFirstArg.assert_called_once_with(
             'ssh',
             [
@@ -661,7 +634,7 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
         # <=2.5 uses other syntax
         gsp.processVersion(parse_version("2.4"), lambda: None)
         spawnSkipFirstArg = Mock()
-        yield gsp.send_code_review("project", "revision", "bla", {'Verified': 1})
+        gsp.send_code_review("project", "revision", "bla", {'Verified': 1})
         spawnSkipFirstArg.assert_called_once_with(
             'ssh',
             [
@@ -686,7 +659,7 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
         gsp._gerrit_notify = 'OWNER'
         gsp.processVersion(parse_version('2.6'), lambda: None)
         spawnSkipFirstArg = Mock()
-        yield gsp.send_code_review('project', 'revision', "bla", {'Verified': 1})
+        gsp.send_code_review('project', 'revision', "bla", {'Verified': 1})
         spawnSkipFirstArg.assert_called_once_with(
             'ssh',
             [
@@ -710,7 +683,7 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
         # gerrit versions <= 2.5 uses other syntax
         gsp.processVersion(parse_version('2.4'), lambda: None)
         spawnSkipFirstArg = Mock()
-        yield gsp.send_code_review('project', 'revision', "bla", {'Verified': 1})
+        gsp.send_code_review('project', 'revision', "bla", {'Verified': 1})
         spawnSkipFirstArg.assert_called_once_with(
             'ssh',
             [
@@ -733,7 +706,7 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
 
         gsp.processVersion(parse_version("2.13"), lambda: None)
         spawnSkipFirstArg = Mock()
-        yield gsp.send_code_review("project", "revision", "bla", {'Verified': 1})
+        gsp.send_code_review("project", "revision", "bla", {'Verified': 1})
         spawnSkipFirstArg.assert_called_once_with(
             'ssh',
             [
@@ -755,9 +728,8 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             env=None,
         )
 
-    @defer.inlineCallbacks
-    def test_callWithVersion_bytes_output(self) -> InlineCallbacksType[None]:
-        gsp = yield self.setupGerritStatusPushSimple()
+    async def test_callWithVersion_bytes_output(self) -> None:
+        gsp = await self.setupGerritStatusPushSimple()
         exp_argv = ['ssh', '-o', 'BatchMode=yes', 'user@serv', '-p', '29418', 'gerrit', 'version']
 
         def spawnProcess(pp: ProcessProtocol, cmd: str, argv: list[str], env: None) -> None:
@@ -786,10 +758,9 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
         reporter = GerritStatusPush('gerrit.server.com', 'password')
         self.assertEqual(reporter.name, 'GerritStatusPush')
 
-    @defer.inlineCallbacks
-    def test_extract_project_revision(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_data([SUCCESS], SUCCESS)
-        res = yield utils.getDetailsForBuildset(self.master, 98, want_properties=True)
+    async def test_extract_project_revision(self) -> None:
+        await self.insert_test_data([SUCCESS], SUCCESS)
+        res = await utils.getDetailsForBuildset(self.master, 98, want_properties=True)
         report: Report = {
             "body": None,
             "subject": None,
@@ -802,16 +773,17 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             "logs": None,
         }
 
-        project, revision = yield extract_project_revision(self.master, report)
+        project, revision = await extract_project_revision(self.master, report)
         self.assertEqual(project, "testProject")
         self.assertEqual(revision, "d34db33fd43db33f")
 
-    @defer.inlineCallbacks
-    def test_extract_project_revision_no_build(self) -> InlineCallbacksType[None]:
-        yield self.insert_test_data([], SUCCESS)
-        yield self.master.db.insert_test_data([
+    async def test_extract_project_revision_no_build(self) -> None:
+        await self.insert_test_data([], SUCCESS)
+        await self.master.db.insert_test_data([
             fakedb.BuildsetProperty(
-                buildsetid=98, property_name="event.change.id", property_value='["12345", "fakedb"]'
+                buildsetid=98,
+                property_name="event.change.id",
+                property_value='["12345", "fakedb"]',
             ),
             fakedb.BuildsetProperty(
                 buildsetid=98,
@@ -824,7 +796,7 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
                 property_value='["abcdabcd", "fakedb"]',
             ),
         ])
-        res = yield utils.getDetailsForBuildset(self.master, 98, want_properties=True)
+        res = await utils.getDetailsForBuildset(self.master, 98, want_properties=True)
         report: Report = {
             "body": None,
             "subject": None,
@@ -837,6 +809,6 @@ class TestGerritStatusPush(TestReactorMixin, unittest.TestCase, ReporterTestMixi
             "logs": None,
         }
 
-        project, revision = yield extract_project_revision(self.master, report)
+        project, revision = await extract_project_revision(self.master, report)
         self.assertEqual(project, "project1")
         self.assertEqual(revision, "abcdabcd")

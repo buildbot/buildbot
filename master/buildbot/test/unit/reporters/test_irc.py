@@ -23,7 +23,6 @@ from typing import Any
 from unittest import mock
 
 from twisted.application import internet
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.config import ConfigErrors
@@ -37,9 +36,10 @@ from buildbot.test.util import config
 from buildbot.util import service
 
 if TYPE_CHECKING:
+    from twisted.internet import defer
+
     from buildbot.reporters.irc import IrcStatusBot
     from buildbot.reporters.irc import IrcStatusFactory
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestIrcContact(ContactMixin, unittest.TestCase):
@@ -54,85 +54,72 @@ class TestIrcContact(ContactMixin, unittest.TestCase):
 
         self.contact.act = act  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_op_required_authz(self) -> InlineCallbacksType[None]:
+    async def test_op_required_authz(self) -> None:
         self.bot.authz = self.bot.expand_authz({('mute', 'unmute'): [self.USER]})
         self.bot.getChannelOps = lambda channel: ['channelop']  # type: ignore[attr-defined]
-        self.assertFalse((yield self.contact.op_required('mute')))  # type: ignore[attr-defined]
+        self.assertFalse(await self.contact.op_required('mute'))  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_op_required_operator(self) -> InlineCallbacksType[None]:
+    async def test_op_required_operator(self) -> None:
         self.bot.getChannelOps = lambda channel: [self.USER]  # type: ignore[attr-defined]
-        self.assertFalse((yield self.contact.op_required('command')))  # type: ignore[attr-defined]
+        self.assertFalse(await self.contact.op_required('command'))  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_op_required_unauthorized(self) -> InlineCallbacksType[None]:
+    async def test_op_required_unauthorized(self) -> None:
         self.bot.getChannelOps = lambda channel: ['channelop']  # type: ignore[attr-defined]
-        self.assertTrue((yield self.contact.op_required('command')))  # type: ignore[attr-defined]
+        self.assertTrue(await self.contact.op_required('command'))  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_command_mute(self) -> InlineCallbacksType[None]:
+    async def test_command_mute(self) -> None:
         self.bot.getChannelOps = lambda channel: [self.USER]  # type: ignore[attr-defined]
-        yield self.do_test_command('mute')
+        await self.do_test_command('mute')
         self.assertTrue(self.contact.channel.muted)
 
-    @defer.inlineCallbacks
-    def test_command_mute_unauthorized(self) -> InlineCallbacksType[None]:
+    async def test_command_mute_unauthorized(self) -> None:
         self.bot.getChannelOps = lambda channel: []  # type: ignore[attr-defined]
-        yield self.do_test_command('mute')
+        await self.do_test_command('mute')
         self.assertFalse(self.contact.channel.muted)
         self.assertIn("blah, blah", self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_unmute(self) -> InlineCallbacksType[None]:
+    async def test_command_unmute(self) -> None:
         self.bot.getChannelOps = lambda channel: [self.USER]  # type: ignore[attr-defined]
         self.contact.channel.muted = True
-        yield self.do_test_command('unmute')
+        await self.do_test_command('unmute')
         self.assertFalse(self.contact.channel.muted)
 
-    @defer.inlineCallbacks
-    def test_command_unmute_unauthorized(self) -> InlineCallbacksType[None]:
+    async def test_command_unmute_unauthorized(self) -> None:
         self.bot.getChannelOps = lambda channel: []  # type: ignore[attr-defined]
         self.contact.channel.muted = True
-        yield self.do_test_command('unmute')
+        await self.do_test_command('unmute')
         self.assertTrue(self.contact.channel.muted)
 
-    @defer.inlineCallbacks
-    def test_command_unmute_not_muted(self) -> InlineCallbacksType[None]:
+    async def test_command_unmute_not_muted(self) -> None:
         self.bot.getChannelOps = lambda channel: [self.USER]  # type: ignore[attr-defined]
-        yield self.do_test_command('unmute')
+        await self.do_test_command('unmute')
         self.assertFalse(self.contact.channel.muted)
         self.assertIn("No one had told me to be quiet", self.sent[0])
 
-    @defer.inlineCallbacks
-    def test_command_notify(self) -> InlineCallbacksType[None]:
+    async def test_command_notify(self) -> None:
         self.bot.getChannelOps = lambda channel: [self.USER]  # type: ignore[attr-defined]
         self.assertNotIn('success', self.contact.channel.notify_events)
-        yield self.do_test_command('notify', 'on success')
+        await self.do_test_command('notify', 'on success')
         self.assertIn('success', self.contact.channel.notify_events)
 
-    @defer.inlineCallbacks
-    def test_command_notify_unauthorized(self) -> InlineCallbacksType[None]:
+    async def test_command_notify_unauthorized(self) -> None:
         self.bot.getChannelOps = lambda channel: []  # type: ignore[attr-defined]
         self.assertNotIn('success', self.contact.channel.notify_events)
-        yield self.do_test_command('notify', 'on success')
+        await self.do_test_command('notify', 'on success')
         self.assertNotIn('success', self.contact.channel.notify_events)
 
-    @defer.inlineCallbacks
-    def test_command_destroy(self) -> InlineCallbacksType[None]:
+    async def test_command_destroy(self) -> None:
         self.patch_act()
-        yield self.do_test_command('destroy', exp_usage=False)
+        await self.do_test_command('destroy', exp_usage=False)
         self.assertEqual(self.actions, ['readies phasers'])
 
-    @defer.inlineCallbacks
-    def test_command_dance(self) -> InlineCallbacksType[None]:
-        yield self.do_test_command('dance', clock_ticks=[1.0] * 10, exp_usage=False)
+    async def test_command_dance(self) -> None:
+        await self.do_test_command('dance', clock_ticks=[1.0] * 10, exp_usage=False)
         self.assertTrue(self.sent)  # doesn't matter what it sent
 
-    @defer.inlineCallbacks
-    def test_command_hustle(self) -> InlineCallbacksType[None]:
+    async def test_command_hustle(self) -> None:
         self.patch_act()
-        yield self.do_test_command('hustle', clock_ticks=[1.0] * 2, exp_usage=False)
+        await self.do_test_command('hustle', clock_ticks=[1.0] * 2, exp_usage=False)
         self.assertEqual(self.actions, ['does the hustle'])
 
     def test_send(self) -> None:
@@ -552,18 +539,16 @@ class TestIRC(config.ConfigErrorsMixin, unittest.TestCase):
         self.patch(internet, 'TCPClient', TCPClient)
         return irc.IRC(**kwargs)
 
-    @defer.inlineCallbacks
-    def test_constr(self) -> InlineCallbacksType[None]:
+    async def test_constr(self) -> None:
         ircStatus = self.makeIRC(host='foo', port=123)
-        yield ircStatus.startService()
+        await ircStatus.startService()
 
         self.client.setServiceParent.assert_called_with(ircStatus)
         self.assertEqual(self.client.host, 'foo')
         self.assertEqual(self.client.port, 123)
         self.assertIsInstance(self.client.factory, irc.IrcStatusFactory)
 
-    @defer.inlineCallbacks
-    def test_constr_args(self) -> InlineCallbacksType[None]:
+    async def test_constr_args(self) -> None:
         # test that the args to IRC(..) make it all the way down to
         # the IrcStatusBot class
         s = self.makeIRC(
@@ -586,7 +571,7 @@ class TestIRC(config.ConfigErrorsMixin, unittest.TestCase):
             failedDelay=20,
             useColors=False,
         )
-        yield s.startService()
+        await s.startService()
 
         # patch it up
         factory = self.factory
@@ -618,12 +603,11 @@ class TestIRC(config.ConfigErrorsMixin, unittest.TestCase):
         return irc.stopService()
 
     # deprecated
-    @defer.inlineCallbacks
-    def test_allowForce_allowShutdown(self) -> InlineCallbacksType[None]:
+    async def test_allowForce_allowShutdown(self) -> None:
         s = self.makeIRC(
             host='host', nick='nick', channels=['channels'], allowForce=True, allowShutdown=False
         )
-        yield s.startService()
+        await s.startService()
         self.assertEqual(
             words.StatusBot.expand_authz(s.authz), {'FORCE': True, 'STOP': True, 'SHUTDOWN': False}
         )

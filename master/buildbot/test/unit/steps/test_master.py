@@ -22,7 +22,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import cast
 
-from twisted.internet import defer
 from twisted.python import runtime
 from twisted.trial import unittest
 
@@ -38,8 +37,9 @@ from buildbot.test.steps import ExpectMasterShell
 from buildbot.test.steps import TestBuildStepMixin
 
 if TYPE_CHECKING:
+    from twisted.internet import defer
+
     from buildbot.interfaces import IProperties
-    from buildbot.util.twisted import InlineCallbacksType
 
 _COMSPEC_ENV = 'COMSPEC'
 
@@ -89,8 +89,7 @@ class TestMasterShellCommand(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.expect_outcome(result=SUCCESS, state_string='y')
         return self.run_step()
 
-    @defer.inlineCallbacks
-    def test_env_subst(self) -> InlineCallbacksType[None]:
+    async def test_env_subst(self) -> None:
         os.environ['WORLD'] = 'hello'
         self.setup_step(master.MasterShellCommand(command='true', env={'HELLO': '${WORLD}'}))
 
@@ -104,7 +103,7 @@ class TestMasterShellCommand(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.expect_outcome(result=SUCCESS)
 
         try:
-            yield self.run_step()
+            await self.run_step()
         finally:
             del os.environ['WORLD']
 
@@ -144,8 +143,7 @@ class TestMasterShellCommand(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.assertIn("<shell_secret>", stdio.stdout)
         self.assertIn("<shell_secret>", stdio.stderr)
 
-    @defer.inlineCallbacks
-    def test_env_list_subst(self) -> InlineCallbacksType[None]:
+    async def test_env_list_subst(self) -> None:
         os.environ['WORLD'] = 'hello'
         os.environ['LIST'] = 'world'
         self.setup_step(
@@ -164,13 +162,12 @@ class TestMasterShellCommand(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.expect_outcome(result=SUCCESS)
 
         try:
-            yield self.run_step()
+            await self.run_step()
         finally:
             del os.environ['WORLD']
             del os.environ['LIST']
 
-    @defer.inlineCallbacks
-    def test_runtime_timeout_success(self) -> InlineCallbacksType[None]:
+    async def test_runtime_timeout_success(self) -> None:
         """Test the runtime_timeout argument."""
         runtime_timeout = 10
         n_ping = 1
@@ -186,10 +183,9 @@ class TestMasterShellCommand(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.expect_commands(ExpectMasterShell(exp_argv).exit(0))
         self.expect_outcome(result=SUCCESS)
 
-        yield self.run_step()
+        await self.run_step()
 
-    @defer.inlineCallbacks
-    def test_runtime_timeout_failed(self) -> InlineCallbacksType[None]:
+    async def test_runtime_timeout_failed(self) -> None:
         """Test the runtime_timeout argument aborts the step."""
         runtime_timeout = 1
         n_ping = 10
@@ -205,7 +201,7 @@ class TestMasterShellCommand(TestBuildStepMixin, TestReactorMixin, unittest.Test
         self.expect_commands(ExpectMasterShell(exp_argv).exit(2))
         self.expect_outcome(result=FAILURE)
 
-        yield self.run_step()
+        await self.run_step()
 
     def test_prop_rendering(self) -> defer.Deferred[None]:
         self.setup_step(

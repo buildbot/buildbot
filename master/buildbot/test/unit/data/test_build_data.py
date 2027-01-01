@@ -15,10 +15,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.data import build_data
@@ -29,18 +26,14 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import endpoint
 from buildbot.test.util import interfaces
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TestBuildDataNoValueEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = build_data.BuildDataNoValueEndpoint
     resourceTypeClass = build_data.BuildData
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Buildset(id=20),
             fakedb.Builder(id=88, name='b1'),
@@ -52,9 +45,8 @@ class TestBuildDataNoValueEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             fakedb.BuildData(id=91, buildid=30, name='name1', value=b'value1', source='source1'),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_existing_build_data_by_build_id(self) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builds', 30, 'data', 'name1'))
+    async def test_get_existing_build_data_by_build_id(self) -> None:
+        result = await self.callGet(('builds', 30, 'data', 'name1'))
         self.validateData(result)
         self.assertEqual(
             result,
@@ -67,11 +59,10 @@ class TestBuildDataNoValueEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_get_existing_build_data_by_builder_name_build_number(
+    async def test_get_existing_build_data_by_builder_name_build_number(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 'b1', 'builds', 7, 'data', 'name1'))
+    ) -> None:
+        result = await self.callGet(('builders', 'b1', 'builds', 7, 'data', 'name1'))
         self.validateData(result)
         self.assertEqual(
             result,
@@ -84,9 +75,8 @@ class TestBuildDataNoValueEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_get_existing_build_data_by_builder_id_build_number(self) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 88, 'builds', 7, 'data', 'name1'))
+    async def test_get_existing_build_data_by_builder_id_build_number(self) -> None:
+        result = await self.callGet(('builders', 88, 'builds', 7, 'data', 'name1'))
         self.validateData(result)
         self.assertEqual(
             result,
@@ -99,54 +89,46 @@ class TestBuildDataNoValueEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_build_id_missing_build(self) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builds', 31, 'data', 'name1'))
+    async def test_get_missing_by_build_id_missing_build(self) -> None:
+        result = await self.callGet(('builds', 31, 'data', 'name1'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_build_id_missing_name(self) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builds', 30, 'data', 'name_missing'))
+    async def test_get_missing_by_build_id_missing_name(self) -> None:
+        result = await self.callGet(('builds', 30, 'data', 'name_missing'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_name_build_number_missing_builder(
+    async def test_get_missing_by_builder_name_build_number_missing_builder(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 'b_missing', 'builds', 7, 'data', 'name1'))
+    ) -> None:
+        result = await self.callGet(('builders', 'b_missing', 'builds', 7, 'data', 'name1'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_name_build_number_missing_build(
+    async def test_get_missing_by_builder_name_build_number_missing_build(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 'b1', 'builds', 17, 'data', 'name1'))
+    ) -> None:
+        result = await self.callGet(('builders', 'b1', 'builds', 17, 'data', 'name1'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_name_build_number_missing_name(
+    async def test_get_missing_by_builder_name_build_number_missing_name(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 'b1', 'builds', 7, 'data', 'name_missing'))
+    ) -> None:
+        result = await self.callGet(('builders', 'b1', 'builds', 7, 'data', 'name_missing'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_id_build_number_missing_builder(
+    async def test_get_missing_by_builder_id_build_number_missing_builder(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 188, 'builds', 7, 'data', 'name1'))
+    ) -> None:
+        result = await self.callGet(('builders', 188, 'builds', 7, 'data', 'name1'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_id_build_number_missing_build(
+    async def test_get_missing_by_builder_id_build_number_missing_build(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 88, 'builds', 17, 'data', 'name1'))
+    ) -> None:
+        result = await self.callGet(('builders', 88, 'builds', 17, 'data', 'name1'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_id_build_number_missing_name(self) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 88, 'builds', 7, 'data', 'name_missing'))
+    async def test_get_missing_by_builder_id_build_number_missing_name(self) -> None:
+        result = await self.callGet(('builders', 88, 'builds', 7, 'data', 'name_missing'))
         self.assertIsNone(result)
 
 
@@ -154,10 +136,9 @@ class TestBuildDataEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = build_data.BuildDataEndpoint
     resourceTypeClass = build_data.BuildData
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Buildset(id=20),
             fakedb.Builder(id=88, name='b1'),
@@ -174,9 +155,8 @@ class TestBuildDataEndpoint(endpoint.EndpointMixin, unittest.TestCase):
         self.assertIsInstance(data['mime-type'], str)
         self.assertIsInstance(data['filename'], str)
 
-    @defer.inlineCallbacks
-    def test_get_existing_build_data_by_build_id(self) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builds', 30, 'data', 'name1', 'value'))
+    async def test_get_existing_build_data_by_build_id(self) -> None:
+        result = await self.callGet(('builds', 30, 'data', 'name1', 'value'))
         self.validateData(result)
         self.assertEqual(
             result,
@@ -187,11 +167,10 @@ class TestBuildDataEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_get_existing_build_data_by_builder_name_build_number(
+    async def test_get_existing_build_data_by_builder_name_build_number(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 'b1', 'builds', 7, 'data', 'name1', 'value'))
+    ) -> None:
+        result = await self.callGet(('builders', 'b1', 'builds', 7, 'data', 'name1', 'value'))
         self.validateData(result)
         self.assertEqual(
             result,
@@ -202,9 +181,8 @@ class TestBuildDataEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_get_existing_build_data_by_builder_id_build_number(self) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 88, 'builds', 7, 'data', 'name1', 'value'))
+    async def test_get_existing_build_data_by_builder_id_build_number(self) -> None:
+        result = await self.callGet(('builders', 88, 'builds', 7, 'data', 'name1', 'value'))
         self.validateData(result)
         self.assertEqual(
             result,
@@ -215,21 +193,18 @@ class TestBuildDataEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_build_id_missing_build(self) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builds', 31, 'data', 'name1', 'value'))
+    async def test_get_missing_by_build_id_missing_build(self) -> None:
+        result = await self.callGet(('builds', 31, 'data', 'name1', 'value'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_build_id_missing_name(self) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builds', 30, 'data', 'name_missing', 'value'))
+    async def test_get_missing_by_build_id_missing_name(self) -> None:
+        result = await self.callGet(('builds', 30, 'data', 'name_missing', 'value'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_name_build_number_missing_builder(
+    async def test_get_missing_by_builder_name_build_number_missing_builder(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet((
+    ) -> None:
+        result = await self.callGet((
             'builders',
             'b_missing',
             'builds',
@@ -240,18 +215,16 @@ class TestBuildDataEndpoint(endpoint.EndpointMixin, unittest.TestCase):
         ))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_name_build_number_missing_build(
+    async def test_get_missing_by_builder_name_build_number_missing_build(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 'b1', 'builds', 17, 'data', 'name1', 'value'))
+    ) -> None:
+        result = await self.callGet(('builders', 'b1', 'builds', 17, 'data', 'name1', 'value'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_name_build_number_missing_name(
+    async def test_get_missing_by_builder_name_build_number_missing_name(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet((
+    ) -> None:
+        result = await self.callGet((
             'builders',
             'b1',
             'builds',
@@ -262,23 +235,20 @@ class TestBuildDataEndpoint(endpoint.EndpointMixin, unittest.TestCase):
         ))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_id_build_number_missing_builder(
+    async def test_get_missing_by_builder_id_build_number_missing_builder(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 188, 'builds', 7, 'data', 'name1', 'value'))
+    ) -> None:
+        result = await self.callGet(('builders', 188, 'builds', 7, 'data', 'name1', 'value'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_id_build_number_missing_build(
+    async def test_get_missing_by_builder_id_build_number_missing_build(
         self,
-    ) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 88, 'builds', 17, 'data', 'name1', 'value'))
+    ) -> None:
+        result = await self.callGet(('builders', 88, 'builds', 17, 'data', 'name1', 'value'))
         self.assertIsNone(result)
 
-    @defer.inlineCallbacks
-    def test_get_missing_by_builder_id_build_number_missing_name(self) -> InlineCallbacksType[None]:
-        result = yield self.callGet(('builders', 88, 'builds', 7, 'data', 'name_missing', 'value'))
+    async def test_get_missing_by_builder_id_build_number_missing_name(self) -> None:
+        result = await self.callGet(('builders', 88, 'builds', 7, 'data', 'name_missing', 'value'))
         self.assertIsNone(result)
 
 
@@ -286,10 +256,9 @@ class TestBuildDatasNoValueEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = build_data.BuildDatasNoValueEndpoint
     resourceTypeClass = build_data.BuildData
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Buildset(id=20),
             fakedb.Builder(id=88, name='b1'),
@@ -317,11 +286,10 @@ class TestBuildDatasNoValueEndpoint(endpoint.EndpointMixin, unittest.TestCase):
         ('no_values', 9, []),
         ('not_existing', 10, []),
     ])
-    @defer.inlineCallbacks
-    def test_get_builders_builder_name(
+    async def test_get_builders_builder_name(
         self, name: str, build_number: int, exp_names: list[str]
-    ) -> InlineCallbacksType[None]:
-        results = yield self.callGet(('builders', 'b1', 'builds', build_number, 'data'))
+    ) -> None:
+        results = await self.callGet(('builders', 'b1', 'builds', build_number, 'data'))
         for result in results:
             self.validateData(result)
         self.assertEqual([r['name'] for r in results], exp_names)
@@ -332,11 +300,10 @@ class TestBuildDatasNoValueEndpoint(endpoint.EndpointMixin, unittest.TestCase):
         ('no_values', 9, []),
         ('not_existing', 10, []),
     ])
-    @defer.inlineCallbacks
-    def test_get_builders_builder_id(
+    async def test_get_builders_builder_id(
         self, name: str, build_number: int, exp_names: list[str]
-    ) -> InlineCallbacksType[None]:
-        results = yield self.callGet(('builders', 88, 'builds', build_number, 'data'))
+    ) -> None:
+        results = await self.callGet(('builders', 88, 'builds', build_number, 'data'))
         for result in results:
             self.validateData(result)
         self.assertEqual([r['name'] for r in results], exp_names)
@@ -347,23 +314,19 @@ class TestBuildDatasNoValueEndpoint(endpoint.EndpointMixin, unittest.TestCase):
         ('no_values', 32, []),
         ('not_existing', 33, []),
     ])
-    @defer.inlineCallbacks
-    def test_get_builds_id(
-        self, name: str, buildid: int, exp_names: list[str]
-    ) -> InlineCallbacksType[None]:
-        results = yield self.callGet(('builds', buildid, 'data'))
+    async def test_get_builds_id(self, name: str, buildid: int, exp_names: list[str]) -> None:
+        results = await self.callGet(('builds', buildid, 'data'))
         for result in results:
             self.validateData(result)
         self.assertEqual([r['name'] for r in results], exp_names)
 
 
 class TestBuildData(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
-        self.rtype = build_data.BuildData(self.master)
-        yield self.master.db.insert_test_data([
+        self.master = await fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
+        self.rtype = build_data.BuildData(self.master)  # type: ignore[arg-type]
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Buildset(id=20),
             fakedb.Builder(id=88, name='b1'),
@@ -377,11 +340,10 @@ class TestBuildData(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCa
         def setBuildData(self: object, buildid: int, name: str, value: bytes, source: str) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_set_build_data(self) -> InlineCallbacksType[None]:
-        yield self.rtype.setBuildData(buildid=2, name='name1', value=b'value1', source='source1')
+    async def test_set_build_data(self) -> None:
+        await self.rtype.setBuildData(buildid=2, name='name1', value=b'value1', source='source1')
 
-        result = yield self.master.db.build_data.getBuildData(2, 'name1')
+        result = await self.master.db.build_data.getBuildData(2, 'name1')
         self.assertEqual(
             result,
             BuildDataModel(

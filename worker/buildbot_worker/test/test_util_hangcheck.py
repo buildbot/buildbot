@@ -21,6 +21,7 @@ from twisted.trial.unittest import TestCase
 from twisted.web.static import Data
 
 from buildbot_worker.test.util.site import SiteWithClose
+from buildbot_worker.util.twisted import async_to_deferred
 
 from ..util import HangCheckFactory
 from ..util._hangcheck import HangCheckProtocol
@@ -34,8 +35,6 @@ except ImportError:
 
 if TYPE_CHECKING:
     from twisted.internet.interfaces import IReactorTime
-
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
 
 def assert_clock_idle(case: TestCase, clock: IReactorTime) -> None:
@@ -196,12 +195,12 @@ class HangCheckTests(TestCase):
         assert_clock_idle(self, clock)
 
 
-@defer.inlineCallbacks
-def connected_server_and_client(
+@async_to_deferred
+async def connected_server_and_client(
     case: TestCase,
     server_factory: SiteWithClose,
     client_factory: HangCheckFactory,
-) -> InlineCallbacksType[None]:
+) -> None:
     """
     Create a server and client connected to that server.
 
@@ -217,11 +216,11 @@ def connected_server_and_client(
        use the return value.
     """
     try:
-        listening_port = yield TCP4ServerEndpoint(reactor, 0).listen(server_factory)
+        listening_port = await TCP4ServerEndpoint(reactor, 0).listen(server_factory)
         case.addCleanup(listening_port.stopListening)
 
         endpoint = TCP4ClientEndpoint(reactor, '127.0.0.1', listening_port.getHost().port)
-        yield endpoint.connect(client_factory)
+        await endpoint.connect(client_factory)
 
     except Exception as e:
         f = Failure(e)  # we can't use `e` from the lambda itself
@@ -233,8 +232,8 @@ class EndToEndHangCheckTests(TestCase):
     # the default timeout.
     timeout = 20
 
-    @defer.inlineCallbacks
-    def test_http(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_http(self) -> None:
         """
         When connecting to a HTTP server, a PB connection times
         out.
@@ -259,7 +258,7 @@ class EndToEndHangCheckTests(TestCase):
         timer = cast("IReactorTime", reactor).callLater(2, cancel_all)
 
         try:
-            yield result
+            await result
         except defer.CancelledError as e:
             raise RuntimeError('Timeout did not happen') from e
         finally:

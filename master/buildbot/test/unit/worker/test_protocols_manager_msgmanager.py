@@ -23,7 +23,6 @@ from unittest import mock
 import msgpack
 from autobahn.websocket.types import ConnectionDeny
 from parameterized import parameterized
-from twisted.internet import defer
 from twisted.logger import capturedLogs
 from twisted.logger import formatEvent
 from twisted.trial import unittest
@@ -39,8 +38,6 @@ from buildbot.worker.protocols.manager.msgpack import encode_http_authorization_
 
 if TYPE_CHECKING:
     from unittest.mock import Mock
-
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class TestHttpAuthorization(unittest.TestCase):
@@ -94,13 +91,12 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         self.protocol.sendMessage = mock.Mock()  # type: ignore[method-assign]
         self.seq_number = 1
 
-    @defer.inlineCallbacks
-    def send_msg_check_response(
+    async def send_msg_check_response(
         self,
         protocol: BuildbotWebSocketServerProtocol,
         msg: dict[str, Any],
         expected: dict[str, Any],
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         msg = msg.copy()
         msg['seq_number'] = self.seq_number
 
@@ -109,7 +105,7 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         self.seq_number += 1
 
         protocol.onMessage(msgpack.packb(msg), True)
-        yield protocol._deferwaiter.wait()
+        await protocol._deferwaiter.wait()
         args_tuple, _ = protocol.sendMessage.call_args  # type: ignore[attr-defined]
         result = msgpack.unpackb(args_tuple[0], raw=False)
         self.assertEqual(result, expected)
@@ -124,8 +120,7 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         args_tuple, _ = self.protocol.sendMessage.call_args  # type: ignore[attr-defined]
         return msgpack.unpackb(args_tuple[0], raw=False)['result']
 
-    @defer.inlineCallbacks
-    def connect_authenticated_worker(self) -> InlineCallbacksType[None]:
+    async def connect_authenticated_worker(self) -> None:
         # worker has to be authenticated before opening the connection
         connection = mock.Mock()
         connection.get_peer = mock.Mock(return_value="mock-conn-peer")
@@ -138,8 +133,8 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         request.headers = {"authorization": 'Basic bmFtZTpwYXNz'}
         request.peer = 'mock-request-peer'
 
-        yield self.protocol.onConnect(request)
-        yield self.protocol.onOpen()
+        await self.protocol.onConnect(request)
+        await self.protocol.onOpen()
 
     def setup_mock_users(self, users: dict[str, tuple[str, Mock]]) -> None:
         self.protocol.factory = mock.Mock()
@@ -194,17 +189,14 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         ('update_upload_directory_unpack', {'op': 'update_upload_directory_unpack'}),
         ('upload_directory_write', {'op': 'update_upload_directory_write', 'args': 'args'}),
     ])
-    @defer.inlineCallbacks
-    def test_missing_command_id(
-        self, command: str, msg: dict[str, Any]
-    ) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_missing_command_id(self, command: str, msg: dict[str, Any]) -> None:
+        await self.connect_authenticated_worker()
         expected: dict[str, Any] = {
             'op': 'response',
             'result': '\'message did not contain obligatory "command_id" key\'',
             'is_exception': True,
         }
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
 
     @parameterized.expand([
         (
@@ -218,21 +210,20 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
             {'1': mock.Mock(spec=RemoteCommandImpl)},
         ),
     ])
-    @defer.inlineCallbacks
-    def test_unknown_command_id(
+    async def test_unknown_command_id(
         self,
         command: str,
         msg: dict[str, Any],
         command_id_to_command_map: dict[str, RemoteCommandImpl],
-    ) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    ) -> None:
+        await self.connect_authenticated_worker()
         self.protocol.command_id_to_command_map = command_id_to_command_map
         expected: dict[str, Any] = {
             'op': 'response',
             'result': '\'unknown "command_id"\'',
             'is_exception': True,
         }
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
 
     @parameterized.expand([
         (
@@ -258,18 +249,15 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
             {'op': 'update_upload_directory_write', 'command_id': 2, 'args': 'args'},
         ),
     ])
-    @defer.inlineCallbacks
-    def test_unknown_command_id_writers(
-        self, command: str, msg: dict[str, Any]
-    ) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_unknown_command_id_writers(self, command: str, msg: dict[str, Any]) -> None:
+        await self.connect_authenticated_worker()
         self.protocol.command_id_to_writer_map = {"1": mock.Mock(spec=RemoteCommandImpl)}
         expected: dict[str, Any] = {
             'op': 'response',
             'result': '\'unknown "command_id"\'',
             'is_exception': True,
         }
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
 
     @parameterized.expand([
         ('update', {'op': 'update', 'command_id': 2}),
@@ -277,44 +265,38 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         ('update_upload_file_write', {'op': 'update_upload_file_write', 'command_id': 2}),
         ('update_upload_directory_write', {'op': 'update_upload_directory_write', 'command_id': 1}),
     ])
-    @defer.inlineCallbacks
-    def test_missing_args(self, command: str, msg: dict[str, Any]) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_missing_args(self, command: str, msg: dict[str, Any]) -> None:
+        await self.connect_authenticated_worker()
         expected: dict[str, Any] = {
             'op': 'response',
             'result': '\'message did not contain obligatory "args" key\'',
             'is_exception': True,
         }
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
 
     @parameterized.expand([
         ('update_read_file', {'op': 'update_read_file', 'length': 1, 'command_id': 2}),
         ('update_read_file_close', {'op': 'update_read_file_close', 'command_id': 2}),
     ])
-    @defer.inlineCallbacks
-    def test_unknown_command_id_readers(
-        self, command: str, msg: dict[str, Any]
-    ) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_unknown_command_id_readers(self, command: str, msg: dict[str, Any]) -> None:
+        await self.connect_authenticated_worker()
         self.protocol.command_id_to_reader_map = {"1": mock.Mock(spec=FileReaderImpl)}
         expected: dict[str, Any] = {
             'op': 'response',
             'result': '\'unknown "command_id"\'',
             'is_exception': True,
         }
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
 
-    @defer.inlineCallbacks
-    def test_missing_authorization_header(self) -> InlineCallbacksType[None]:
+    async def test_missing_authorization_header(self) -> None:
         request = mock.Mock()
         request.headers = {"authorization": ''}
         request.peer = ''
 
         with self.assertRaises(ConnectionDeny):
-            yield self.protocol.onConnect(request)
+            await self.protocol.onConnect(request)
 
-    @defer.inlineCallbacks
-    def test_auth_password_does_not_match(self) -> InlineCallbacksType[None]:
+    async def test_auth_password_does_not_match(self) -> None:
         pfactory = mock.Mock()
         pfactory.connection = mock.Mock()
 
@@ -327,10 +309,9 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         request.peer = ''
 
         with self.assertRaises(ConnectionDeny):
-            yield self.protocol.onConnect(request)
+            await self.protocol.onConnect(request)
 
-    @defer.inlineCallbacks
-    def test_auth_username_unknown(self) -> InlineCallbacksType[None]:
+    async def test_auth_username_unknown(self) -> None:
         pfactory = mock.Mock()
         pfactory.connection = mock.Mock()
 
@@ -344,11 +325,10 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         request.peer = ''
 
         with self.assertRaises(ConnectionDeny):
-            yield self.protocol.onConnect(request)
+            await self.protocol.onConnect(request)
 
-    @defer.inlineCallbacks
-    def test_update_success(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_update_success(self) -> None:
+        await self.connect_authenticated_worker()
         command_id = ""
 
         command = mock.Mock(spec=RemoteCommandImpl)
@@ -356,12 +336,11 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
 
         msg: dict[str, Any] = {'op': 'update', 'args': 'args', 'command_id': command_id}
         expected: dict[str, Any] = {'op': 'response', 'result': None}
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
         command.remote_update_msgpack.assert_called_once_with(msg['args'])
 
-    @defer.inlineCallbacks
-    def test_complete_success(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_complete_success(self) -> None:
+        await self.connect_authenticated_worker()
         command_id = "1"
 
         command = mock.Mock(spec=RemoteCommandImpl)
@@ -371,12 +350,11 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
 
         msg: dict[str, Any] = {'op': 'complete', 'args': 'args', 'command_id': command_id}
         expected: dict[str, Any] = {'op': 'response', 'result': None}
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
         command.remote_complete.assert_called_once()
 
-    @defer.inlineCallbacks
-    def test_complete_check_dict_removal(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_complete_check_dict_removal(self) -> None:
+        await self.connect_authenticated_worker()
         command_id = "1"
         command = mock.Mock(spec=RemoteCommandImpl)
 
@@ -395,15 +373,14 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
 
         msg: dict[str, Any] = {'op': 'complete', 'args': 'args', 'command_id': command_id}
         expected: dict[str, Any] = {'op': 'response', 'result': None}
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
         command.remote_complete.assert_called_once()
         self.assertEqual(self.protocol.command_id_to_command_map, {"2": mock_command})
         self.assertEqual(self.protocol.command_id_to_reader_map, {"2": mock_reader})
         self.assertEqual(self.protocol.command_id_to_writer_map, {"2": mock_writer})
 
-    @defer.inlineCallbacks
-    def test_update_upload_file_write_success(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_update_upload_file_write_success(self) -> None:
+        await self.connect_authenticated_worker()
         command_id = "1"
 
         command = mock.Mock(spec=FileWriterImpl)
@@ -415,12 +392,11 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
             'command_id': command_id,
         }
         expected: dict[str, Any] = {'op': 'response', 'result': None}
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
         command.remote_write.assert_called_once()
 
-    @defer.inlineCallbacks
-    def test_update_upload_file_utime_missing_access_time(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_update_upload_file_utime_missing_access_time(self) -> None:
+        await self.connect_authenticated_worker()
         msg: dict[str, Any] = {
             'op': 'update_upload_file_utime',
             'modified_time': 2,
@@ -431,22 +407,20 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
             'result': '\'message did not contain obligatory "access_time" key\'',
             'is_exception': True,
         }
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
 
-    @defer.inlineCallbacks
-    def test_update_upload_file_utime_missing_modified_time(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_update_upload_file_utime_missing_modified_time(self) -> None:
+        await self.connect_authenticated_worker()
         msg: dict[str, Any] = {'op': 'update_upload_file_utime', 'access_time': 1, 'command_id': 2}
         expected: dict[str, Any] = {
             'op': 'response',
             'result': '\'message did not contain obligatory "modified_time" key\'',
             'is_exception': True,
         }
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
 
-    @defer.inlineCallbacks
-    def test_update_upload_file_utime_success(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_update_upload_file_utime_success(self) -> None:
+        await self.connect_authenticated_worker()
         command_id = "1"
 
         command = mock.Mock(spec=FileWriterImpl)
@@ -459,12 +433,11 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
             'command_id': command_id,
         }
         expected: dict[str, Any] = {'op': 'response', 'result': None}
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
         command.remote_utime.assert_called_once_with((1, 2))
 
-    @defer.inlineCallbacks
-    def test_update_upload_file_close_success(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_update_upload_file_close_success(self) -> None:
+        await self.connect_authenticated_worker()
         command_id = "1"
 
         command = mock.Mock(spec=FileWriterImpl)
@@ -472,23 +445,21 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
 
         msg: dict[str, Any] = {'op': 'update_upload_file_close', 'command_id': command_id}
         expected: dict[str, Any] = {'op': 'response', 'result': None}
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
         command.remote_close.assert_called_once()
 
-    @defer.inlineCallbacks
-    def test_update_read_file_missing_length(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_update_read_file_missing_length(self) -> None:
+        await self.connect_authenticated_worker()
         msg: dict[str, Any] = {'op': 'update_read_file', 'command_id': 1}
         expected: dict[str, Any] = {
             'op': 'response',
             'result': '\'message did not contain obligatory "length" key\'',
             'is_exception': True,
         }
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
 
-    @defer.inlineCallbacks
-    def test_update_read_file_success(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_update_read_file_success(self) -> None:
+        await self.connect_authenticated_worker()
         command_id = "1"
 
         command = mock.Mock(spec=FileReaderImpl)
@@ -497,12 +468,11 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
 
         msg: dict[str, Any] = {'op': 'update_read_file', 'length': 1, 'command_id': command_id}
         expected: dict[str, Any] = {'op': 'response', 'result': b'x'}
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
         command.remote_read.assert_called_once_with(msg['length'])
 
-    @defer.inlineCallbacks
-    def test_update_read_file_close_success(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_update_read_file_close_success(self) -> None:
+        await self.connect_authenticated_worker()
         command_id = "1"
 
         command = mock.Mock(spec=FileReaderImpl)
@@ -510,12 +480,11 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
 
         msg: dict[str, Any] = {'op': 'update_read_file_close', 'command_id': command_id}
         expected: dict[str, Any] = {'op': 'response', 'result': None}
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
         command.remote_close.assert_called_once()
 
-    @defer.inlineCallbacks
-    def test_update_upload_directory_unpack_success(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_update_upload_directory_unpack_success(self) -> None:
+        await self.connect_authenticated_worker()
         command_id = "1"
 
         command = mock.Mock(spec=FileWriterImpl)
@@ -523,12 +492,11 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
 
         msg: dict[str, Any] = {'op': 'update_upload_directory_unpack', 'command_id': command_id}
         expected: dict[str, Any] = {'op': 'response', 'result': None}
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
         command.remote_unpack.assert_called_once()
 
-    @defer.inlineCallbacks
-    def test_update_upload_directory_write_success(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_update_upload_directory_write_success(self) -> None:
+        await self.connect_authenticated_worker()
         command_id = "1"
 
         command = mock.Mock(spec=FileWriterImpl)
@@ -540,7 +508,7 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
             'args': 'args',
         }
         expected: dict[str, Any] = {'op': 'response', 'result': None}
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
         command.remote_write.assert_called_once_with(msg['args'])
 
     def test_onMessage_not_isBinary(self) -> None:
@@ -550,30 +518,27 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         self.seq_number += 1
         self.protocol.sendMessage.assert_not_called()  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_onMessage_worker_not_authenticated(self) -> InlineCallbacksType[None]:
+    async def test_onMessage_worker_not_authenticated(self) -> None:
         msg: dict[str, Any] = {'op': 'update', 'command_id': 1, 'args': 'test'}
         expected: dict[str, Any] = {
             'op': 'response',
             'result': 'Worker not authenticated.',
             'is_exception': True,
         }
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
 
-    @defer.inlineCallbacks
-    def test_onMessage_command_does_not_exist(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_onMessage_command_does_not_exist(self) -> None:
+        await self.connect_authenticated_worker()
         msg: dict[str, Any] = {'op': 'test'}
         expected: dict[str, Any] = {
             'op': 'response',
             'result': 'Command test does not exist.',
             'is_exception': True,
         }
-        yield self.send_msg_check_response(self.protocol, msg, expected)
+        await self.send_msg_check_response(self.protocol, msg, expected)
 
-    @defer.inlineCallbacks
-    def test_get_message_result_success(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_get_message_result_success(self) -> None:
+        await self.connect_authenticated_worker()
         msg = {'op': 'getWorkerInfo'}
         d = self.protocol.get_message_result(msg)
         seq_num = msg['seq_number']
@@ -585,12 +550,11 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         msg = {'seq_number': seq_num, 'op': 'response', 'result': 'test_result'}
         self.protocol.onMessage(msgpack.packb(msg), isBinary=True)
         self.assertEqual(d.called, True)
-        res = yield d
+        res = await d
         self.assertEqual(res, 'test_result')
 
-    @defer.inlineCallbacks
-    def test_get_message_result_failed(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_get_message_result_failed(self) -> None:
+        await self.connect_authenticated_worker()
         msg = {'op': 'getWorkerInfo'}
         d = self.protocol.get_message_result(msg)
         seq_num = msg['seq_number']
@@ -607,17 +571,15 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         self.protocol.onMessage(msgpack.packb(msg_response), isBinary=True)
         self.assertEqual(d.called, True)
         with self.assertRaises(RemoteWorkerError):
-            yield d
+            await d
 
-    @defer.inlineCallbacks
-    def test_get_message_result_no_worker_connection(self) -> InlineCallbacksType[None]:
+    async def test_get_message_result_no_worker_connection(self) -> None:
         # master can not send any messages if connection is not established
         with self.assertRaises(ConnectioLostError):
-            yield self.protocol.get_message_result({'op': 'getWorkerInfo'})
+            await self.protocol.get_message_result({'op': 'getWorkerInfo'})
 
-    @defer.inlineCallbacks
-    def test_onClose_connection_lost_error(self) -> InlineCallbacksType[None]:
-        yield self.connect_authenticated_worker()
+    async def test_onClose_connection_lost_error(self) -> None:
+        await self.connect_authenticated_worker()
         # master sends messages for worker and waits for their response
         msg = {'op': 'getWorkerInfo'}
         d1 = self.protocol.get_message_result(msg)
@@ -634,11 +596,11 @@ class TestBuildbotWebSocketServerProtocol(unittest.TestCase):
         self.protocol.onClose(True, None, 'worker is gone')
         self.assertEqual(d1.called, True)
         with self.assertRaises(ConnectioLostError):
-            yield d1
+            await d1
 
         self.assertEqual(d2.called, True)
         with self.assertRaises(ConnectioLostError):
-            yield d2
+            await d2
 
         assert connection is not None
         assert isinstance(connection.detached, mock.Mock)

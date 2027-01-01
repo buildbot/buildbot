@@ -18,7 +18,6 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.util.backoff import BackoffTimeoutExceededError
@@ -27,8 +26,6 @@ from buildbot.util.queue import ConnectableThreadQueue
 if TYPE_CHECKING:
     from twisted.python.failure import Failure
     from twisted.trial import unittest as _unittest
-
-    from buildbot.util.twisted import InlineCallbacksType
 
     _ConnectionErrorTestsBase = _unittest.TestCase
 else:
@@ -105,31 +102,28 @@ class TestConnectableThreadQueue(unittest.TestCase):
     def test_no_work(self) -> None:
         self.join_queue(0)
 
-    @defer.inlineCallbacks
-    def test_single_item_called(self) -> InlineCallbacksType[None]:
+    async def test_single_item_called(self) -> None:
         def work(conn: object, *args: object, **kwargs: object) -> str:
             self.assertIs(conn, self.queue.conn)
             self.assertEqual(args, ('arg',))
             self.assertEqual(kwargs, {'kwarg': 'kwvalue'})
             return 'work_result'
 
-        result = yield self.queue.execute_in_thread(work, 'arg', kwarg='kwvalue')
+        result = await self.queue.execute_in_thread(work, 'arg', kwarg='kwvalue')
         self.assertEqual(result, 'work_result')
 
         self.join_queue(1)
 
-    @defer.inlineCallbacks
-    def test_single_item_called_exception(self) -> InlineCallbacksType[None]:
+    async def test_single_item_called_exception(self) -> None:
         def work(conn: object) -> None:
             raise TestException()
 
         with self.assertRaises(TestException):
-            yield self.queue.execute_in_thread(work)
+            await self.queue.execute_in_thread(work)
 
         self.join_queue(1)
 
-    @defer.inlineCallbacks
-    def test_exception_does_not_break_further_work(self) -> InlineCallbacksType[None]:
+    async def test_exception_does_not_break_further_work(self) -> None:
         def work_exception(conn: object) -> None:
             raise TestException()
 
@@ -137,28 +131,26 @@ class TestConnectableThreadQueue(unittest.TestCase):
             return 'work_result'
 
         with self.assertRaises(TestException):
-            yield self.queue.execute_in_thread(work_exception)
+            await self.queue.execute_in_thread(work_exception)
 
-        result = yield self.queue.execute_in_thread(work_success)
+        result = await self.queue.execute_in_thread(work_success)
         self.assertEqual(result, 'work_result')
 
         self.join_queue(1)
 
-    @defer.inlineCallbacks
-    def test_single_item_called_disconnect(self) -> InlineCallbacksType[None]:
+    async def test_single_item_called_disconnect(self) -> None:
         def work(conn: object) -> None:
             pass
 
-        yield self.queue.execute_in_thread(work)
+        await self.queue.execute_in_thread(work)
 
         self.queue.close_connection()
 
-        yield self.queue.execute_in_thread(work)
+        await self.queue.execute_in_thread(work)
 
         self.join_queue(2)
 
-    @defer.inlineCallbacks
-    def test_many_items_called_in_order(self) -> InlineCallbacksType[None]:
+    async def test_many_items_called_in_order(self) -> None:
         self.expected_work_index = 0
 
         def work(conn: object, work_index: int) -> int:
@@ -169,7 +161,7 @@ class TestConnectableThreadQueue(unittest.TestCase):
         work_deferreds = [self.queue.execute_in_thread(work, i) for i in range(0, 100)]
 
         for i, d in enumerate(work_deferreds):
-            self.assertEqual((yield d), i)
+            self.assertEqual(await d, i)
 
         self.join_queue(1)
 
@@ -238,8 +230,7 @@ class ConnectionErrorTests(_ConnectionErrorTestsBase):
         if self.queue.is_alive():
             raise AssertionError('Thread is still alive')
 
-    @defer.inlineCallbacks
-    def test_resets_after_reject(self) -> InlineCallbacksType[None]:
+    async def test_resets_after_reject(self) -> None:
         def work(conn: object) -> None:
             raise AssertionError('work should not be executed')
 
@@ -247,7 +238,7 @@ class ConnectionErrorTests(_ConnectionErrorTestsBase):
             d = self.queue.execute_in_thread(work)
 
         with self.assertRaises(BackoffTimeoutExceededError):
-            yield d
+            await d
 
         self.assertEqual(self.queue.create_connection_called_count, 5)
 
@@ -255,13 +246,12 @@ class ConnectionErrorTests(_ConnectionErrorTestsBase):
             d = self.queue.execute_in_thread(work)
 
         with self.assertRaises(BackoffTimeoutExceededError):
-            yield d
+            await d
 
         self.assertEqual(self.queue.create_connection_called_count, 10)
         self.flushLoggedErrors(TestException)
 
-    @defer.inlineCallbacks
-    def test_multiple_work_rejected(self) -> InlineCallbacksType[None]:
+    async def test_multiple_work_rejected(self) -> None:
         def work(conn: object) -> None:
             raise AssertionError('work should not be executed')
 
@@ -271,11 +261,11 @@ class ConnectionErrorTests(_ConnectionErrorTestsBase):
             d3 = self.queue.execute_in_thread(work)
 
         with self.assertRaises(BackoffTimeoutExceededError):
-            yield d1
+            await d1
         with self.assertRaises(BackoffTimeoutExceededError):
-            yield d2
+            await d2
         with self.assertRaises(BackoffTimeoutExceededError):
-            yield d3
+            await d3
 
         self.assertEqual(self.queue.create_connection_called_count, 5)
         self.flushLoggedErrors(TestException)

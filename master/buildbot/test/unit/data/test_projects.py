@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from unittest import mock
 
 from parameterized import parameterized
@@ -31,45 +30,37 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import endpoint
 from buildbot.test.util import interfaces
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class ProjectEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = projects.ProjectEndpoint
     resourceTypeClass = projects.Project
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Project(id=1, name='project1'),
             fakedb.Project(id=2, name='project2'),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_existing_id(self) -> InlineCallbacksType[None]:
-        project = yield self.callGet(('projects', 2))
+    async def test_get_existing_id(self) -> None:
+        project = await self.callGet(('projects', 2))
 
         self.validateData(project)
         self.assertEqual(project['name'], 'project2')
 
-    @defer.inlineCallbacks
-    def test_get_existing_name(self) -> InlineCallbacksType[None]:
-        project = yield self.callGet(('projects', 'project2'))
+    async def test_get_existing_name(self) -> None:
+        project = await self.callGet(('projects', 'project2'))
 
         self.validateData(project)
         self.assertEqual(project['name'], 'project2')
 
-    @defer.inlineCallbacks
-    def test_get_missing(self) -> InlineCallbacksType[None]:
-        project = yield self.callGet(('projects', 99))
+    async def test_get_missing(self) -> None:
+        project = await self.callGet(('projects', 99))
 
         self.assertIsNone(project)
 
-    @defer.inlineCallbacks
-    def test_get_missing_with_name(self) -> InlineCallbacksType[None]:
-        project = yield self.callGet(('projects', 'project99'))
+    async def test_get_missing_with_name(self) -> None:
+        project = await self.callGet(('projects', 'project99'))
 
         self.assertIsNone(project)
 
@@ -78,10 +69,9 @@ class ProjectsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = projects.ProjectsEndpoint
     resourceTypeClass = projects.Project
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Project(id=1, name='project1'),
             fakedb.Project(id=2, name='project2'),
             fakedb.Project(id=3, name='project3'),
@@ -96,17 +86,16 @@ class ProjectsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
         ('active', True, [2]),
         ('inactive', False, [1, 3]),
     ])
-    @defer.inlineCallbacks
-    def test_get(
+    async def test_get(
         self, name: str, active_filter: bool | None, expected_projectids: list[int]
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         result_spec = None
         if active_filter is not None:
             result_spec = resultspec.OptimisedResultSpec(
                 filters=[resultspec.Filter('active', 'eq', [active_filter])]
             )
 
-        projects = yield self.callGet(('projects',), resultSpec=result_spec)
+        projects = await self.callGet(('projects',), resultSpec=result_spec)
 
         for b in projects:
             self.validateData(b)
@@ -115,12 +104,11 @@ class ProjectsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
 
 
 class Project(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
-        self.rtype = projects.Project(self.master)
-        yield self.master.db.insert_test_data([
+        self.master = await fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
+        self.rtype = projects.Project(self.master)  # type: ignore[arg-type]
+        await self.master.db.insert_test_data([
             fakedb.Project(id=13, name="fake_project"),
         ])
 
@@ -135,7 +123,7 @@ class Project(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase):
     def test_find_project_id(self) -> None:
         # this just passes through to the db method, so test that
         rv = defer.succeed(None)
-        self.master.db.projects.find_project_id = mock.Mock(return_value=rv)
+        self.master.db.projects.find_project_id = mock.Mock(return_value=rv)  # type: ignore[method-assign]
         self.assertIdentical(self.rtype.find_project_id('foo'), rv)
 
     def test_signature_update_project_info(self) -> None:
@@ -150,16 +138,15 @@ class Project(interfaces.InterfaceTests, TestReactorMixin, unittest.TestCase):
         ) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_update_project_info(self) -> InlineCallbacksType[None]:
-        yield self.master.data.updates.update_project_info(
+    async def test_update_project_info(self) -> None:
+        await self.master.data.updates.update_project_info(
             13,
             "slug13",
             "project13 desc",
             "format",
             "html desc",
         )
-        projects = yield self.master.db.projects.get_projects()
+        projects = await self.master.db.projects.get_projects()
         self.assertEqual(
             projects,
             [

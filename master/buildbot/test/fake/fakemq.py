@@ -71,8 +71,9 @@ class FakeMQConnector(service.AsyncMultiService, base.MQBase):
         if self.verifyMessages:
             validation.verifyMessage(self.testcase, routingKey, msg)
         matched = False
-        for q in self.qrefs:
-            if tuplematch.matchTuple(routingKey, q.filter):
+        # callbacks can stop consumers, which removes them from qrefs
+        for q in list(self.qrefs):
+            if q in self.qrefs and tuplematch.matchTuple(routingKey, q.filter):
                 matched = True
                 _ = self._deferwaiter.add(q.callback(routingKey, msg))
         if not matched:

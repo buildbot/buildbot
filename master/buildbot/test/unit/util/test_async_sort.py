@@ -15,16 +15,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.util.logging import LoggingMixin
 from buildbot.util.async_sort import async_sort
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class AsyncSort(LoggingMixin, unittest.TestCase):
@@ -32,27 +27,24 @@ class AsyncSort(LoggingMixin, unittest.TestCase):
         self.setUpLogging()
         return super().setUp()
 
-    @defer.inlineCallbacks
-    def test_sync_call(self) -> InlineCallbacksType[None]:
+    async def test_sync_call(self) -> None:
         l = ["b", "c", "a"]
-        yield async_sort(l, lambda x: x)
+        await async_sort(l, lambda x: x)
         return self.assertEqual(l, ["a", "b", "c"])
 
-    @defer.inlineCallbacks
-    def test_async_call(self) -> InlineCallbacksType[None]:
+    async def test_async_call(self) -> None:
         l = ["b", "c", "a"]
-        yield async_sort(l, defer.succeed)
+        await async_sort(l, defer.succeed)
         self.assertEqual(l, ["a", "b", "c"])
 
-    @defer.inlineCallbacks
-    def test_async_fail(self) -> InlineCallbacksType[None]:
+    async def test_async_fail(self) -> None:
         l = ["b", "c", "a"]
 
         class SortFail(Exception):
             pass
 
         with self.assertRaises(SortFail):
-            yield async_sort(
+            await async_sort(
                 l, lambda x: defer.succeed(x) if x != "a" else defer.fail(SortFail("ono"))
             )
 

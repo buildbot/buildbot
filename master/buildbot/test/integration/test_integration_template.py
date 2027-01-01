@@ -16,22 +16,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
-
 from buildbot.test.util.integration import RunMasterBase
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 # This integration test creates a master and worker environment,
 # with one builder and a shellcommand step
 # meant to be a template for integration steps
 class ShellMaster(RunMasterBase):
-    @defer.inlineCallbacks
-    def setup_config(self) -> InlineCallbacksType[None]:
+    async def setup_config(self) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -46,11 +38,10 @@ class ShellMaster(RunMasterBase):
         f = BuildFactory()
         f.addStep(steps.ShellCommand(command='echo hello'))
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def test_shell(self) -> InlineCallbacksType[None]:
-        yield self.setup_config()
+    async def test_shell(self) -> None:
+        await self.setup_config()
         # if you don't need change, you can just remove this change, and useChange parameter
         change = {
             "branch": "master",
@@ -61,7 +52,7 @@ class ShellMaster(RunMasterBase):
             "revision": "HEAD",
             "project": "none",
         }
-        build = yield self.doForceBuild(
+        build = await self.doForceBuild(
             wantSteps=True, useChange=change, wantLogs=True, wantProperties=True
         )
         self.assertEqual(build['buildid'], 1)

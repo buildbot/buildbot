@@ -16,10 +16,8 @@
 from __future__ import annotations
 
 import hashlib
-from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot import util
@@ -31,9 +29,6 @@ from buildbot.test.fake.fakebuild import FakeBuildForRendering as FakeBuild
 from buildbot.test.fake.fakeprotocol import FakeTrivialConnection as FakeBot
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.worker import upcloud
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 # Please see https://developers.upcloud.com/ for details
 upcloudStorageTemplatePayload = {
@@ -91,15 +86,12 @@ class TestUpcloudWorker(TestReactorMixin, unittest.TestCase):
     def setUp(self) -> None:
         self.setup_test_reactor()
 
-    @defer.inlineCallbacks
-    def setupWorker(
-        self, *args: Any, **kwargs: Any
-    ) -> InlineCallbacksType[upcloud.UpcloudLatentWorker]:
+    async def setupWorker(self, *args: Any, **kwargs: Any) -> upcloud.UpcloudLatentWorker:
         worker = upcloud.UpcloudLatentWorker(
             *args, api_username='test-api-user', api_password='test-api-password', **kwargs
         )
-        self.master = yield fakemaster.make_master(self, wantData=True)
-        self._http = worker.client = yield fakehttpclientservice.HTTPClientService.getService(
+        self.master = await fakemaster.make_master(self, wantData=True)
+        self._http = worker.client = await fakehttpclientservice.HTTPClientService.getService(
             self.master,
             self,
             upcloud.DEFAULT_BASE_URL,
@@ -107,9 +99,9 @@ class TestUpcloudWorker(TestReactorMixin, unittest.TestCase):
             debug=False,
         )
         worker.setServiceParent(self.master)
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
-        self.masterhash = hashlib.sha1(util.unicode2bytes(self.master.name)).hexdigest()[:6]
+        self.masterhash = hashlib.sha1(util.unicode2bytes(self.master.name)).hexdigest()[:6]  # type: ignore[arg-type]
         self.worker = worker
         return worker
 
@@ -134,18 +126,16 @@ class TestUpcloudWorker(TestReactorMixin, unittest.TestCase):
             )
         self.assertTrue(worker is None)
 
-    @defer.inlineCallbacks
-    def test_missing_image(self) -> InlineCallbacksType[None]:
-        worker = yield self.setupWorker('worker', image='no-such-image')
+    async def test_missing_image(self) -> None:
+        worker = await self.setupWorker('worker', image='no-such-image')
         self._http.expect(
             method='get', ep='/storage/template', content_json=upcloudStorageTemplatePayload
         )
         with self.assertRaises(LatentWorkerFailedToSubstantiate):
-            yield worker.substantiate(None, FakeBuild())
+            await worker.substantiate(None, FakeBuild())  # type: ignore[arg-type]
 
-    @defer.inlineCallbacks
-    def test_start_worker(self) -> InlineCallbacksType[None]:
-        worker = yield self.setupWorker('worker', image='test-image')
+    async def test_start_worker(self) -> None:
+        worker = await self.setupWorker('worker', image='test-image')
         # resolve image to storage uuid
         self._http.expect(
             method='get', ep='/storage/template', content_json=upcloudStorageTemplatePayload
@@ -210,6 +200,6 @@ class TestUpcloudWorker(TestReactorMixin, unittest.TestCase):
         self._http.expect(
             method='delete', ep='/server/438b5b08-4147-4193-bf64-a5318f51d3bd?storages=1', code=204
         )
-        d = worker.substantiate(None, FakeBuild())
-        yield worker.attached(FakeBot())
-        yield d
+        d = worker.substantiate(None, FakeBuild())  # type: ignore[arg-type]
+        await worker.attached(FakeBot())
+        await d

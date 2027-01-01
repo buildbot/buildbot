@@ -1,0 +1,1 @@
+Fixed events sometimes not reaching all their consumers, for example the web UI missing the completion of a build request triggered by a :bb:step:`Trigger` step.

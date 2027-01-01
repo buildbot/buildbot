@@ -22,7 +22,6 @@ from typing import Any
 from unittest import mock
 
 import sqlalchemy as sa
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.db import compression
@@ -37,9 +36,7 @@ from buildbot.util.twisted import async_to_deferred
 if TYPE_CHECKING:
     from typing import Callable
 
-    from twisted.internet.defer import Deferred
-
-    from buildbot.util.twisted import InlineCallbacksType
+    from twisted.internet import defer
 
 
 class FakeUnavailableCompressor(compression.CompressorInterface):
@@ -129,14 +126,12 @@ class Tests(TestReactorMixin, unittest.TestCase):
         ),
     ]
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.db = self.master.db
 
-    @defer.inlineCallbacks
-    def checkTestLogLines(self) -> InlineCallbacksType[None]:
+    async def checkTestLogLines(self) -> None:
         expLines = [
             'line zero',
             'line 1' + "x" * 200,
@@ -152,20 +147,25 @@ class Tests(TestReactorMixin, unittest.TestCase):
 
         for first_line in range(0, 7):
             for last_line in range(first_line, 7):
-                got_lines = yield self.db.logs.getLogLines(201, first_line, last_line)
+                got_lines = await self.db.logs.getLogLines(201, first_line, last_line)
                 self.assertEqual(got_lines, _join_lines(expLines[first_line : last_line + 1]))
         # check overflow
-        self.assertEqual((yield self.db.logs.getLogLines(201, 5, 20)), _join_lines(expLines[5:7]))
+        self.assertEqual(await self.db.logs.getLogLines(201, 5, 20), _join_lines(expLines[5:7]))
 
-    @defer.inlineCallbacks
-    def test_getLog(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getLog(self) -> None:
+        await self.db.insert_test_data([
             *self.backgroundData,
             fakedb.Log(
-                id=201, stepid=101, name="stdio", slug="stdio", complete=0, num_lines=200, type="s"
+                id=201,
+                stepid=101,
+                name="stdio",
+                slug="stdio",
+                complete=0,
+                num_lines=200,
+                type="s",
             ),
         ])
-        logdict = yield self.db.logs.getLog(201)
+        logdict = await self.db.logs.getLog(201)
         self.assertIsInstance(logdict, logs.LogModel)
         self.assertEqual(
             logdict,
@@ -180,17 +180,21 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_getLog_missing(self) -> InlineCallbacksType[None]:
-        logdict = yield self.db.logs.getLog(201)
+    async def test_getLog_missing(self) -> None:
+        logdict = await self.db.logs.getLog(201)
         self.assertEqual(logdict, None)
 
-    @defer.inlineCallbacks
-    def test_getLogBySlug(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getLogBySlug(self) -> None:
+        await self.db.insert_test_data([
             *self.backgroundData,
             fakedb.Log(
-                id=201, stepid=101, name="stdio", slug="stdio", complete=0, num_lines=200, type="s"
+                id=201,
+                stepid=101,
+                name="stdio",
+                slug="stdio",
+                complete=0,
+                num_lines=200,
+                type="s",
             ),
             fakedb.Log(
                 id=202,
@@ -202,27 +206,38 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 type="s",
             ),
         ])
-        logdict = yield self.db.logs.getLogBySlug(101, 'dbg_log')
+        logdict = await self.db.logs.getLogBySlug(101, 'dbg_log')
         self.assertIsInstance(logdict, logs.LogModel)
+        assert logdict is not None
         self.assertEqual(logdict.id, 202)
 
-    @defer.inlineCallbacks
-    def test_getLogBySlug_missing(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getLogBySlug_missing(self) -> None:
+        await self.db.insert_test_data([
             *self.backgroundData,
             fakedb.Log(
-                id=201, stepid=101, name="stdio", slug="stdio", complete=0, num_lines=200, type="s"
+                id=201,
+                stepid=101,
+                name="stdio",
+                slug="stdio",
+                complete=0,
+                num_lines=200,
+                type="s",
             ),
         ])
-        logdict = yield self.db.logs.getLogBySlug(102, 'stdio')
+        logdict = await self.db.logs.getLogBySlug(102, 'stdio')
         self.assertEqual(logdict, None)
 
-    @defer.inlineCallbacks
-    def test_getLogs(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getLogs(self) -> None:
+        await self.db.insert_test_data([
             *self.backgroundData,
             fakedb.Log(
-                id=201, stepid=101, name="stdio", slug="stdio", complete=0, num_lines=200, type="s"
+                id=201,
+                stepid=101,
+                name="stdio",
+                slug="stdio",
+                complete=0,
+                num_lines=200,
+                type="s",
             ),
             fakedb.Log(
                 id=202,
@@ -234,52 +249,60 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 type="t",
             ),
             fakedb.Log(
-                id=203, stepid=102, name="stdio", slug="stdio", complete=0, num_lines=200, type="s"
+                id=203,
+                stepid=102,
+                name="stdio",
+                slug="stdio",
+                complete=0,
+                num_lines=200,
+                type="s",
             ),
         ])
-        logdicts = yield self.db.logs.getLogs(101)
+        logdicts = await self.db.logs.getLogs(101)
         for logdict in logdicts:
             self.assertIsInstance(logdict, logs.LogModel)
         self.assertEqual(sorted([ld.id for ld in logdicts]), [201, 202])
 
-    @defer.inlineCallbacks
-    def test_getLogLines(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.backgroundData + self.testLogLines)
-        yield self.checkTestLogLines()
+    async def test_getLogLines(self) -> None:
+        await self.db.insert_test_data(self.backgroundData + self.testLogLines)
+        await self.checkTestLogLines()
 
         # check line number reversal
-        self.assertEqual((yield self.db.logs.getLogLines(201, 6, 3)), '')
+        self.assertEqual(await self.db.logs.getLogLines(201, 6, 3), '')
 
-    @defer.inlineCallbacks
-    def test_getLogLines_empty(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_getLogLines_empty(self) -> None:
+        await self.db.insert_test_data([
             *self.backgroundData,
             fakedb.Log(
-                id=201, stepid=101, name="stdio", slug="stdio", complete=0, num_lines=200, type="s"
+                id=201,
+                stepid=101,
+                name="stdio",
+                slug="stdio",
+                complete=0,
+                num_lines=200,
+                type="s",
             ),
         ])
-        self.assertEqual((yield self.db.logs.getLogLines(201, 9, 99)), '')
-        self.assertEqual((yield self.db.logs.getLogLines(999, 9, 99)), '')
+        self.assertEqual(await self.db.logs.getLogLines(201, 9, 99), '')
+        self.assertEqual(await self.db.logs.getLogLines(999, 9, 99), '')
 
-    @defer.inlineCallbacks
-    def test_getLogLines_bug3101(self) -> InlineCallbacksType[None]:
+    async def test_getLogLines_bug3101(self) -> None:
         # regression test for #3101
         content = self.bug3101Content
-        yield self.db.insert_test_data(self.backgroundData + self.bug3101Rows)
+        await self.db.insert_test_data(self.backgroundData + self.bug3101Rows)
         # overall content is the same, with '\n' padding at the end
         expected = bytes2unicode(self.bug3101Content + b'\n')
-        self.assertEqual((yield self.db.logs.getLogLines(1470, 0, 99)), expected)
+        self.assertEqual(await self.db.logs.getLogLines(1470, 0, 99), expected)
         # try to fetch just one line
         expected = bytes2unicode(content.split(b'\n')[0] + b'\n')
-        self.assertEqual((yield self.db.logs.getLogLines(1470, 0, 0)), expected)
+        self.assertEqual(await self.db.logs.getLogLines(1470, 0, 0), expected)
 
-    @defer.inlineCallbacks
-    def test_addLog_getLog(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.backgroundData)
-        logid = yield self.db.logs.addLog(
+    async def test_addLog_getLog(self) -> None:
+        await self.db.insert_test_data(self.backgroundData)
+        logid = await self.db.logs.addLog(
             stepid=101, name='config.log', slug='config_log', type='t'
         )
-        logdict = yield self.db.logs.getLog(logid)
+        logdict = await self.db.logs.getLog(logid)
         self.assertIsInstance(logdict, logs.LogModel)
         self.assertEqual(
             logdict,
@@ -294,19 +317,18 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_appendLog_getLogLines(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.backgroundData + self.testLogLines)
-        logid = yield self.db.logs.addLog(stepid=102, name='another', slug='another', type='s')
-        self.assertEqual((yield self.db.logs.appendLog(logid, 'xyz\n')), (0, 0))
-        self.assertEqual((yield self.db.logs.appendLog(201, 'abc\ndef\n')), (7, 8))
-        self.assertEqual((yield self.db.logs.appendLog(logid, 'XYZ\n')), (1, 1))
-        self.assertEqual((yield self.db.logs.getLogLines(201, 6, 7)), "yet another line\nabc\n")
-        self.assertEqual((yield self.db.logs.getLogLines(201, 7, 8)), "abc\ndef\n")
-        self.assertEqual((yield self.db.logs.getLogLines(201, 8, 8)), "def\n")
-        self.assertEqual((yield self.db.logs.getLogLines(logid, 0, 1)), "xyz\nXYZ\n")
+    async def test_appendLog_getLogLines(self) -> None:
+        await self.db.insert_test_data(self.backgroundData + self.testLogLines)
+        logid = await self.db.logs.addLog(stepid=102, name='another', slug='another', type='s')
+        self.assertEqual(await self.db.logs.appendLog(logid, 'xyz\n'), (0, 0))
+        self.assertEqual(await self.db.logs.appendLog(201, 'abc\ndef\n'), (7, 8))
+        self.assertEqual(await self.db.logs.appendLog(logid, 'XYZ\n'), (1, 1))
+        self.assertEqual(await self.db.logs.getLogLines(201, 6, 7), "yet another line\nabc\n")
+        self.assertEqual(await self.db.logs.getLogLines(201, 7, 8), "abc\ndef\n")
+        self.assertEqual(await self.db.logs.getLogLines(201, 8, 8), "def\n")
+        self.assertEqual(await self.db.logs.getLogLines(logid, 0, 1), "xyz\nXYZ\n")
         self.assertEqual(
-            (yield self.db.logs.getLog(logid)),
+            await self.db.logs.getLog(logid),
             logs.LogModel(
                 complete=False,
                 id=logid,
@@ -320,6 +342,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
 
     async def test_appendLog_more_chunks_than_a_batch(self) -> None:
         await self.db.insert_test_data(self.backgroundData + self.testLogLines)
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "gz"
         # each line over MAX_CHUNK_SIZE gets its own chunk
         line = 'x' * self.db.logs.MAX_CHUNK_SIZE + '\n'
@@ -339,39 +362,35 @@ class Tests(TestReactorMixin, unittest.TestCase):
             self.assertEqual(first, prev_last + 1)
         self.assertEqual(rows[-1][1], 6 + count)
 
-    @defer.inlineCallbacks
-    def test_compressLog(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.backgroundData + self.testLogLines)
-        yield self.db.logs.compressLog(201)
+    async def test_compressLog(self) -> None:
+        await self.db.insert_test_data(self.backgroundData + self.testLogLines)
+        await self.db.logs.compressLog(201)
         # test log lines should still be readable just the same
-        yield self.checkTestLogLines()
+        await self.checkTestLogLines()
 
-    @defer.inlineCallbacks
-    def test_addLogLines_big_chunk(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.backgroundData + self.testLogLines)
+    async def test_addLogLines_big_chunk(self) -> None:
+        await self.db.insert_test_data(self.backgroundData + self.testLogLines)
         self.assertEqual(
-            (yield self.db.logs.appendLog(201, 'abc\n' * 20000)),  # 80k
+            await self.db.logs.appendLog(201, 'abc\n' * 20000),  # 80k
             (7, 20006),
         )
-        lines = yield self.db.logs.getLogLines(201, 7, 50000)
+        lines = await self.db.logs.getLogLines(201, 7, 50000)
         self.assertEqual(len(lines), 80000)
         self.assertEqual(lines, ('abc\n' * 20000))
 
-    @defer.inlineCallbacks
-    def test_addLogLines_big_chunk_big_lines(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.backgroundData + self.testLogLines)
+    async def test_addLogLines_big_chunk_big_lines(self) -> None:
+        await self.db.insert_test_data(self.backgroundData + self.testLogLines)
         line = 'x' * 33000 + '\n'
         self.assertEqual(
-            (yield self.db.logs.appendLog(201, line * 3)), (7, 9)
+            await self.db.logs.appendLog(201, line * 3), (7, 9)
         )  # three long lines, all truncated
-        lines = yield self.db.logs.getLogLines(201, 7, 100)
+        lines = await self.db.logs.getLogLines(201, 7, 100)
         self.assertEqual(len(lines), 99003)
         self.assertEqual(lines, (line * 3))
 
-    @defer.inlineCallbacks
-    def test_addLogLines_db(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.backgroundData + self.testLogLines)
-        self.assertEqual((yield self.db.logs.appendLog(201, 'abc\ndef\nghi\njkl\n')), (7, 10))
+    async def test_addLogLines_db(self) -> None:
+        await self.db.insert_test_data(self.backgroundData + self.testLogLines)
+        self.assertEqual(await self.db.logs.appendLog(201, 'abc\ndef\nghi\njkl\n'), (7, 10))
 
         def thd(conn: sa.Connection) -> dict[str, Any]:
             res = conn.execute(
@@ -381,7 +400,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             res.close()
             return dict(row)  # type: ignore[arg-type]
 
-        newRow = yield self.db.pool.do(thd)
+        newRow = await self.db.pool.do(thd)
         self.assertEqual(
             newRow,
             {
@@ -422,6 +441,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
     async def test_appendLog_no_truncate_compressable_chunks(self) -> None:
         content = 'a ' + '\N{SNOWMAN}' * 100000 + '\n'
         assert len(content) > self.db.logs.MAX_CHUNK_SIZE
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "gz"
         rows = await self._base_appendLog_truncate(content)
         self.assertEqual(
@@ -442,6 +462,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
         self.maxDiff = None
         content = 'a ' + '\N{SNOWMAN}' * 100000 + '\n'
         assert len(content) > self.db.logs.MAX_CHUNK_SIZE
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "raw"
         rows = await self._base_appendLog_truncate(content)
         self.assertTrue(len(rows[0].pop('content')) <= self.db.logs.MAX_CHUNK_SIZE)
@@ -460,6 +481,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
     async def test_appendLog_splits_large_content_in_chunks(self) -> None:
         content = ''.join(f'line {i:05d} {"x" * 88}\n' for i in range(2000))
         assert len(content) > 3 * self.db.logs.MAX_CHUNK_SIZE
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "raw"
         rows = await self._base_appendLog_truncate(content)
 
@@ -472,11 +494,11 @@ class Tests(TestReactorMixin, unittest.TestCase):
         self.assertEqual(expected_first_line, 2000)
         self.assertEqual(await self.db.logs.getLogLines(201, 0, 1999), content)
 
-    @defer.inlineCallbacks
-    def test_no_compress_small_chunk(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.backgroundData + self.testLogLines)
+    async def test_no_compress_small_chunk(self) -> None:
+        await self.db.insert_test_data(self.backgroundData + self.testLogLines)
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "gz"
-        self.assertEqual((yield self.db.logs.appendLog(201, 'abc\n')), (7, 7))
+        self.assertEqual(await self.db.logs.appendLog(201, 'abc\n'), (7, 7))
 
         def thd(conn: sa.Connection) -> dict[str, Any]:
             res = conn.execute(
@@ -486,7 +508,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             res.close()
             return dict(row)  # type: ignore[arg-type]
 
-        newRow = yield self.db.pool.do(thd)
+        newRow = await self.db.pool.do(thd)
         self.assertEqual(
             newRow,
             {'logid': 201, 'first_line': 7, 'last_line': 7, 'content': b'abc', 'compressed': 0},
@@ -525,16 +547,19 @@ class Tests(TestReactorMixin, unittest.TestCase):
     async def test_raw_compress_big_chunk(self) -> None:
         fake_raw_compressor = mock.Mock(spec=compression.CompressorInterface)
         fake_raw_compressor.read = lambda d: d
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "raw"
         await self._test_compress_big_chunk(fake_raw_compressor, 0)
 
     @async_to_deferred
     async def test_gz_compress_big_chunk(self) -> None:
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "gz"
         await self._test_compress_big_chunk(compression.GZipCompressor, 1)
 
     @async_to_deferred
     async def test_bz2_compress_big_chunk(self) -> None:
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "bz2"
         await self._test_compress_big_chunk(compression.BZipCompressor, 2)
 
@@ -545,6 +570,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
         except ImportError as e:
             raise unittest.SkipTest("lz4 not installed, skip the test") from e
 
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "lz4"
         await self._test_compress_big_chunk(compression.LZ4Compressor, 3)
 
@@ -555,6 +581,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
         except ImportError as e:
             raise unittest.SkipTest("zstandard not installed, skip the test") from e
 
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "zstd"
         await self._test_compress_big_chunk(compression.ZStdCompressor, 4)
 
@@ -565,13 +592,13 @@ class Tests(TestReactorMixin, unittest.TestCase):
         except ImportError as e:
             raise unittest.SkipTest("brotli not installed, skip the test") from e
 
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "br"
         await self._test_compress_big_chunk(compression.BrotliCompressor, 5)
 
-    @defer.inlineCallbacks
-    def do_addLogLines_huge_log(
+    async def do_addLogLines_huge_log(
         self, NUM_CHUNKS: int = 3000, chunk: str = ('xy' * 70 + '\n') * 3
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         if chunk.endswith("\n"):
             chunk = chunk[:-1]
         linesperchunk = chunk.count("\n") + 1
@@ -585,7 +612,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             )
             for i in range(NUM_CHUNKS)
         ]
-        yield self.db.insert_test_data([
+        await self.db.insert_test_data([
             *self.backgroundData,
             fakedb.Log(
                 id=201,
@@ -598,10 +625,10 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
             *test_data,
         ])
-        wholeLog = yield self.db.logs.getLogLines(201, 0, NUM_CHUNKS * 3)
+        wholeLog = await self.db.logs.getLogLines(201, 0, NUM_CHUNKS * 3)
         for i in range(10):
-            yield self.db.logs.compressLog(201)
-            wholeLog2 = yield self.db.logs.getLogLines(201, 0, NUM_CHUNKS * 3)
+            await self.db.logs.compressLog(201)
+            wholeLog2 = await self.db.logs.getLogLines(201, 0, NUM_CHUNKS * 3)
             self.assertEqual(wholeLog, wholeLog2)
         self.assertEqual(wholeLog, wholeLog2)
 
@@ -611,37 +638,41 @@ class Tests(TestReactorMixin, unittest.TestCase):
             q = q.where(tbl.c.logid == 201)
             return conn.execute(q).fetchone()[0]  # type: ignore[index]
 
-        chunks = yield self.db.pool.do(countChunk)
+        chunks = await self.db.pool.do(countChunk)
         # make sure MAX_CHUNK_LINES is taken in account
         self.assertGreaterEqual(
             chunks, NUM_CHUNKS * linesperchunk / logs.LogsConnectorComponent.MAX_CHUNK_LINES
         )
 
-    def test_addLogLines_huge_log(self) -> Deferred:
-        return self.do_addLogLines_huge_log()
+    async def test_addLogLines_huge_log(self) -> None:
+        await self.do_addLogLines_huge_log()
 
-    def test_addLogLines_huge_log_lots_line(self) -> Deferred:
-        return self.do_addLogLines_huge_log(NUM_CHUNKS=3000, chunk='x\n' * 50)
+    async def test_addLogLines_huge_log_lots_line(self) -> None:
+        await self.do_addLogLines_huge_log(NUM_CHUNKS=3000, chunk='x\n' * 50)
 
-    def test_addLogLines_huge_log_lots_snowmans(self) -> Deferred:
-        return self.do_addLogLines_huge_log(NUM_CHUNKS=3000, chunk='\N{SNOWMAN}\n' * 50)
+    async def test_addLogLines_huge_log_lots_snowmans(self) -> None:
+        await self.do_addLogLines_huge_log(NUM_CHUNKS=3000, chunk='\N{SNOWMAN}\n' * 50)
 
-    @defer.inlineCallbacks
-    def test_compressLog_non_existing_log(self) -> InlineCallbacksType[None]:
-        yield self.db.logs.compressLog(201)
-        logdict = yield self.db.logs.getLog(201)
+    async def test_compressLog_non_existing_log(self) -> None:
+        await self.db.logs.compressLog(201)
+        logdict = await self.db.logs.getLog(201)
         self.assertEqual(logdict, None)
 
-    @defer.inlineCallbacks
-    def test_compressLog_empty_log(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data([
+    async def test_compressLog_empty_log(self) -> None:
+        await self.db.insert_test_data([
             *self.backgroundData,
             fakedb.Log(
-                id=201, stepid=101, name="stdio", slug="stdio", complete=1, num_lines=0, type="s"
+                id=201,
+                stepid=101,
+                name="stdio",
+                slug="stdio",
+                complete=1,
+                num_lines=0,
+                type="s",
             ),
         ])
-        yield self.db.logs.compressLog(201)
-        logdict = yield self.db.logs.getLog(201)
+        await self.db.logs.compressLog(201)
+        logdict = await self.db.logs.getLog(201)
         self.assertEqual(
             logdict,
             logs.LogModel(
@@ -655,38 +686,38 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_deleteOldLogChunks_basic(self) -> InlineCallbacksType[None]:
-        yield self.db.insert_test_data(self.backgroundData)
+    async def test_deleteOldLogChunks_basic(self) -> None:
+        await self.db.insert_test_data(self.backgroundData)
         logids = []
         for stepid in (101, 102):
             for i in range(stepid):
-                logid = yield self.db.logs.addLog(
+                logid = await self.db.logs.addLog(
                     stepid=stepid, name='another' + str(i), slug='another' + str(i), type='s'
                 )
-                yield self.db.logs.appendLog(logid, 'xyz\n')
+                await self.db.logs.appendLog(logid, 'xyz\n')
                 logids.append(logid)
 
-        deleted_chunks = yield self.db.logs.deleteOldLogChunks(
-            (self.TIMESTAMP_STEP102 + self.TIMESTAMP_STEP101) / 2
+        deleted_chunks = await self.db.logs.deleteOldLogChunks(
+            (self.TIMESTAMP_STEP102 + self.TIMESTAMP_STEP101) / 2  # type: ignore[arg-type]
         )
         self.assertEqual(deleted_chunks, 101)
-        deleted_chunks = yield self.db.logs.deleteOldLogChunks(
+        deleted_chunks = await self.db.logs.deleteOldLogChunks(
             self.TIMESTAMP_STEP102 + self.TIMESTAMP_STEP101
         )
         self.assertEqual(deleted_chunks, 102)
-        deleted_chunks = yield self.db.logs.deleteOldLogChunks(
+        deleted_chunks = await self.db.logs.deleteOldLogChunks(
             self.TIMESTAMP_STEP102 + self.TIMESTAMP_STEP101
         )
         self.assertEqual(deleted_chunks, 0)
-        deleted_chunks = yield self.db.logs.deleteOldLogChunks(0)
+        deleted_chunks = await self.db.logs.deleteOldLogChunks(0)
         self.assertEqual(deleted_chunks, 0)
         for logid in logids:
-            logdict = yield self.db.logs.getLog(logid)
+            logdict = await self.db.logs.getLog(logid)
+            assert logdict is not None
             self.assertEqual(logdict.type, 'd')
 
             # we make sure we can still getLogLines, it will just return empty value
-            lines = yield self.db.logs.getLogLines(logid, 0, logdict.num_lines)
+            lines = await self.db.logs.getLogLines(logid, 0, logdict.num_lines)
             self.assertEqual(lines, '')
 
     @async_to_deferred
@@ -708,6 +739,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
             ).mappings()
             return [dict(row) for row in res]
 
+        assert self.db.master is not None
         self.db.master.config.logCompressionMethod = "non_existing"
         await self.db.logs.compressLog(LOG_ID)
 
@@ -756,7 +788,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
         NON_EXISTING_COMPRESSOR_ID = FAKE_COMPRESSOR_ID + 1
         self.db.logs.COMPRESSION_BYID = {
             **self.db.logs.COMPRESSION_BYID,
-            FAKE_COMPRESSOR_ID: FakeUnavailableCompressor,
+            FAKE_COMPRESSOR_ID: FakeUnavailableCompressor,  # type: ignore[type-abstract]
         }
 
         await self.db.insert_test_data([

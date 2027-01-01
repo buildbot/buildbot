@@ -16,9 +16,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.data import steps
@@ -31,9 +30,6 @@ from buildbot.test.util import endpoint
 from buildbot.test.util import interfaces
 from buildbot.util import epoch2datetime
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 TIME1 = 2001111
 TIME2 = 2002222
 TIME3 = 2003333
@@ -44,10 +40,9 @@ class StepEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = steps.StepEndpoint
     resourceTypeClass = steps.Step
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Builder(id=77, name='builder77'),
             fakedb.Master(id=88),
@@ -80,9 +75,8 @@ class StepEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             fakedb.Step(id=72, number=2, name='three', buildid=30, started_at=TIME4, hidden=True),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_existing(self) -> InlineCallbacksType[None]:
-        step = yield self.callGet(('steps', 72))
+    async def test_get_existing(self) -> None:
+        step = await self.callGet(('steps', 72))
         self.validateData(step)
         self.assertEqual(
             step,
@@ -102,44 +96,37 @@ class StepEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             },
         )
 
-    @defer.inlineCallbacks
-    def test_get_existing_buildid_name(self) -> InlineCallbacksType[None]:
-        step = yield self.callGet(('builds', 30, 'steps', 'two'))
+    async def test_get_existing_buildid_name(self) -> None:
+        step = await self.callGet(('builds', 30, 'steps', 'two'))
         self.validateData(step)
         self.assertEqual(step['stepid'], 71)
 
-    @defer.inlineCallbacks
-    def test_get_existing_buildid_number(self) -> InlineCallbacksType[None]:
-        step = yield self.callGet(('builds', 30, 'steps', 1))
+    async def test_get_existing_buildid_number(self) -> None:
+        step = await self.callGet(('builds', 30, 'steps', 1))
         self.validateData(step)
         self.assertEqual(step['stepid'], 71)
 
-    @defer.inlineCallbacks
-    def test_get_existing_builder_name(self) -> InlineCallbacksType[None]:
-        step = yield self.callGet(('builders', 77, 'builds', 7, 'steps', 'two'))
+    async def test_get_existing_builder_name(self) -> None:
+        step = await self.callGet(('builders', 77, 'builds', 7, 'steps', 'two'))
         self.validateData(step)
         self.assertEqual(step['stepid'], 71)
 
-    @defer.inlineCallbacks
-    def test_get_existing_buildername_name(self) -> InlineCallbacksType[None]:
-        step = yield self.callGet(('builders', 'builder77', 'builds', 7, 'steps', 'two'))
+    async def test_get_existing_buildername_name(self) -> None:
+        step = await self.callGet(('builders', 'builder77', 'builds', 7, 'steps', 'two'))
         self.validateData(step)
         self.assertEqual(step['stepid'], 71)
 
-    @defer.inlineCallbacks
-    def test_get_existing_builder_number(self) -> InlineCallbacksType[None]:
-        step = yield self.callGet(('builders', 77, 'builds', 7, 'steps', 1))
+    async def test_get_existing_builder_number(self) -> None:
+        step = await self.callGet(('builders', 77, 'builds', 7, 'steps', 1))
         self.validateData(step)
         self.assertEqual(step['stepid'], 71)
 
-    @defer.inlineCallbacks
-    def test_get_missing_buildername_builder_number(self) -> InlineCallbacksType[None]:
-        step = yield self.callGet(('builders', 'builder77_nope', 'builds', 7, 'steps', 1))
+    async def test_get_missing_buildername_builder_number(self) -> None:
+        step = await self.callGet(('builders', 'builder77_nope', 'builds', 7, 'steps', 1))
         self.assertEqual(step, None)
 
-    @defer.inlineCallbacks
-    def test_get_missing(self) -> InlineCallbacksType[None]:
-        step = yield self.callGet(('steps', 9999))
+    async def test_get_missing(self) -> None:
+        step = await self.callGet(('steps', 9999))
         self.assertEqual(step, None)
 
 
@@ -147,10 +134,9 @@ class StepsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = steps.StepsEndpoint
     resourceTypeClass = steps.Step
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Builder(id=77, name='builder77'),
             fakedb.Master(id=88),
@@ -187,27 +173,24 @@ class StepsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             fakedb.Step(id=73, number=0, name='otherbuild', buildid=31, started_at=TIME3),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_buildid(self) -> InlineCallbacksType[None]:
-        steps = yield self.callGet(('builds', 30, 'steps'))
+    async def test_get_buildid(self) -> None:
+        steps = await self.callGet(('builds', 30, 'steps'))
 
         for step in steps:
             self.validateData(step)
 
         self.assertEqual([s['number'] for s in steps], [0, 1, 2])
 
-    @defer.inlineCallbacks
-    def test_get_builder(self) -> InlineCallbacksType[None]:
-        steps = yield self.callGet(('builders', 77, 'builds', 7, 'steps'))
+    async def test_get_builder(self) -> None:
+        steps = await self.callGet(('builders', 77, 'builds', 7, 'steps'))
 
         for step in steps:
             self.validateData(step)
 
         self.assertEqual([s['number'] for s in steps], [0, 1, 2])
 
-    @defer.inlineCallbacks
-    def test_get_buildername(self) -> InlineCallbacksType[None]:
-        steps = yield self.callGet(('builders', 'builder77', 'builds', 7, 'steps'))
+    async def test_get_buildername(self) -> None:
+        steps = await self.callGet(('builders', 'builder77', 'builds', 7, 'steps'))
 
         for step in steps:
             self.validateData(step)
@@ -216,13 +199,12 @@ class StepsEndpoint(endpoint.EndpointMixin, unittest.TestCase):
 
 
 class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
-        self.rtype = steps.Step(self.master)
+        self.master = await fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
+        self.rtype = steps.Step(self.master)  # type: ignore[arg-type]
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Worker(id=47, name='linux'),
             fakedb.Builder(id=77, name='builder77'),
             fakedb.Master(id=88),
@@ -241,10 +223,9 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         def addStep(self: object, buildid: int, name: str) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_addStep(self) -> InlineCallbacksType[None]:
-        stepid, number, name = yield self.rtype.addStep(buildid=10, name='name')
-        msgBody = {
+    async def test_addStep(self) -> None:
+        stepid, number, name = await self.rtype.addStep(buildid=10, name='name')
+        msgBody: dict[str, Any] = {
             'buildid': 10,
             'complete': False,
             'complete_at': None,
@@ -262,7 +243,7 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             (('builds', '10', 'steps', str(stepid), 'new'), msgBody),
             (('steps', str(stepid), 'new'), msgBody),
         ])
-        step = yield self.master.db.steps.getStep(stepid)
+        step = await self.master.db.steps.getStep(stepid)
         self.assertEqual(
             step,
             StepModel(
@@ -280,9 +261,8 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_fake_addStep(self) -> InlineCallbacksType[None]:
-        self.assertEqual(len((yield self.master.data.updates.addStep(buildid=10, name='ten'))), 3)
+    async def test_fake_addStep(self) -> None:
+        self.assertEqual(len(await self.master.data.updates.addStep(buildid=10, name='ten')), 3)
 
     def test_signature_startStep(self) -> None:
         @self.assertArgSpecMatches(self.master.data.updates.startStep, self.rtype.startStep)
@@ -291,15 +271,14 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         ) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_startStep(self) -> InlineCallbacksType[None]:
+    async def test_startStep(self) -> None:
         self.reactor.advance(TIME1)
-        stepid, _, _ = yield self.master.db.steps.addStep(
+        stepid, _, _ = await self.master.db.steps.addStep(
             buildid=10, name='ten', state_string='pending'
         )
-        yield self.rtype.startStep(stepid=stepid)
+        await self.rtype.startStep(stepid=stepid)
 
-        msgBody = {
+        msgBody: dict[str, Any] = {
             'buildid': 10,
             'complete': False,
             'complete_at': None,
@@ -317,7 +296,7 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             (('builds', '10', 'steps', str(stepid), 'started'), msgBody),
             (('steps', str(stepid), 'started'), msgBody),
         ])
-        step = yield self.master.db.steps.getStep(stepid)
+        step = await self.master.db.steps.getStep(stepid)
         self.assertEqual(
             step,
             StepModel(
@@ -335,15 +314,14 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_startStep_no_locks(self) -> InlineCallbacksType[None]:
+    async def test_startStep_no_locks(self) -> None:
         self.reactor.advance(TIME1)
-        stepid, _, _ = yield self.master.db.steps.addStep(
+        stepid, _, _ = await self.master.db.steps.addStep(
             buildid=10, name="ten", state_string="pending"
         )
-        yield self.rtype.startStep(stepid=stepid, locks_acquired=True)
+        await self.rtype.startStep(stepid=stepid, locks_acquired=True)
 
-        msgBody = {
+        msgBody: dict[str, Any] = {
             "buildid": 10,
             "complete": False,
             "complete_at": None,
@@ -361,7 +339,7 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             (("builds", "10", "steps", str(stepid), "started"), msgBody),
             (("steps", str(stepid), "started"), msgBody),
         ])
-        step = yield self.master.db.steps.getStep(stepid)
+        step = await self.master.db.steps.getStep(stepid)
         self.assertEqual(
             step,
             StepModel(
@@ -379,18 +357,17 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             ),
         )
 
-    @defer.inlineCallbacks
-    def test_startStep_acquire_locks(self) -> InlineCallbacksType[None]:
+    async def test_startStep_acquire_locks(self) -> None:
         self.reactor.advance(TIME1)
-        stepid, _, _ = yield self.master.db.steps.addStep(
+        stepid, _, _ = await self.master.db.steps.addStep(
             buildid=10, name='ten', state_string='pending'
         )
-        yield self.rtype.startStep(stepid=stepid)
+        await self.rtype.startStep(stepid=stepid)
         self.reactor.advance(TIME2 - TIME1)
         self.master.mq.clearProductions()
-        yield self.rtype.set_step_locks_acquired_at(stepid=stepid)
+        await self.rtype.set_step_locks_acquired_at(stepid=stepid)
 
-        msgBody = {
+        msgBody: dict[str, Any] = {
             'buildid': 10,
             'complete': False,
             'complete_at': None,
@@ -408,7 +385,7 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             (('builds', '10', 'steps', str(stepid), 'updated'), msgBody),
             (('steps', str(stepid), 'updated'), msgBody),
         ])
-        step = yield self.master.db.steps.getStep(stepid)
+        step = await self.master.db.steps.getStep(stepid)
         self.assertEqual(
             step,
             StepModel(
@@ -434,14 +411,13 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         def setStepStateString(self: object, stepid: int, state_string: str) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_setStepStateString(self) -> InlineCallbacksType[None]:
-        stepid, _, _ = yield self.master.db.steps.addStep(
+    async def test_setStepStateString(self) -> None:
+        stepid, _, _ = await self.master.db.steps.addStep(
             buildid=10, name='ten', state_string='pending'
         )
-        yield self.rtype.setStepStateString(stepid=stepid, state_string='hi')
+        await self.rtype.setStepStateString(stepid=stepid, state_string='hi')
 
-        msgBody = {
+        msgBody: dict[str, Any] = {
             'buildid': 10,
             'complete': False,
             'complete_at': None,
@@ -459,7 +435,7 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             (('builds', '10', 'steps', str(stepid), 'updated'), msgBody),
             (('steps', str(stepid), 'updated'), msgBody),
         ])
-        step = yield self.master.db.steps.getStep(stepid)
+        step = await self.master.db.steps.getStep(stepid)
         self.assertEqual(
             step,
             StepModel(
@@ -485,19 +461,18 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         def finishStep(self: object, stepid: int, results: int, hidden: bool) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_finishStep(self) -> InlineCallbacksType[None]:
-        stepid, _, _ = yield self.master.db.steps.addStep(
+    async def test_finishStep(self) -> None:
+        stepid, _, _ = await self.master.db.steps.addStep(
             buildid=10, name='ten', state_string='pending'
         )
         self.reactor.advance(TIME1)
-        yield self.rtype.startStep(stepid=stepid)
-        yield self.rtype.set_step_locks_acquired_at(stepid=stepid)
+        await self.rtype.startStep(stepid=stepid)
+        await self.rtype.set_step_locks_acquired_at(stepid=stepid)
         self.reactor.advance(TIME2 - TIME1)
         self.master.mq.clearProductions()
-        yield self.rtype.finishStep(stepid=stepid, results=9, hidden=False)
+        await self.rtype.finishStep(stepid=stepid, results=9, hidden=False)
 
-        msgBody = {
+        msgBody: dict[str, Any] = {
             'buildid': 10,
             'complete': True,
             'complete_at': epoch2datetime(TIME2),
@@ -515,7 +490,7 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             (('builds', '10', 'steps', str(stepid), 'finished'), msgBody),
             (('steps', str(stepid), 'finished'), msgBody),
         ])
-        step = yield self.master.db.steps.getStep(stepid)
+        step = await self.master.db.steps.getStep(stepid)
         self.assertEqual(
             step,
             StepModel(
@@ -541,14 +516,13 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         def addStepURL(self: object, stepid: int, name: str, url: str) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def test_addStepURL(self) -> InlineCallbacksType[None]:
-        stepid, _, _ = yield self.master.db.steps.addStep(
+    async def test_addStepURL(self) -> None:
+        stepid, _, _ = await self.master.db.steps.addStep(
             buildid=10, name='ten', state_string='pending'
         )
-        yield self.rtype.addStepURL(stepid=stepid, name="foo", url="bar")
+        await self.rtype.addStepURL(stepid=stepid, name="foo", url="bar")
 
-        msgBody = {
+        msgBody: dict[str, Any] = {
             'buildid': 10,
             'complete': False,
             'complete_at': None,
@@ -566,7 +540,7 @@ class Step(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             (('builds', '10', 'steps', str(stepid), 'updated'), msgBody),
             (('steps', str(stepid), 'updated'), msgBody),
         ])
-        step = yield self.master.db.steps.getStep(stepid)
+        step = await self.master.db.steps.getStep(stepid)
         self.assertEqual(
             step,
             StepModel(

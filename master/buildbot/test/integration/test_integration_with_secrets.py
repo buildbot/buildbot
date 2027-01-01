@@ -15,22 +15,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from twisted.internet import defer
-
 from buildbot.process.properties import Interpolate
 from buildbot.process.properties import Secret
 from buildbot.test.fake.secrets import FakeSecretStorage
 from buildbot.test.util.integration import RunMasterBase
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class SecretsConfig(RunMasterBase):
-    @defer.inlineCallbacks
-    def setup_config(self, use_with: bool = False) -> InlineCallbacksType[None]:
+    async def setup_config(self, use_with: bool = False) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -51,26 +43,23 @@ class SecretsConfig(RunMasterBase):
                 withSecrets=[("pathA", Interpolate('%(secret:something)s'))],
             )
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-    @defer.inlineCallbacks
-    def test_secret(self) -> InlineCallbacksType[None]:
-        yield self.setup_config()
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+    async def test_secret(self) -> None:
+        await self.setup_config()
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
-        res = yield self.checkBuildStepLogExist(build, "<foo>")
+        res = await self.checkBuildStepLogExist(build, "<foo>")
         self.assertTrue(res)
 
-    @defer.inlineCallbacks
-    def test_withsecrets(self) -> InlineCallbacksType[None]:
-        yield self.setup_config(use_with=True)
-        build = yield self.doForceBuild(wantSteps=True, wantLogs=True)
+    async def test_withsecrets(self) -> None:
+        await self.setup_config(use_with=True)
+        build = await self.doForceBuild(wantSteps=True, wantLogs=True)
         self.assertEqual(build['buildid'], 1)
-        res = yield self.checkBuildStepLogExist(build, "<foo>")
+        res = await self.checkBuildStepLogExist(build, "<foo>")
         self.assertTrue(res)
 
-    @defer.inlineCallbacks
-    def test_setproperties_secret_redacted(self) -> InlineCallbacksType[None]:
+    async def test_setproperties_secret_redacted(self) -> None:
         c = {}
         from buildbot.config import BuilderConfig  # noqa: PLC0415
         from buildbot.plugins import schedulers  # noqa: PLC0415
@@ -82,8 +71,8 @@ class SecretsConfig(RunMasterBase):
         f = BuildFactory()
         f.addStep(steps.SetProperties(properties={"my_secret_prop": Secret("foo")}))
         c['builders'] = [BuilderConfig(name="testy", workernames=["local1"], factory=f)]
-        yield self.setup_master(c)
+        await self.setup_master(c)
 
-        build = yield self.doForceBuild(wantProperties=True)
+        build = await self.doForceBuild(wantProperties=True)
         self.assertEqual(build['buildid'], 1)
         self.assertEqual(build['properties']['my_secret_prop'], ('<foo>', 'SetProperties'))

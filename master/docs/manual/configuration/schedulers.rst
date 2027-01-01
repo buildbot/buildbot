@@ -225,6 +225,20 @@ There are several common arguments for schedulers, although not all are availabl
     A string that will be used as the reason for the triggered build.
     By default it lists the type and name of the scheduler triggering the build.
 
+.. _Scheduler-Attr-CreateAbsoluteSourceStamps:
+
+``createAbsoluteSourceStamps`` (optional)
+
+    Choose the source to build when a codebase has no new changes.
+
+    * If ``True``, use the repository, branch and revision of the last change accepted by the
+      scheduler (see ``change_filter``) for that codebase.
+      If there is none, use the values from ``codebases``.
+    * If ``False`` (the default), use the values from ``codebases``.
+      If no revision is given there, the latest one is built.
+      :bb:sched:`Periodic` and :bb:sched:`Nightly` ignore changes when ``onlyIfChanged`` is also
+      ``False``, so they always use ``codebases``.
+
 .. _Scheduler-Attr-Priority:
 
 ``priority`` (optional)
@@ -352,6 +366,10 @@ The arguments to this scheduler are:
 ``reason`` (optional)
 
     See :ref:`reason scheduler argument <Scheduler-Attr-Reason>`.
+
+``createAbsoluteSourceStamps`` (optional)
+
+    See :ref:`createAbsoluteSourceStamps scheduler argument <Scheduler-Attr-CreateAbsoluteSourceStamps>`.
 
 ``treeStableTimer``
 
@@ -588,9 +606,7 @@ The arguments to this scheduler are:
 
 ``createAbsoluteSourceStamps`` (optional)
 
-    This option only has effect when using multiple codebases. When ``True``, it uses the last seen
-    revision for each codebase that does not have a change. When ``False`` (the default), codebases
-    without changes will use the revision from the ``codebases`` argument.
+    See :ref:`createAbsoluteSourceStamps scheduler argument <Scheduler-Attr-CreateAbsoluteSourceStamps>`.
 
 ``onlyIfChanged`` (optional)
 
@@ -672,9 +688,7 @@ full list of parameters is:
 
 ``createAbsoluteSourceStamps`` (optional)
 
-    This option only has effect when using multiple codebases. When ``True``, it uses the last seen
-    revision for each codebase that does not have a change. When ``False`` (the default), codebases
-    without changes will use the revision from the ``codebases`` argument.
+    See :ref:`createAbsoluteSourceStamps scheduler argument <Scheduler-Attr-CreateAbsoluteSourceStamps>`.
 
 ``onlyIfChanged`` (optional)
 
@@ -713,7 +727,7 @@ full list of parameters is:
 
 ``dayOfWeek`` (optional)
 
-    The day of the week to start a build, with Monday = 0.
+    The day of the week to start a build, from Monday = 0 to Sunday = 6.
     This defaults to ``*``, meaning every day of the week or nth weekday of month.
     Like first Monday of month ``1#1``, last Monday of month ``L1``,
     Monday + Friday ``mon,fri`` or ranges Monday to Friday ``mon-fri``.

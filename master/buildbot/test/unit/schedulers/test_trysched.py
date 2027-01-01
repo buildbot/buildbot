@@ -27,7 +27,10 @@ from twisted.internet import defer
 from twisted.protocols import basic
 from twisted.trial import unittest
 
+from buildbot.process.results import SUCCESS
 from buildbot.schedulers import trysched
+from buildbot.test import fakedb
+from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import dirs
 from buildbot.test.util import scheduler
@@ -36,17 +39,14 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import IO
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class TryBase(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
     OBJECTID = 26
     SCHEDULERID = 6
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
 
     def makeScheduler(self, **kwargs: Any) -> defer.Deferred[trysched.Try_Userpass]:
         return self.attachScheduler(
@@ -65,37 +65,34 @@ class TryBase(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         sched = trysched.TryBase(name='tsched', builderNames=['a', 'b'], properties={})
         self.assertEqual(sched.filterBuilderList([]), ['a', 'b'])
 
-    @defer.inlineCallbacks
-    def test_enabled_callback(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_enabled_callback(self) -> None:
+        sched = await self.makeScheduler(
             name='tsched', builderNames=['a'], port='tcp:9999', userpass=[('fred', 'derf')]
         )
-        yield sched.configureService()
+        await sched.configureService()
         expectedValue = not sched.enabled
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, expectedValue)
         expectedValue = not sched.enabled
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, expectedValue)
 
-    @defer.inlineCallbacks
-    def test_disabled_activate(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_disabled_activate(self) -> None:
+        sched = await self.makeScheduler(
             name='tsched', builderNames=['a'], port='tcp:9999', userpass=[('fred', 'derf')]
         )
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, False)
-        r = yield sched.activate()
+        r = await sched.activate()  # type: ignore[func-returns-value]
         self.assertEqual(r, None)
 
-    @defer.inlineCallbacks
-    def test_disabled_deactivate(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_disabled_deactivate(self) -> None:
+        sched = await self.makeScheduler(
             name='tsched', builderNames=['a'], port='tcp:9999', userpass=[('fred', 'derf')]
         )
-        yield sched._enabledCallback(None, {'enabled': not sched.enabled})
+        await sched._enabledCallback(None, {'enabled': not sched.enabled})  # type: ignore[arg-type]
         self.assertEqual(sched.enabled, False)
-        r = yield sched.deactivate()
+        r = await sched.deactivate()  # type: ignore[func-returns-value]
         self.assertEqual(r, None)
 
 
@@ -134,10 +131,9 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
     OBJECTID = 23
     SCHEDULERID = 3
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
         self.jobdir: str | None = None
 
     def tearDown(self) -> None:
@@ -146,8 +142,7 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
 
     # tests
 
-    @defer.inlineCallbacks
-    def setup_test_startService(self, jobdir: str, exp_jobdir: str) -> InlineCallbacksType[None]:
+    async def setup_test_startService(self, jobdir: str, exp_jobdir: str) -> None:
         # set up jobdir
         self.jobdir = os.path.abspath('jobdir')
         if os.path.exists(self.jobdir):
@@ -156,7 +151,7 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
 
         # build scheduler
         kwargs: dict[str, Any] = {"name": 'tsched', "builderNames": ['a'], "jobdir": self.jobdir}
-        sched = yield self.attachScheduler(
+        sched = await self.attachScheduler(
             trysched.Try_Jobdir(**kwargs),
             self.OBJECTID,
             self.SCHEDULERID,
@@ -167,44 +162,37 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         sched.watcher.startService = mock.Mock()
         sched.watcher.stopService = mock.Mock()
 
-    @defer.inlineCallbacks
-    def do_test_startService(self) -> InlineCallbacksType[None]:
+    async def do_test_startService(self) -> None:
         # start it
-        yield self.sched.startService()
+        await self.sched.startService()
 
         # check that it has set the basedir correctly
         self.assertEqual(self.sched.watcher.basedir, self.jobdir)
         self.assertEqual(1, self.sched.watcher.startService.call_count)
         self.assertEqual(0, self.sched.watcher.stopService.call_count)
 
-        yield self.sched.stopService()
+        await self.sched.stopService()
 
         self.assertEqual(1, self.sched.watcher.startService.call_count)
         self.assertEqual(1, self.sched.watcher.stopService.call_count)
 
-    @defer.inlineCallbacks
-    def test_startService_reldir(self) -> InlineCallbacksType[None]:
-        yield self.setup_test_startService('jobdir', os.path.abspath('basedir/jobdir'))
-        yield self.do_test_startService()
+    async def test_startService_reldir(self) -> None:
+        await self.setup_test_startService('jobdir', os.path.abspath('basedir/jobdir'))
+        await self.do_test_startService()
 
-    @defer.inlineCallbacks
-    def test_startService_reldir_subdir(self) -> InlineCallbacksType[None]:
-        yield self.setup_test_startService('jobdir', os.path.abspath('basedir/jobdir/cur'))
-        yield self.do_test_startService()
+    async def test_startService_reldir_subdir(self) -> None:
+        await self.setup_test_startService('jobdir', os.path.abspath('basedir/jobdir/cur'))
+        await self.do_test_startService()
 
-    @defer.inlineCallbacks
-    def test_startService_absdir(self) -> InlineCallbacksType[None]:
-        yield self.setup_test_startService(os.path.abspath('jobdir'), os.path.abspath('jobdir'))
-        yield self.do_test_startService()
+    async def test_startService_absdir(self) -> None:
+        await self.setup_test_startService(os.path.abspath('jobdir'), os.path.abspath('jobdir'))
+        await self.do_test_startService()
 
-    @defer.inlineCallbacks
-    def do_test_startService_but_not_active(
-        self, jobdir: str, exp_jobdir: str
-    ) -> InlineCallbacksType[None]:
+    async def do_test_startService_but_not_active(self, jobdir: str, exp_jobdir: str) -> None:
         """Same as do_test_startService, but the master wont activate this service"""
-        yield self.setup_test_startService('jobdir', os.path.abspath('basedir/jobdir'))
+        await self.setup_test_startService('jobdir', os.path.abspath('basedir/jobdir'))
 
-        yield self.setSchedulerToMaster(self.OTHER_MASTER_ID)
+        await self.setSchedulerToMaster(self.OTHER_MASTER_ID)
 
         # start it
         self.sched.startService()
@@ -212,7 +200,7 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         # check that it has set the basedir correctly, even if it doesn't start
         self.assertEqual(self.sched.watcher.basedir, self.jobdir)
 
-        yield self.sched.stopService()
+        await self.sched.stopService()
 
         self.assertEqual(0, self.sched.watcher.startService.call_count)
         self.assertEqual(0, self.sched.watcher.stopService.call_count)
@@ -470,13 +458,12 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         self.assertEqual(parsedjob['branch'], None)
         self.assertEqual(parsedjob['baserev'], None)
 
-    @defer.inlineCallbacks
-    def test_parseJob_v3_no_builders(self) -> InlineCallbacksType[None]:
+    async def test_parseJob_v3_no_builders(self) -> None:
         sched = trysched.Try_Jobdir(
             name='tsched', builderNames=['buildera', 'builderb'], jobdir='foo'
         )
-        yield self.attachScheduler(sched, self.OBJECTID, self.SCHEDULERID)
-        yield self.master.startService()
+        await self.attachScheduler(sched, self.OBJECTID, self.SCHEDULERID)
+        await self.master.startService()
         jobstr = self.makeNetstring(
             '3',
             'extid',
@@ -491,13 +478,12 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         parsedjob = sched.parseJob(StringIO(jobstr))
         self.assertEqual(parsedjob['builderNames'], [])
 
-    @defer.inlineCallbacks
-    def test_parseJob_v3_no_properties(self) -> InlineCallbacksType[None]:
+    async def test_parseJob_v3_no_properties(self) -> None:
         sched = trysched.Try_Jobdir(
             name='tsched', builderNames=['buildera', 'builderb'], jobdir='foo'
         )
-        yield self.attachScheduler(sched, self.OBJECTID, self.SCHEDULERID)
-        yield self.master.startService()
+        await self.attachScheduler(sched, self.OBJECTID, self.SCHEDULERID)
+        await self.master.startService()
         jobstr = self.makeNetstring(
             '3',
             'extid',
@@ -726,18 +712,15 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
 
     # handleJobFile
 
-    @defer.inlineCallbacks
-    def call_handleJobFile(
-        self, parseJob: Callable[[IO[Any]], dict[str, Any]]
-    ) -> InlineCallbacksType[None]:
-        sched = yield self.attachScheduler(
+    async def call_handleJobFile(self, parseJob: Callable[[IO[Any]], dict[str, Any]]) -> None:
+        sched = await self.attachScheduler(
             trysched.Try_Jobdir(name='tsched', builderNames=['buildera', 'builderb'], jobdir='foo'),
             self.OBJECTID,
             self.SCHEDULERID,
             overrideBuildsetMethods=True,
             createBuilderDB=True,
         )
-        yield self.master.startService()
+        await self.master.startService()
         fakefile = mock.Mock()
 
         def parseJob_(f: IO[Any]) -> dict[str, Any]:
@@ -745,7 +728,7 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
             return parseJob(f)
 
         sched.parseJob = parseJob_
-        yield sched.handleJobFile('fakefile', fakefile)
+        await sched.handleJobFile('fakefile', fakefile)
 
     def makeSampleParsedJob(self, **overrides: Any) -> dict[str, Any]:
         pj = {
@@ -764,9 +747,8 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
         pj.update(overrides)
         return pj
 
-    @defer.inlineCallbacks
-    def test_handleJobFile(self) -> InlineCallbacksType[None]:
-        yield self.call_handleJobFile(lambda f: self.makeSampleParsedJob())
+    async def test_handleJobFile(self) -> None:
+        await self.call_handleJobFile(lambda f: self.makeSampleParsedJob())
 
         self.assertEqual(
             self.addBuildsetCalls,
@@ -797,25 +779,22 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_handleJobFile_exception(self) -> InlineCallbacksType[None]:
+    async def test_handleJobFile_exception(self) -> None:
         def parseJob(f: IO[Any]) -> dict[str, Any]:
             raise trysched.BadJobfile
 
-        yield self.call_handleJobFile(parseJob)
+        await self.call_handleJobFile(parseJob)
 
         self.assertEqual(self.addBuildsetCalls, [])
         self.assertEqual(1, len(self.flushLoggedErrors(trysched.BadJobfile)))
 
-    @defer.inlineCallbacks
-    def test_handleJobFile_bad_builders(self) -> InlineCallbacksType[None]:
-        yield self.call_handleJobFile(lambda f: self.makeSampleParsedJob(builderNames=['xxx']))
+    async def test_handleJobFile_bad_builders(self) -> None:
+        await self.call_handleJobFile(lambda f: self.makeSampleParsedJob(builderNames=['xxx']))
 
         self.assertEqual(self.addBuildsetCalls, [])
 
-    @defer.inlineCallbacks
-    def test_handleJobFile_subset_builders(self) -> InlineCallbacksType[None]:
-        yield self.call_handleJobFile(lambda f: self.makeSampleParsedJob(builderNames=['buildera']))
+    async def test_handleJobFile_subset_builders(self) -> None:
+        await self.call_handleJobFile(lambda f: self.makeSampleParsedJob(builderNames=['buildera']))
 
         self.assertEqual(
             self.addBuildsetCalls,
@@ -846,9 +825,8 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_handleJobFile_with_try_properties(self) -> InlineCallbacksType[None]:
-        yield self.call_handleJobFile(lambda f: self.makeSampleParsedJob(properties={'foo': 'bar'}))
+    async def test_handleJobFile_with_try_properties(self) -> None:
+        await self.call_handleJobFile(lambda f: self.makeSampleParsedJob(properties={'foo': 'bar'}))
 
         self.assertEqual(
             self.addBuildsetCalls,
@@ -879,45 +857,42 @@ class Try_Jobdir(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_handleJobFile_with_invalid_try_properties(self) -> InlineCallbacksType[None]:
+    async def test_handleJobFile_with_invalid_try_properties(self) -> None:
         with self.assertRaises(AttributeError):
-            yield self.call_handleJobFile(
+            await self.call_handleJobFile(
                 lambda f: self.makeSampleParsedJob(properties=['foo', 'bar'])
             )
 
-    @defer.inlineCallbacks
-    def test_disabled_reconfig(self) -> InlineCallbacksType[None]:
-        yield self.setup_test_startService('jobdir', os.path.abspath('jobdir'))
+    async def test_disabled_reconfig(self) -> None:
+        await self.setup_test_startService('jobdir', os.path.abspath('jobdir'))
         sched = self.sched
-        yield sched.startService()
+        await sched.startService()
         self.assertTrue(sched.active)
         self.assertEqual(1, sched.watcher.startService.call_count)
 
-        yield sched._enabledCallback(None, {'enabled': False})
+        await sched._enabledCallback(None, {'enabled': False})
         self.assertEqual(1, sched.watcher.stopService.call_count)
 
         assert self.jobdir is not None
-        yield sched.reconfigServiceWithSibling(
+        await sched.reconfigServiceWithSibling(
             trysched.Try_Jobdir(name='tsched', builderNames=['b'], jobdir=self.jobdir)
         )
         self.assertEqual(sched.enabled, False)
         self.assertEqual(1, sched.watcher.startService.call_count)
 
-        yield sched._enabledCallback(None, {'enabled': True})
+        await sched._enabledCallback(None, {'enabled': True})
         self.assertEqual(2, sched.watcher.startService.call_count)
 
-        yield sched.stopService()
+        await sched.stopService()
 
 
 class Try_Userpass_Perspective(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase):
     OBJECTID = 26
     SCHEDULERID = 6
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
 
     def makeScheduler(self, **kwargs: Any) -> defer.Deferred[trysched.Try_Userpass]:
         return self.attachScheduler(
@@ -928,9 +903,8 @@ class Try_Userpass_Perspective(scheduler.SchedulerMixin, TestReactorMixin, unitt
             createBuilderDB=True,
         )
 
-    @defer.inlineCallbacks
-    def call_perspective_try(self, *args: Any, **kwargs: Any) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def call_perspective_try(self, *args: Any, **kwargs: Any) -> None:
+        sched = await self.makeScheduler(
             name='tsched',
             builderNames=['a', 'b'],
             port='xxx',
@@ -943,17 +917,16 @@ class Try_Userpass_Perspective(scheduler.SchedulerMixin, TestReactorMixin, unitt
         def getBuildset(bsid: int) -> dict[str, int]:
             return {"bsid": bsid}
 
-        self.master.db.buildsets.getBuildset = getBuildset
+        self.master.db.buildsets.getBuildset = getBuildset  # type: ignore[assignment, method-assign]
 
-        rbss = yield persp.perspective_try(*args, **kwargs)
+        rbss = await persp.perspective_try(*args, **kwargs)
 
         if rbss is None:
             return
         self.assertIsInstance(rbss, trysched.RemoteBuildSetStatus)
 
-    @defer.inlineCallbacks
-    def test_perspective_try(self) -> InlineCallbacksType[None]:
-        yield self.call_perspective_try(
+    async def test_perspective_try(self) -> None:
+        await self.call_perspective_try(
             'default', 'abcdef', (1, '-- ++'), 'repo', 'proj', ['a'], properties={'pr': 'op'}
         )
 
@@ -987,10 +960,15 @@ class Try_Userpass_Perspective(scheduler.SchedulerMixin, TestReactorMixin, unitt
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_perspective_try_bytes(self) -> InlineCallbacksType[None]:
-        yield self.call_perspective_try(
-            'default', 'abcdef', (1, b'-- ++\xf8'), 'repo', 'proj', ['a'], properties={'pr': 'op'}
+    async def test_perspective_try_bytes(self) -> None:
+        await self.call_perspective_try(
+            'default',
+            'abcdef',
+            (1, b'-- ++\xf8'),
+            'repo',
+            'proj',
+            ['a'],
+            properties={'pr': 'op'},
         )
 
         self.assertEqual(
@@ -1022,9 +1000,8 @@ class Try_Userpass_Perspective(scheduler.SchedulerMixin, TestReactorMixin, unitt
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_perspective_try_who(self) -> InlineCallbacksType[None]:
-        yield self.call_perspective_try(
+    async def test_perspective_try_who(self) -> None:
+        await self.call_perspective_try(
             'default',
             'abcdef',
             (1, '-- ++'),
@@ -1065,21 +1042,19 @@ class Try_Userpass_Perspective(scheduler.SchedulerMixin, TestReactorMixin, unitt
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_perspective_try_bad_builders(self) -> InlineCallbacksType[None]:
-        yield self.call_perspective_try(
+    async def test_perspective_try_bad_builders(self) -> None:
+        await self.call_perspective_try(
             'default', 'abcdef', (1, '-- ++'), 'repo', 'proj', ['xxx'], properties={'pr': 'op'}
         )
 
         self.assertEqual(self.addBuildsetCalls, [])
 
-    @defer.inlineCallbacks
-    def test_getAvailableBuilderNames(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_getAvailableBuilderNames(self) -> None:
+        sched = await self.makeScheduler(
             name='tsched', builderNames=['a', 'b'], port='xxx', userpass=[('a', 'b')]
         )
         persp = trysched.Try_Userpass_Perspective(sched, 'a')
-        buildernames = yield persp.perspective_getAvailableBuilderNames()
+        buildernames = persp.perspective_getAvailableBuilderNames()
 
         self.assertEqual(buildernames, ['a', 'b'])
 
@@ -1088,21 +1063,18 @@ class Try_Userpass(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase
     OBJECTID = 25
     SCHEDULERID = 5
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
 
-    @defer.inlineCallbacks
-    def makeScheduler(self, **kwargs: Any) -> InlineCallbacksType[trysched.Try_Userpass]:
-        sched = yield self.attachScheduler(
+    async def makeScheduler(self, **kwargs: Any) -> trysched.Try_Userpass:
+        sched = await self.attachScheduler(
             trysched.Try_Userpass(**kwargs), self.OBJECTID, self.SCHEDULERID
         )
         return sched
 
-    @defer.inlineCallbacks
-    def test_service(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_service(self) -> None:
+        sched = await self.makeScheduler(
             name='tsched', builderNames=['a'], port='tcp:9999', userpass=[('fred', 'derf')]
         )
         # patch out the pbmanager's 'register' command both to be sure
@@ -1123,31 +1095,29 @@ class Try_Userpass(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase
 
         sched.master.pbmanager.register = register
         # start it
-        yield sched.startService()
+        await sched.startService()
         # make a fake connection by invoking the factory, and check that we
         # get the correct perspective
         persp = self.got_factory(mock.Mock(), 'fred')
         self.assertTrue(isinstance(persp, trysched.Try_Userpass_Perspective))
-        yield sched.stopService()
+        await sched.stopService()
 
-    @defer.inlineCallbacks
-    def test_service_but_not_active(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_service_but_not_active(self) -> None:
+        sched = await self.makeScheduler(
             name='tsched', builderNames=['a'], port='tcp:9999', userpass=[('fred', 'derf')]
         )
 
-        yield self.setSchedulerToMaster(self.OTHER_MASTER_ID)
+        await self.setSchedulerToMaster(self.OTHER_MASTER_ID)
 
         sched.master.pbmanager = mock.Mock()
 
-        sched.startService()
-        yield sched.stopService()
+        await sched.startService()
+        await sched.stopService()
 
         self.assertFalse(sched.master.pbmanager.register.called)
 
-    @defer.inlineCallbacks
-    def make_started_scheduler_with_pbmanager(self) -> InlineCallbacksType[trysched.Try_Userpass]:
-        sched = yield self.makeScheduler(
+    async def make_started_scheduler_with_pbmanager(self) -> trysched.Try_Userpass:
+        sched = await self.makeScheduler(
             name='tsched', builderNames=['a'], port='tcp:9999', userpass=[('fred', 'derf')]
         )
         self.registered: list[tuple[str, str]] = []
@@ -1170,7 +1140,7 @@ class Try_Userpass(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase
         sched.master.pbmanager = mock.Mock()
         sched.master.pbmanager.register = register
 
-        yield sched.startService()
+        await sched.startService()
         self.assertTrue(sched.active)
         self.assertEqual(self.registered, [('tcp:9999', 'fred')])
         return sched
@@ -1180,27 +1150,72 @@ class Try_Userpass(scheduler.SchedulerMixin, TestReactorMixin, unittest.TestCase
             name='tsched', builderNames=['b'], port='tcp:9999', userpass=[('fred', 'derf')]
         )
 
-    @defer.inlineCallbacks
-    def test_disabled_reconfig_does_not_register(self) -> InlineCallbacksType[None]:
-        sched = yield self.make_started_scheduler_with_pbmanager()
-        yield sched._enabledCallback(None, {'enabled': False})
+    async def test_disabled_reconfig_does_not_register(self) -> None:
+        sched = await self.make_started_scheduler_with_pbmanager()
+        await sched._enabledCallback(None, {'enabled': False})  # type: ignore[arg-type]
         self.assertEqual(self.registered, [])
 
-        yield sched.reconfigServiceWithSibling(self.make_reconfig_sibling())
+        await sched.reconfigServiceWithSibling(self.make_reconfig_sibling())
         self.assertEqual(sched.enabled, False)
         self.assertEqual(self.registered, [])
 
-    @defer.inlineCallbacks
-    def test_disabled_reconfig_then_enable(self) -> InlineCallbacksType[None]:
-        sched = yield self.make_started_scheduler_with_pbmanager()
-        yield sched._enabledCallback(None, {'enabled': False})
-        yield sched.reconfigServiceWithSibling(self.make_reconfig_sibling())
+    async def test_disabled_reconfig_then_enable(self) -> None:
+        sched = await self.make_started_scheduler_with_pbmanager()
+        await sched._enabledCallback(None, {'enabled': False})  # type: ignore[arg-type]
+        await sched.reconfigServiceWithSibling(self.make_reconfig_sibling())
 
-        yield sched._enabledCallback(None, {'enabled': True})
+        await sched._enabledCallback(None, {'enabled': True})  # type: ignore[arg-type]
         self.assertEqual(self.registered, [('tcp:9999', 'fred')])
 
-    @defer.inlineCallbacks
-    def test_enabled_reconfig(self) -> InlineCallbacksType[None]:
-        sched = yield self.make_started_scheduler_with_pbmanager()
-        yield sched.reconfigServiceWithSibling(self.make_reconfig_sibling())
+    async def test_enabled_reconfig(self) -> None:
+        sched = await self.make_started_scheduler_with_pbmanager()
+        await sched.reconfigServiceWithSibling(self.make_reconfig_sibling())
         self.assertEqual(self.registered, [('tcp:9999', 'fred')])
+
+
+class RemoteBuild(TestReactorMixin, unittest.TestCase):
+    async def setUp(self) -> None:  # type: ignore[override]
+        self.setup_test_reactor()
+        self.master = await fakemaster.make_master(self, wantDb=True, wantData=True, wantMq=True)
+        self.master.mq.verifyMessages = False
+        await self.master.db.insert_test_data([
+            fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
+            fakedb.Worker(id=13, name='wrk'),
+            fakedb.Builder(id=77, name='a'),
+            fakedb.Buildset(id=8822),
+            fakedb.BuildRequest(id=82, buildsetid=8822, builderid=77),
+            fakedb.Build(
+                id=10,
+                number=1,
+                builderid=77,
+                buildrequestid=82,
+                workerid=13,
+                masterid=fakedb.FakeDBConnector.MASTER_ID,
+            ),
+        ])
+        self.remote_build = trysched.RemoteBuild(self.master, {'buildid': 10}, 'a')
+
+    async def test_waitUntilFinished(self) -> None:
+        d = self.remote_build.remote_waitUntilFinished()
+        self.assertFalse(d.called)
+
+        self.master.mq.callConsumer(('builds', '10', 'finished'), {'buildid': 10})
+
+        self.assertIs(await d, self.remote_build)
+        self.assertEqual(self.master.mq.qrefs, [])
+
+    async def test_waitUntilFinished_already_finished(self) -> None:
+        await self.master.db.builds.finishBuild(10, SUCCESS)
+
+        self.assertIs(await self.remote_build.remote_waitUntilFinished(), self.remote_build)
+        self.assertEqual(self.master.mq.qrefs, [])
+
+    async def test_waitUntilFinished_get_build_raises(self) -> None:
+        error = RuntimeError('oh noes')
+        self.patch(self.master.data, 'get', mock.Mock(return_value=defer.fail(error)))
+
+        with self.assertRaises(RuntimeError) as cm:
+            await self.remote_build.remote_waitUntilFinished()
+
+        self.assertIs(cm.exception, error)
+        self.assertEqual(self.master.mq.qrefs, [])

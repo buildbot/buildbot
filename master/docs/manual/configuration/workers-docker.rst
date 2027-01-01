@@ -319,8 +319,8 @@ In addition to the arguments available for any :ref:`Latent-Workers`, :class:`Ma
     This dictionary will be merged into the Buildbot generated config, and recursively override it.
     See `Marathon API`_ documentation to learn what to include in this config.
 
-.. _Marathon: https://mesosphere.github.io/marathon/
-.. _Marathon API: http://mesosphere.github.io/marathon/docs/rest-api.html#post-v2-apps
+.. _Marathon: https://github.com/mesosphere/marathon
+.. _Marathon API: https://github.com/mesosphere/marathon/blob/master/docs/docs/rest-api.md
 .. _txrequests: https://pypi.python.org/pypi/txrequests
 .. _requests authentication plugin: https://2.python-requests.org/en/master/user/authentication/
 

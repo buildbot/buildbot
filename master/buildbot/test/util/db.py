@@ -216,3 +216,12 @@ def thd_create_tables(conn: Connection, table_names: list[str]) -> None:
     # (that use use_alter=True in definition).
     model.Model.metadata.create_all(bind=conn, tables=tables, checkfirst=True)
     conn.commit()
+
+
+def create_database_from_newer_version(db_url: str) -> None:
+    """Create a database whose schema revision, 999, is unknown to this version of Buildbot."""
+    engine = sa.create_engine(db_url)
+    with engine.begin() as conn:
+        conn.execute(sa.text('create table alembic_version (version_num varchar(32))'))
+        conn.execute(sa.text("insert into alembic_version values ('999')"))
+    engine.dispose()

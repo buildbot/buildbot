@@ -1,0 +1,2 @@
+The GitHub and GitLab change hooks now use the project given with ``?project=name`` in the URL, as documented, instead of always using the name of the repository (:issue:`6090`).
+If the URL of a webhook already has this parameter, change filters that match the name of the repository need to use the project from the URL instead.

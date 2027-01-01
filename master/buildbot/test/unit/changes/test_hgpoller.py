@@ -18,7 +18,6 @@ import os
 from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.changes import hgpoller
@@ -30,7 +29,6 @@ from buildbot.test.util import changesource
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from buildbot.util.twisted import InlineCallbacksType
 
 LINESEP_BYTES = os.linesep.encode("ascii")
 PATHSEP_BYTES = os.pathsep.encode("ascii")
@@ -43,11 +41,10 @@ class TestHgPollerBase(
     branches: list[str] | None = None
     bookmarks: list[str] | None = None
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
         self.setup_master_run_process()
-        yield self.setUpChangeSource()
+        await self.setUpChangeSource()
 
         self.remote_repo = 'ssh://example.com/foo/baz'
         self.remote_hgweb = 'http://example.com/foo/baz/rev/{}'
@@ -57,10 +54,10 @@ class TestHgPollerBase(
             return self.repo_ready
 
         self.create_hgpoller()
-        yield self.poller.setServiceParent(self.master)
+        await self.poller.setServiceParent(self.master)
         self.poller._isRepositoryReady = _isRepositoryReady  # type: ignore[method-assign]
 
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
     def create_hgpoller(self) -> None:
@@ -73,19 +70,15 @@ class TestHgPollerBase(
             revlink=lambda branch, revision: self.remote_hgweb.format(revision),
         )
 
-    @defer.inlineCallbacks
-    def check_current_rev(
-        self, wished: int | str, branch: str = 'default'
-    ) -> InlineCallbacksType[None]:
-        rev = yield self.poller._getCurrentRev(branch)
+    async def check_current_rev(self, wished: int | str, branch: str = 'default') -> None:
+        rev = self.poller._getCurrentRev(branch)
         self.assertEqual(rev, str(wished))
 
 
 class TestHgPollerBranches(TestHgPollerBase):
     branches = ['one', 'two']
 
-    @defer.inlineCallbacks
-    def test_poll_initial(self) -> InlineCallbacksType[None]:
+    async def test_poll_initial(self) -> None:
         self.expect_commands(
             ExpectMasterShell([
                 'hg',
@@ -105,16 +98,15 @@ class TestHgPollerBranches(TestHgPollerBase):
         )
 
         # do the poll
-        yield self.poller.poll()
+        await self.poller.poll()
 
         # check the results
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
-        yield self.check_current_rev(73591, 'one')
-        yield self.check_current_rev(22341, 'two')
+        await self.check_current_rev(73591, 'one')
+        await self.check_current_rev(22341, 'two')
 
-    @defer.inlineCallbacks
-    def test_poll_regular(self) -> InlineCallbacksType[None]:
+    async def test_poll_regular(self) -> None:
         # normal operation. There's a previous revision, we get a new one.
         # Let's say there was an intervening commit on an untracked branch, to
         # make it more interesting.
@@ -164,11 +156,11 @@ class TestHgPollerBranches(TestHgPollerBase):
             .stdout(b'3' + LINESEP_BYTES),
         )
 
-        yield self.poller._setCurrentRev(3, 'two')  # type: ignore[arg-type]
-        yield self.poller._setCurrentRev(4, 'one')  # type: ignore[arg-type]
+        await self.poller._setCurrentRev(3, 'two')  # type: ignore[arg-type]
+        await self.poller._setCurrentRev(4, 'one')  # type: ignore[arg-type]
 
-        yield self.poller.poll()
-        yield self.check_current_rev(6, 'one')
+        await self.poller.poll()
+        await self.check_current_rev(6, 'one')
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         change = self.master.data.updates.changesAdded[0]
@@ -180,8 +172,7 @@ class TestHgPollerBranches(TestHgPollerBase):
 class TestHgPollerBookmarks(TestHgPollerBase):
     bookmarks = ['one', 'two']
 
-    @defer.inlineCallbacks
-    def test_poll_initial(self) -> InlineCallbacksType[None]:
+    async def test_poll_initial(self) -> None:
         self.expect_commands(
             ExpectMasterShell([
                 'hg',
@@ -201,16 +192,15 @@ class TestHgPollerBookmarks(TestHgPollerBase):
         )
 
         # do the poll
-        yield self.poller.poll()
+        await self.poller.poll()
 
         # check the results
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
-        yield self.check_current_rev(73591, 'one')
-        yield self.check_current_rev(22341, 'two')
+        await self.check_current_rev(73591, 'one')
+        await self.check_current_rev(22341, 'two')
 
-    @defer.inlineCallbacks
-    def test_poll_regular(self) -> InlineCallbacksType[None]:
+    async def test_poll_regular(self) -> None:
         # normal operation. There's a previous revision, we get a new one.
         # Let's say there was an intervening commit on an untracked branch, to
         # make it more interesting.
@@ -265,11 +255,11 @@ class TestHgPollerBookmarks(TestHgPollerBase):
             .stdout(b'3' + LINESEP_BYTES),
         )
 
-        yield self.poller._setCurrentRev(3, 'two')  # type: ignore[arg-type]
-        yield self.poller._setCurrentRev(4, 'one')  # type: ignore[arg-type]
+        await self.poller._setCurrentRev(3, 'two')  # type: ignore[arg-type]
+        await self.poller._setCurrentRev(4, 'one')  # type: ignore[arg-type]
 
-        yield self.poller.poll()
-        yield self.check_current_rev(6, 'one')
+        await self.poller.poll()
+        await self.check_current_rev(6, 'one')
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         change = self.master.data.updates.changesAdded[0]
@@ -307,8 +297,7 @@ class TestHgPoller(TestHgPollerBase):
     def test_hgbin_default(self) -> None:
         self.assertEqual(self.poller.hgbin, "hg")
 
-    @defer.inlineCallbacks
-    def test_poll_initial(self) -> InlineCallbacksType[None]:
+    async def test_poll_initial(self) -> None:
         self.repo_ready = False
         self.expect_commands(
             ExpectMasterShell(['hg', 'init', '/some/dir']),
@@ -321,15 +310,14 @@ class TestHgPoller(TestHgPollerBase):
         )
 
         # do the poll
-        yield self.poller.poll()
+        await self.poller.poll()
 
         # check the results
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
-        yield self.check_current_rev(73591)
+        await self.check_current_rev(73591)
 
-    @defer.inlineCallbacks
-    def test_poll_several_heads(self) -> InlineCallbacksType[None]:
+    async def test_poll_several_heads(self) -> None:
         # If there are several heads on the named branch, the poller mustn't
         # climb (good enough for now, ideally it should even go to the common
         # ancestor)
@@ -342,14 +330,13 @@ class TestHgPoller(TestHgPollerBase):
             .stdout(b'5' + LINESEP_BYTES + b'6' + LINESEP_BYTES),
         )
 
-        yield self.poller._setCurrentRev(3)  # type: ignore[arg-type]
+        await self.poller._setCurrentRev(3)  # type: ignore[arg-type]
 
         # do the poll: we must stay at rev 3
-        yield self.poller.poll()
-        yield self.check_current_rev(3)
+        await self.poller.poll()
+        await self.check_current_rev(3)
 
-    @defer.inlineCallbacks
-    def test_poll_regular(self) -> InlineCallbacksType[None]:
+    async def test_poll_regular(self) -> None:
         # normal operation. There's a previous revision, we get a new one.
         self.expect_commands(
             ExpectMasterShell(['hg', 'pull', '-b', 'default', 'ssh://example.com/foo/baz']).workdir(
@@ -388,18 +375,17 @@ class TestHgPoller(TestHgPollerBase):
             ),
         )
 
-        yield self.poller._setCurrentRev(4)  # type: ignore[arg-type]
+        await self.poller._setCurrentRev(4)  # type: ignore[arg-type]
 
-        yield self.poller.poll()
-        yield self.check_current_rev(5)
+        await self.poller.poll()
+        await self.check_current_rev(5)
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         change = self.master.data.updates.changesAdded[0]
         self.assertEqual(change['revision'], '784bd')
         self.assertEqual(change['comments'], 'Comment for rev 5')
 
-    @defer.inlineCallbacks
-    def test_poll_force_push(self) -> InlineCallbacksType[None]:
+    async def test_poll_force_push(self) -> None:
         #  There's a previous revision, but not linked with new rev
         self.expect_commands(
             ExpectMasterShell(['hg', 'pull', '-b', 'default', 'ssh://example.com/foo/baz']).workdir(
@@ -441,10 +427,10 @@ class TestHgPoller(TestHgPollerBase):
             ),
         )
 
-        yield self.poller._setCurrentRev(4)  # type: ignore[arg-type]
+        await self.poller._setCurrentRev(4)  # type: ignore[arg-type]
 
-        yield self.poller.poll()
-        yield self.check_current_rev(5)
+        await self.poller.poll()
+        await self.check_current_rev(5)
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         change = self.master.data.updates.changesAdded[0]

@@ -37,17 +37,14 @@ from buildbot.util import epoch2datetime
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class ChangeEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = changes.ChangeEndpoint
     resourceTypeClass = changes.Change
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.SourceStamp(id=234),
             fakedb.Change(
                 changeid=13,
@@ -60,16 +57,14 @@ class ChangeEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             ),
         ])
 
-    @defer.inlineCallbacks
-    def test_get_existing(self) -> InlineCallbacksType[None]:
-        change = yield self.callGet(('changes', '13'))
+    async def test_get_existing(self) -> None:
+        change = await self.callGet(('changes', '13'))
 
         self.validateData(change)
         self.assertEqual(change['project'], 'world-domination')
 
-    @defer.inlineCallbacks
-    def test_get_missing(self) -> InlineCallbacksType[None]:
-        change = yield self.callGet(('changes', '99'))
+    async def test_get_missing(self) -> None:
+        change = await self.callGet(('changes', '99'))
 
         self.assertEqual(change, None)
 
@@ -78,10 +73,9 @@ class ChangesEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     endpointClass = changes.ChangesEndpoint
     resourceTypeClass = changes.Change
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
-        yield self.setUpEndpoint()
-        yield self.master.db.insert_test_data([
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+        await self.master.db.insert_test_data([
             fakedb.Master(id=1),
             fakedb.Worker(id=1, name='wrk'),
             fakedb.SourceStamp(id=133),
@@ -112,9 +106,8 @@ class ChangesEndpoint(endpoint.EndpointMixin, unittest.TestCase):
             fakedb.Build(buildrequestid=1, masterid=1, workerid=1, builderid=1, number=1),
         ])
 
-    @defer.inlineCallbacks
-    def test_get(self) -> InlineCallbacksType[None]:
-        changes = yield self.callGet(('changes',))
+    async def test_get(self) -> None:
+        changes = await self.callGet(('changes',))
         changes = sorted(changes, key=lambda ch: ch['changeid'])
 
         self.validateData(changes[0])
@@ -122,52 +115,47 @@ class ChangesEndpoint(endpoint.EndpointMixin, unittest.TestCase):
         self.validateData(changes[1])
         self.assertEqual(changes[1]['changeid'], 14)
 
-    @defer.inlineCallbacks
-    def test_getChanges_from_build(self) -> InlineCallbacksType[None]:
-        fake_change = yield self.master.db.changes.getChangeFromSSid(144)
+    async def test_getChanges_from_build(self) -> None:
+        fake_change = await self.master.db.changes.getChangeFromSSid(144)
 
         mockGetChangeById = mock.Mock(
             spec=self.master.db.changes.getChangesForBuild, return_value=[fake_change]
         )
         self.patch(self.master.db.changes, 'getChangesForBuild', mockGetChangeById)
 
-        changes = yield self.callGet(('builds', '1', 'changes'))
+        changes = await self.callGet(('builds', '1', 'changes'))
 
         self.validateData(changes[0])
         self.assertEqual(changes[0]['changeid'], 14)
 
-    @defer.inlineCallbacks
-    def test_getChanges_from_builder(self) -> InlineCallbacksType[None]:
-        fake_change = yield self.master.db.changes.getChangeFromSSid(144)
+    async def test_getChanges_from_builder(self) -> None:
+        fake_change = await self.master.db.changes.getChangeFromSSid(144)
         mockGetChangeById = mock.Mock(
             spec=self.master.db.changes.getChangesForBuild, return_value=[fake_change]
         )
         self.patch(self.master.db.changes, 'getChangesForBuild', mockGetChangeById)
 
-        changes = yield self.callGet(('builders', '1', 'builds', '1', 'changes'))
+        changes = await self.callGet(('builders', '1', 'builds', '1', 'changes'))
         self.validateData(changes[0])
         self.assertEqual(changes[0]['changeid'], 14)
 
-    @defer.inlineCallbacks
-    def test_getChanges_recent(self) -> InlineCallbacksType[None]:
+    async def test_getChanges_recent(self) -> None:
         resultSpec = resultspec.ResultSpec(limit=1, order=('-changeid',))
-        changes = yield self.callGet(('changes',), resultSpec=resultSpec)
+        changes = await self.callGet(('changes',), resultSpec=resultSpec)
 
         self.validateData(changes[0])
         self.assertEqual(changes[0]['changeid'], 14)
         self.assertEqual(len(changes), 1)
 
-    @defer.inlineCallbacks
-    def test_getChangesOtherOrder(self) -> InlineCallbacksType[None]:
+    async def test_getChangesOtherOrder(self) -> None:
         resultSpec = resultspec.ResultSpec(limit=1, order=('-when_timestamp',))
-        changes = yield self.callGet(('changes',), resultSpec=resultSpec)
+        changes = await self.callGet(('changes',), resultSpec=resultSpec)
 
         self.assertEqual(len(changes), 1)
 
-    @defer.inlineCallbacks
-    def test_getChangesOtherOffset(self) -> InlineCallbacksType[None]:
+    async def test_getChangesOtherOffset(self) -> None:
         resultSpec = resultspec.ResultSpec(limit=1, offset=1, order=('-changeid',))
-        changes = yield self.callGet(('changes',), resultSpec=resultSpec)
+        changes = await self.callGet(('changes',), resultSpec=resultSpec)
 
         self.assertEqual(len(changes), 1)
 
@@ -202,13 +190,12 @@ class Change(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         # uid
     }
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
-        self.rtype = changes.Change(self.master)
+        self.master = await fakemaster.make_master(self, wantMq=True, wantDb=True, wantData=True)
+        self.rtype = changes.Change(self.master)  # type: ignore[arg-type]
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.SourceStamp(id=99),  # force minimum ID in tests below
         ])
 
@@ -236,19 +223,18 @@ class Change(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
         ) -> None:
             pass
 
-    @defer.inlineCallbacks
-    def do_test_addChange(
+    async def do_test_addChange(
         self,
         kwargs: dict[str, Any],
         expectedRoutingKey: tuple[str, ...],
         expectedMessage: dict[str, Any],
         expectedRow: ChangeModel,
         expectedChangeUsers: list[int] | None = None,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         if expectedChangeUsers is None:
             expectedChangeUsers = []
         self.reactor.advance(10000000)
-        changeid = yield self.rtype.addChange(**kwargs)
+        changeid = await self.rtype.addChange(**kwargs)
 
         self.assertEqual(changeid, 500)
         # check the correct message was received
@@ -256,12 +242,12 @@ class Change(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             (expectedRoutingKey, expectedMessage),
         ])
         # and that the correct data was inserted into the db
-        change = yield self.master.db.changes.getChange(500)
+        change = await self.master.db.changes.getChange(500)
         self.assertEqual(change, expectedRow)
-        change_users = yield self.master.db.changes.getChangeUids(500)
+        change_users = await self.master.db.changes.getChangeUids(500)
         self.assertEqual(change_users, expectedChangeUsers)
 
-    def test_addChange(self) -> defer.Deferred[None]:
+    async def test_addChange(self) -> None:
         # src and codebase are default here
         kwargs = {
             "_test_changeid": 500,
@@ -297,11 +283,10 @@ class Change(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             files=['master/buildbot/__init__.py'],
             properties={'foo': (20, 'Change')},
         )
-        return self.do_test_addChange(kwargs, expectedRoutingKey, expectedMessage, expectedRow)
+        await self.do_test_addChange(kwargs, expectedRoutingKey, expectedMessage, expectedRow)
 
-    @defer.inlineCallbacks
-    def test_addChange_src_codebase(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def test_addChange_src_codebase(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.User(uid=123),
         ])
 
@@ -371,13 +356,13 @@ class Change(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             files=['master/buildbot/__init__.py'],
             properties={'foo': (20, 'Change')},
         )
-        yield self.do_test_addChange(
+        await self.do_test_addChange(
             kwargs, expectedRoutingKey, expectedMessage, expectedRow, expectedChangeUsers=[123]
         )
 
         createUserObject.assert_called_once_with(self.master, 'warner', 'git')
 
-    def test_addChange_src_codebaseGenerator(self) -> defer.Deferred[None]:
+    async def test_addChange_src_codebaseGenerator(self) -> None:
         def preChangeGenerator(**kwargs: Any) -> dict[str, Any]:
             return kwargs
 
@@ -445,9 +430,9 @@ class Change(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             files=['master/buildbot/__init__.py'],
             properties={'foo': (20, 'Change')},
         )
-        return self.do_test_addChange(kwargs, expectedRoutingKey, expectedMessage, expectedRow)
+        await self.do_test_addChange(kwargs, expectedRoutingKey, expectedMessage, expectedRow)
 
-    def test_addChange_repository_revision(self) -> defer.Deferred[None]:
+    async def test_addChange_repository_revision(self) -> None:
         self.master.config = mock.Mock(name='master.config')
         self.master.config.revlink = lambda rev, repo: f'foo{repo}bar{rev}baz'
         # revlink is default here
@@ -515,4 +500,4 @@ class Change(TestReactorMixin, interfaces.InterfaceTests, unittest.TestCase):
             files=['master/buildbot/__init__.py'],
             properties={'foo': (20, 'Change')},
         )
-        return self.do_test_addChange(kwargs, expectedRoutingKey, expectedMessage, expectedRow)
+        await self.do_test_addChange(kwargs, expectedRoutingKey, expectedMessage, expectedRow)

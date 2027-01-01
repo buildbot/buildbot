@@ -24,6 +24,8 @@ from twisted.internet import defer
 from twisted.python import log
 
 from buildbot_worker.commands.base import Command
+from buildbot_worker.util.twisted import any_to_async
+from buildbot_worker.util.twisted import async_to_deferred
 
 if TYPE_CHECKING:
     from io import BufferedIOBase
@@ -32,8 +34,6 @@ if TYPE_CHECKING:
 
     from twisted.internet.defer import Deferred
     from twisted.python.failure import Failure
-
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
     _T = TypeVar("_T")
 
@@ -117,16 +117,18 @@ class WorkerFileUploadCommand(TransferCommand):
         d: Deferred[None] = defer.Deferred()
         self._reactor.callLater(0, self._loop, d)
 
-        @defer.inlineCallbacks
-        def _close_ok(res: Any) -> InlineCallbacksType[None]:
+        @async_to_deferred
+        async def _close_ok(res: Any) -> None:
             if self.fp:
                 self.fp.close()
             self.fp = None
-            yield self.protocol_command.protocol_update_upload_file_close(self.writer)  # type: ignore[attr-defined]
+            await any_to_async(self.protocol_command.protocol_update_upload_file_close(self.writer))  # type: ignore[attr-defined]
 
             if self.keepstamp:
-                yield self.protocol_command.protocol_update_upload_file_utime(  # type: ignore[attr-defined]
-                    self.writer, access_time, modified_time
+                await any_to_async(
+                    self.protocol_command.protocol_update_upload_file_utime(  # type: ignore[attr-defined]
+                        self.writer, access_time, modified_time
+                    )
                 )
 
         def _close_err(f: _T) -> Deferred[_T]:
@@ -164,8 +166,8 @@ class WorkerFileUploadCommand(TransferCommand):
         d.addCallbacks(_done, _err)
         return None
 
-    @defer.inlineCallbacks
-    def _writeBlock(self) -> InlineCallbacksType[bool]:
+    @async_to_deferred
+    async def _writeBlock(self) -> bool:
         """Write a block of data to the remote writer"""
 
         if self.interrupted or self.fp is None:
@@ -197,7 +199,7 @@ class WorkerFileUploadCommand(TransferCommand):
             self.remaining = self.remaining - len(data)
             assert self.remaining >= 0
 
-        yield self.do_protocol_write(data)
+        await any_to_async(self.do_protocol_write(data))
 
         return False
 
@@ -367,8 +369,8 @@ class WorkerFileDownloadCommand(TransferCommand):
         d.addCallbacks(_done, _err)
         return None
 
-    @defer.inlineCallbacks
-    def _readBlock(self) -> InlineCallbacksType[bool]:
+    @async_to_deferred
+    async def _readBlock(self) -> bool:
         """Read a block of data from the remote reader."""
 
         if self.interrupted or self.fp is None:
@@ -386,7 +388,12 @@ class WorkerFileDownloadCommand(TransferCommand):
                 self.rc = 1
             return True
         else:
-            data = yield self.protocol_command.protocol_update_read_file(self.reader, length)  # type: ignore[attr-defined]
+            data = await any_to_async(
+                self.protocol_command.protocol_update_read_file(  # type: ignore[attr-defined]
+                    self.reader,
+                    length,
+                )
+            )
             return self._writeData(data)
 
     def _writeData(self, data: bytes) -> bool:

@@ -19,7 +19,6 @@ import json
 import os
 import warnings
 import webbrowser
-from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
@@ -42,9 +41,6 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import www
 from buildbot.test.util.config import ConfigErrorsMixin
 from buildbot.test.util.site import SiteWithClose
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
 
 try:
     import requests
@@ -77,61 +73,54 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
         self.patch(requests, 'post', mock.Mock(spec=requests.post))
         self.patch(requests, 'get', mock.Mock(spec=requests.get))
 
-    @defer.inlineCallbacks
-    def setup_google_auth(self) -> InlineCallbacksType[Any]:
+    async def setup_google_auth(self) -> Any:
         auth = oauth2.GoogleAuth("ggclientID", "clientSECRET")
-        master = yield self.make_master(url='h:/a/b/', auth=auth)
-        auth.reconfigAuth(master, master.config)
+        master = await self.make_master(url='h:/a/b/', auth=auth)
+        auth.reconfigAuth(master, master.config)  # type: ignore[arg-type]
         return auth
 
-    @defer.inlineCallbacks
-    def setup_github_auth(self) -> InlineCallbacksType[Any]:
+    async def setup_github_auth(self) -> Any:
         auth = oauth2.GitHubAuth("ghclientID", "clientSECRET")
-        master = yield self.make_master(url='h:/a/b/', auth=auth)
-        auth.reconfigAuth(master, master.config)
+        master = await self.make_master(url='h:/a/b/', auth=auth)
+        auth.reconfigAuth(master, master.config)  # type: ignore[arg-type]
         return auth
 
-    @defer.inlineCallbacks
-    def setup_github_auth_v4(self) -> InlineCallbacksType[Any]:
+    async def setup_github_auth_v4(self) -> Any:
         auth = oauth2.GitHubAuth("ghclientID", "clientSECRET", apiVersion=4)
-        master = yield self.make_master(url='h:/a/b/', auth=auth)
-        auth.reconfigAuth(master, master.config)
+        master = await self.make_master(url='h:/a/b/', auth=auth)
+        auth.reconfigAuth(master, master.config)  # type: ignore[arg-type]
         return auth
 
-    @defer.inlineCallbacks
-    def setup_github_auth_v4_secret(self) -> InlineCallbacksType[Any]:
+    async def setup_github_auth_v4_secret(self) -> Any:
         auth = oauth2.GitHubAuth(Secret("client-id"), Secret("client-secret"), apiVersion=4)  # type: ignore[arg-type]
-        master = yield self.make_master(url='h:/a/b/', auth=auth)
+        master = await self.make_master(url='h:/a/b/', auth=auth)
         fake_storage_service = FakeSecretStorage()
         fake_storage_service.reconfigService(
             secretdict={"client-id": "secretClientId", "client-secret": "secretClientSecret"}
         )
         secret_service = SecretManager()
         secret_service.services = [fake_storage_service]
-        yield secret_service.setServiceParent(master)
-        auth.reconfigAuth(master, master.config)
+        await secret_service.setServiceParent(master)
+        auth.reconfigAuth(master, master.config)  # type: ignore[arg-type]
         return auth
 
-    @defer.inlineCallbacks
-    def setup_github_auth_v4_teams(self) -> InlineCallbacksType[Any]:
+    async def setup_github_auth_v4_teams(self) -> Any:
         auth = oauth2.GitHubAuth(
             "ghclientID", "clientSECRET", apiVersion=4, getTeamsMembership=True
         )
-        master = yield self.make_master(url='h:/a/b/', auth=auth)
-        auth.reconfigAuth(master, master.config)
+        master = await self.make_master(url='h:/a/b/', auth=auth)
+        auth.reconfigAuth(master, master.config)  # type: ignore[arg-type]
         return auth
 
-    @defer.inlineCallbacks
-    def setup_github_auth_enterprise(self) -> InlineCallbacksType[Any]:
+    async def setup_github_auth_enterprise(self) -> Any:
         auth = oauth2.GitHubAuth(
             "ghclientID", "clientSECRET", serverURL="https://git.corp.fakecorp.com"
         )
-        master = yield self.make_master(url='h:/a/b/', auth=auth)
-        auth.reconfigAuth(master, master.config)
+        master = await self.make_master(url='h:/a/b/', auth=auth)
+        auth.reconfigAuth(master, master.config)  # type: ignore[arg-type]
         return auth
 
-    @defer.inlineCallbacks
-    def setup_github_auth_enterprise_v4(self) -> InlineCallbacksType[Any]:
+    async def setup_github_auth_enterprise_v4(self) -> Any:
         auth = oauth2.GitHubAuth(
             "ghclientID",
             "clientSECRET",
@@ -139,28 +128,25 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             getTeamsMembership=True,
             serverURL="https://git.corp.fakecorp.com",
         )
-        master = yield self.make_master(url='h:/a/b/', auth=auth)
-        auth.reconfigAuth(master, master.config)
+        master = await self.make_master(url='h:/a/b/', auth=auth)
+        auth.reconfigAuth(master, master.config)  # type: ignore[arg-type]
         return auth
 
-    @defer.inlineCallbacks
-    def setup_gitlab_auth(self) -> InlineCallbacksType[Any]:
+    async def setup_gitlab_auth(self) -> Any:
         auth = oauth2.GitLabAuth("https://gitlab.test/", "glclientID", "clientSECRET")
-        master = yield self.make_master(url='h:/a/b/', auth=auth)
-        auth.reconfigAuth(master, master.config)
+        master = await self.make_master(url='h:/a/b/', auth=auth)
+        auth.reconfigAuth(master, master.config)  # type: ignore[arg-type]
         return auth
 
-    @defer.inlineCallbacks
-    def setup_bitbucket_auth(self) -> InlineCallbacksType[Any]:
+    async def setup_bitbucket_auth(self) -> Any:
         auth = oauth2.BitbucketAuth("bbclientID", "clientSECRET")
-        master = yield self.make_master(url='h:/a/b/', auth=auth)
-        auth.reconfigAuth(master, master.config)
+        master = await self.make_master(url='h:/a/b/', auth=auth)
+        auth.reconfigAuth(master, master.config)  # type: ignore[arg-type]
         return auth
 
-    @defer.inlineCallbacks
-    def test_getGoogleLoginURL(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_google_auth()
-        res = yield auth.getLoginURL('http://redir')
+    async def test_getGoogleLoginURL(self) -> None:
+        auth = await self.setup_google_auth()
+        res = await auth.getLoginURL('http://redir')
         exp = (
             "https://accounts.google.com/o/oauth2/auth?client_id=ggclientID&"
             "redirect_uri=h%3A%2Fa%2Fb%2Fauth%2Flogin&response_type=code&"
@@ -169,7 +155,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             "state=redirect%3Dhttp%253A%252F%252Fredir"
         )
         self.assertEqual(res, exp)
-        res = yield auth.getLoginURL(None)
+        res = await auth.getLoginURL(None)
         exp = (
             "https://accounts.google.com/o/oauth2/auth?client_id=ggclientID&"
             "redirect_uri=h%3A%2Fa%2Fb%2Fauth%2Flogin&response_type=code&"
@@ -179,10 +165,9 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
 
         self.assertEqual(res, exp)
 
-    @defer.inlineCallbacks
-    def test_getGithubLoginURL(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_github_auth()
-        res = yield auth.getLoginURL('http://redir')
+    async def test_getGithubLoginURL(self) -> None:
+        auth = await self.setup_github_auth()
+        res = await auth.getLoginURL('http://redir')
         exp = (
             "https://github.com/login/oauth/authorize?client_id=ghclientID&"
             "redirect_uri=h%3A%2Fa%2Fb%2Fauth%2Flogin&response_type=code&"
@@ -190,7 +175,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             "state=redirect%3Dhttp%253A%252F%252Fredir"
         )
         self.assertEqual(res, exp)
-        res = yield auth.getLoginURL(None)
+        res = await auth.getLoginURL(None)
         exp = (
             "https://github.com/login/oauth/authorize?client_id=ghclientID&"
             "redirect_uri=h%3A%2Fa%2Fb%2Fauth%2Flogin&response_type=code&"
@@ -198,10 +183,9 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
         )
         self.assertEqual(res, exp)
 
-    @defer.inlineCallbacks
-    def test_getGithubLoginURL_with_secret(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_github_auth_v4_secret()
-        res = yield auth.getLoginURL('http://redir')
+    async def test_getGithubLoginURL_with_secret(self) -> None:
+        auth = await self.setup_github_auth_v4_secret()
+        res = await auth.getLoginURL('http://redir')
         exp = (
             "https://github.com/login/oauth/authorize?client_id=secretClientId&"
             "redirect_uri=h%3A%2Fa%2Fb%2Fauth%2Flogin&response_type=code&"
@@ -209,7 +193,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             "state=redirect%3Dhttp%253A%252F%252Fredir"
         )
         self.assertEqual(res, exp)
-        res = yield auth.getLoginURL(None)
+        res = await auth.getLoginURL(None)
         exp = (
             "https://github.com/login/oauth/authorize?client_id=secretClientId&"
             "redirect_uri=h%3A%2Fa%2Fb%2Fauth%2Flogin&response_type=code&"
@@ -217,11 +201,10 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
         )
         self.assertEqual(res, exp)
 
-    @defer.inlineCallbacks
-    def test_getGithubELoginURL(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_github_auth_enterprise()
+    async def test_getGithubELoginURL(self) -> None:
+        auth = await self.setup_github_auth_enterprise()
 
-        res = yield auth.getLoginURL('http://redir')
+        res = await auth.getLoginURL('http://redir')
         exp = (
             "https://git.corp.fakecorp.com/login/oauth/authorize?client_id=ghclientID&"
             "redirect_uri=h%3A%2Fa%2Fb%2Fauth%2Flogin&response_type=code&"
@@ -229,7 +212,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             "state=redirect%3Dhttp%253A%252F%252Fredir"
         )
         self.assertEqual(res, exp)
-        res = yield auth.getLoginURL(None)
+        res = await auth.getLoginURL(None)
         exp = (
             "https://git.corp.fakecorp.com/login/oauth/authorize?client_id=ghclientID&"
             "redirect_uri=h%3A%2Fa%2Fb%2Fauth%2Flogin&response_type=code&"
@@ -237,11 +220,10 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
         )
         self.assertEqual(res, exp)
 
-    @defer.inlineCallbacks
-    def test_getGithubLoginURL_v4(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_github_auth_enterprise_v4()
+    async def test_getGithubLoginURL_v4(self) -> None:
+        auth = await self.setup_github_auth_enterprise_v4()
 
-        res = yield auth.getLoginURL('http://redir')
+        res = await auth.getLoginURL('http://redir')
         exp = (
             "https://git.corp.fakecorp.com/login/oauth/authorize?client_id=ghclientID&"
             "redirect_uri=h%3A%2Fa%2Fb%2Fauth%2Flogin&response_type=code&"
@@ -249,7 +231,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             "state=redirect%3Dhttp%253A%252F%252Fredir"
         )
         self.assertEqual(res, exp)
-        res = yield auth.getLoginURL(None)
+        res = await auth.getLoginURL(None)
         exp = (
             "https://git.corp.fakecorp.com/login/oauth/authorize?client_id=ghclientID&"
             "redirect_uri=h%3A%2Fa%2Fb%2Fauth%2Flogin&response_type=code&"
@@ -257,11 +239,10 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
         )
         self.assertEqual(res, exp)
 
-    @defer.inlineCallbacks
-    def test_getGitLabLoginURL(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_gitlab_auth()
+    async def test_getGitLabLoginURL(self) -> None:
+        auth = await self.setup_gitlab_auth()
 
-        res = yield auth.getLoginURL('http://redir')
+        res = await auth.getLoginURL('http://redir')
         exp = (
             "https://gitlab.test/oauth/authorize"
             "?client_id=glclientID&"
@@ -270,7 +251,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             "state=redirect%3Dhttp%253A%252F%252Fredir"
         )
         self.assertEqual(res, exp)
-        res = yield auth.getLoginURL(None)
+        res = await auth.getLoginURL(None)
         exp = (
             "https://gitlab.test/oauth/authorize"
             "?client_id=glclientID&"
@@ -279,11 +260,10 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
         )
         self.assertEqual(res, exp)
 
-    @defer.inlineCallbacks
-    def test_getBitbucketLoginURL(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_bitbucket_auth()
+    async def test_getBitbucketLoginURL(self) -> None:
+        auth = await self.setup_bitbucket_auth()
 
-        res = yield auth.getLoginURL('http://redir')
+        res = await auth.getLoginURL('http://redir')
         exp = (
             "https://bitbucket.org/site/oauth2/authorize?"
             "client_id=bbclientID&"
@@ -292,7 +272,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             "state=redirect%3Dhttp%253A%252F%252Fredir"
         )
         self.assertEqual(res, exp)
-        res = yield auth.getLoginURL(None)
+        res = await auth.getLoginURL(None)
         exp = (
             "https://bitbucket.org/site/oauth2/authorize?"
             "client_id=bbclientID&"
@@ -301,16 +281,15 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
         )
         self.assertEqual(res, exp)
 
-    @defer.inlineCallbacks
-    def test_GoogleVerifyCode(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_google_auth()
+    async def test_GoogleVerifyCode(self) -> None:
+        auth = await self.setup_google_auth()
 
         requests.get.side_effect = []
         requests.post.side_effect = [FakeResponse({"access_token": 'TOK3N'})]
         auth.get = mock.Mock(
             side_effect=[{"name": 'foo bar', "email": 'bar@foo', "picture": 'http://pic'}]
         )
-        res = yield auth.verifyCode("code!")
+        res = await auth.verifyCode("code!")
         self.assertEqual(
             {
                 'avatar_url': 'http://pic',
@@ -321,9 +300,16 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             res,
         )
 
-    @defer.inlineCallbacks
-    def test_GithubVerifyCode(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_github_auth()
+    async def test_session_sends_token_in_header(self) -> None:
+        auth = await self.setup_google_auth()
+        session = auth.createSessionFromToken({'access_token': 'TOK3N'})
+        request = session.prepare_request(requests.Request('GET', 'https://api.test/userinfo'))
+        self.assertEqual(request.url, 'https://api.test/userinfo')
+        self.assertEqual(request.headers['Authorization'], 'Bearer TOK3N')
+        self.assertEqual(request.headers['User-Agent'], f'buildbot/{buildbot.version}')
+
+    async def test_GithubVerifyCode(self) -> None:
+        auth = await self.setup_github_auth()
 
         test = self
         requests.get.side_effect = []
@@ -333,7 +319,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             test.assertEqual(
                 self.headers,
                 {
-                    'Authorization': 'token TOK3N',
+                    'Authorization': 'Bearer TOK3N',
                     'User-Agent': f'buildbot/{buildbot.version}',
                 },
             )
@@ -353,7 +339,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
 
         auth.get = fake_get
 
-        res = yield auth.verifyCode("code!")
+        res = await auth.verifyCode("code!")
         self.assertEqual(
             {
                 'email': 'bar@foo',
@@ -364,9 +350,8 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             res,
         )
 
-    @defer.inlineCallbacks
-    def test_GithubVerifyCode_v4(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_github_auth_v4()
+    async def test_GithubVerifyCode_v4(self) -> None:
+        auth = await self.setup_github_auth_v4()
 
         requests.get.side_effect = []
         requests.post.side_effect = [FakeResponse({"access_token": 'TOK3N'})]
@@ -386,7 +371,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
                 }
             ]
         )
-        res = yield auth.verifyCode("code!")
+        res = await auth.verifyCode("code!")
         self.assertEqual(
             {
                 'email': 'bar@foo',
@@ -397,9 +382,8 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             res,
         )
 
-    @defer.inlineCallbacks
-    def test_GithubVerifyCode_v4_teams(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_github_auth_v4_teams()
+    async def test_GithubVerifyCode_v4_teams(self) -> None:
+        auth = await self.setup_github_auth_v4_teams()
 
         requests.get.side_effect = []
         requests.post.side_effect = [FakeResponse({"access_token": 'TOK3N'})]
@@ -446,7 +430,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
                 },
             ]
         )
-        res = yield auth.verifyCode("code!")
+        res = await auth.verifyCode("code!")
         self.assertEqual(
             {
                 'email': 'bar@foo',
@@ -481,9 +465,8 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
         ):
             oauth2.GitHubAuth("ghclientID", "clientSECRET", apiVersion=3, getTeamsMembership=True)
 
-    @defer.inlineCallbacks
-    def test_GitlabVerifyCode(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_gitlab_auth()
+    async def test_GitlabVerifyCode(self) -> None:
+        auth = await self.setup_gitlab_auth()
 
         requests.get.side_effect = []
         requests.post.side_effect = [FakeResponse({"access_token": 'TOK3N'})]
@@ -511,7 +494,7 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
                 ),
             ]
         )
-        res = yield auth.verifyCode("code!")
+        res = await auth.verifyCode("code!")
         self.assertEqual(
             {
                 "full_name": "Foo Bar",
@@ -530,9 +513,8 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_BitbucketVerifyCode(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_bitbucket_auth()
+    async def test_BitbucketVerifyCode(self) -> None:
+        auth = await self.setup_bitbucket_auth()
 
         requests.get.side_effect = []
         requests.post.side_effect = [FakeResponse({"access_token": 'TOK3N'})]
@@ -545,10 +527,12 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
                         {'email': 'bar@foo', 'is_primary': True},
                     ]
                 },  # /user/emails
-                {"values": [{'slug': 'hello'}, {'slug': 'grp'}]},  # /workspaces?role=member
+                {
+                    "values": [{'workspace': {'slug': 'hello'}}, {'workspace': {'slug': 'grp'}}]
+                },  # /user/workspaces
             ]
         )
-        res = yield auth.verifyCode("code!")
+        res = await auth.verifyCode("code!")
         self.assertEqual(
             {
                 'email': 'bar@foo',
@@ -558,10 +542,16 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
             },
             res,
         )
+        self.assertEqual(
+            [call.args[1] for call in auth.get.call_args_list],
+            ['/user', '/user/emails', '/user/workspaces'],
+        )
+        session = auth.get.call_args.args[0]
+        self.assertEqual(session.headers['Authorization'], 'Bearer TOK3N')
+        self.assertNotIn('access_token', session.params)
 
-    @defer.inlineCallbacks
-    def test_loginResource(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_github_auth()
+    async def test_loginResource(self) -> None:
+        auth = await self.setup_github_auth()
 
         class fakeAuth:
             homeUri = "://me"
@@ -572,28 +562,27 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
 
         rsrc = auth.getLoginResource()
         rsrc.auth = fakeAuth()
-        res = yield self.render_resource(rsrc, b'/')
+        res = await self.render_resource(rsrc, b'/')
         rsrc.auth.getLoginURL.assert_called_once_with(None)
         rsrc.auth.verifyCode.assert_not_called()
         self.assertEqual(res, {'redirected': b'://'})
         rsrc.auth.getLoginURL.reset_mock()
         rsrc.auth.verifyCode.reset_mock()
-        res = yield self.render_resource(rsrc, b'/?code=code!')
+        res = await self.render_resource(rsrc, b'/?code=code!')
         rsrc.auth.getLoginURL.assert_not_called()
         rsrc.auth.verifyCode.assert_called_once_with(b"code!")
-        self.assertEqual(self.master.session.user_info, {'username': 'bar'})
+        self.assertEqual(self.master.session.user_info, {'username': 'bar'})  # type: ignore[attr-defined]
         self.assertEqual(res, {'redirected': b'://me'})
         # token not supported anymore
-        res = yield self.render_resource(rsrc, b'/?token=token!')
+        res = await self.render_resource(rsrc, b'/?token=token!')
         rsrc.auth.getLoginURL.assert_called_once()
 
-    @defer.inlineCallbacks
-    def test_loginResource_redirect(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_github_auth()
+    async def test_loginResource_redirect(self) -> None:
+        auth = await self.setup_github_auth()
         auth.verifyCode = mock.Mock(side_effect=lambda code: defer.succeed({"username": "bar"}))
         rsrc = auth.getLoginResource()
 
-        res = yield self.render_resource(rsrc, b'/?redirect=%2Fbuilders%2F1')
+        res = await self.render_resource(rsrc, b'/?redirect=%2Fbuilders%2F1')
         self.assertEqual(
             res,
             {
@@ -605,37 +594,33 @@ class OAuth2Auth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, unittest
         )
 
         # the provider sends the user back with the same state
-        res = yield self.render_resource(rsrc, b'/?code=code!&state=redirect%3D%252Fbuilders%252F1')
+        res = await self.render_resource(rsrc, b'/?code=code!&state=redirect%3D%252Fbuilders%252F1')
         auth.verifyCode.assert_called_once_with(b"code!")
         self.assertEqual(res, {'redirected': b'h:/a/b/#/builders/1'})
 
-    @defer.inlineCallbacks
-    def test_getConfig_github(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_github_auth()
+    async def test_getConfig_github(self) -> None:
+        auth = await self.setup_github_auth()
         self.assertEqual(
             auth.getConfigDict(),
             {'fa_icon': 'fa-github', 'autologin': False, 'name': 'GitHub', 'oauth2': True},
         )
 
-    @defer.inlineCallbacks
-    def test_getConfig_google(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_google_auth()
+    async def test_getConfig_google(self) -> None:
+        auth = await self.setup_google_auth()
         self.assertEqual(
             auth.getConfigDict(),
             {'fa_icon': 'fa-google-plus', 'autologin': False, 'name': 'Google', 'oauth2': True},
         )
 
-    @defer.inlineCallbacks
-    def test_getConfig_gitlab(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_gitlab_auth()
+    async def test_getConfig_gitlab(self) -> None:
+        auth = await self.setup_gitlab_auth()
         self.assertEqual(
             auth.getConfigDict(),
             {'fa_icon': 'fa-git', 'autologin': False, 'name': 'GitLab', 'oauth2': True},
         )
 
-    @defer.inlineCallbacks
-    def test_getConfig_bitbucket(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_bitbucket_auth()
+    async def test_getConfig_bitbucket(self) -> None:
+        auth = await self.setup_bitbucket_auth()
         self.assertEqual(
             auth.getConfigDict(),
             {'fa_icon': 'fa-bitbucket', 'autologin': False, 'name': 'Bitbucket', 'oauth2': True},
@@ -652,18 +637,16 @@ class TestKeyCloakAuth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, un
         self.patch(requests, 'post', mock.Mock(spec=requests.post))
         self.patch(requests, 'get', mock.Mock(spec=requests.get))
 
-    @defer.inlineCallbacks
-    def setup_keycloak_auth(self) -> InlineCallbacksType[Any]:
+    async def setup_keycloak_auth(self) -> Any:
         auth = oauth2.KeyCloakAuth("instance_uri", "realm", "client_id", "client_secret")
-        master = yield self.make_master(url='http://localhost:5000/', auth=auth)
-        auth.reconfigAuth(master, master.config)
+        master = await self.make_master(url='http://localhost:5000/', auth=auth)
+        auth.reconfigAuth(master, master.config)  # type: ignore[arg-type]
         return auth
 
-    @defer.inlineCallbacks
-    def test_get_key_cloak_verify_code(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_keycloak_auth()
+    async def test_get_key_cloak_verify_code(self) -> None:
+        auth = await self.setup_keycloak_auth()
 
-        res = yield auth.getLoginURL('http://redir')
+        res = await auth.getLoginURL('http://redir')
         exp = (
             "instance_uri/realms/realm/protocol/openid-connect/auth?client_id=client_id&"
             "redirect_uri=http%3A%2F%2Flocalhost%3A5000%2Fauth%2Flogin&response_type=code&"
@@ -671,7 +654,7 @@ class TestKeyCloakAuth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, un
             "state=redirect%3Dhttp%253A%252F%252Fredir"
         )
         self.assertEqual(res, exp)
-        res = yield auth.getLoginURL(None)
+        res = await auth.getLoginURL(None)
         exp = (
             "instance_uri/realms/realm/protocol/openid-connect/auth?client_id=client_id&"
             "redirect_uri=http%3A%2F%2Flocalhost%3A5000%2Fauth%2Flogin&response_type=code&"
@@ -679,9 +662,8 @@ class TestKeyCloakAuth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, un
         )
         self.assertEqual(res, exp)
 
-    @defer.inlineCallbacks
-    def test_key_cloak_verify_code(self) -> InlineCallbacksType[None]:
-        auth = yield self.setup_keycloak_auth()
+    async def test_key_cloak_verify_code(self) -> None:
+        auth = await self.setup_keycloak_auth()
 
         requests.get.side_effect = []
         requests.post.side_effect = [FakeResponse({"access_token": 'TOK3N'})]
@@ -696,7 +678,7 @@ class TestKeyCloakAuth(TestReactorMixin, www.WwwTestMixin, ConfigErrorsMixin, un
                 }
             ]
         )
-        res = yield auth.verifyCode("code!")
+        res = await auth.verifyCode("code!")
         self.assertEqual(
             {
                 'avatar_url': 'http://pic',
@@ -746,8 +728,7 @@ class OAuth2AuthGitHubE2E(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
     def _instantiateAuth(self, cls: Any, config: dict[str, str]) -> Any:
         return cls(config["CLIENTID"], config["CLIENTSECRET"])
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
 
         if requests is None:
@@ -769,7 +750,7 @@ class OAuth2AuthGitHubE2E(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
 
         # 5000 has to be hardcoded, has oauth clientids are bound to a fully
         # classified web site
-        master = yield self.make_master(url='http://localhost:5000/', auth=self.auth)
+        master = await self.make_master(url='http://localhost:5000/', auth=self.auth)
         self.auth.reconfigAuth(master, master.config)
 
     def tearDown(self) -> None:
@@ -782,8 +763,7 @@ class OAuth2AuthGitHubE2E(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             if isinstance(reader, Server):
                 reader.connectionLost(f)
 
-    @defer.inlineCallbacks
-    def test_E2E(self) -> InlineCallbacksType[None]:
+    async def test_E2E(self) -> None:
         d: defer.Deferred[Any] = defer.Deferred()
         twisted.web.http._logDateTimeUsers = 1  # type: ignore[attr-defined]
 
@@ -823,10 +803,10 @@ class OAuth2AuthGitHubE2E(TestReactorMixin, www.WwwTestMixin, unittest.TestCase)
             if not self.ssl_verify:
                 warnings.simplefilter("ignore", urllib3.exceptions.InsecureRequestWarning)
             twistedDeferToThread(thd)
-            res = yield d
-        yield listener.stopListening()
-        yield site.stopFactory()  # type: ignore[func-returns-value]
-        yield site.close_connections()  # type: ignore[func-returns-value]
+            res = await d
+        await listener.stopListening()
+        site.stopFactory()
+        site.close_connections()
 
         self.assertIn("full_name", res)
         self.assertIn("email", res)

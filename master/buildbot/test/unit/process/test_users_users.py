@@ -16,9 +16,7 @@
 from __future__ import annotations
 
 import copy
-from typing import TYPE_CHECKING
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.db.users import UserModel
@@ -27,46 +25,38 @@ from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
 from buildbot.test.reactor import TestReactorMixin
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class UsersTests(TestReactorMixin, unittest.TestCase):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True)
+        self.master = await fakemaster.make_master(self, wantDb=True)
         self.test_sha = users.encrypt("cancer")
 
-    @defer.inlineCallbacks
-    def verify_users(self, users: list[UserModel]) -> InlineCallbacksType[None]:
+    async def verify_users(self, users: list[UserModel]) -> None:
         users_no_attrs = copy.deepcopy(users)
         for user in users_no_attrs:
             user.attributes = None
 
-        got_users = yield self.master.db.users.getUsers()
+        got_users = await self.master.db.users.getUsers()
         self.assertEqual(got_users, users_no_attrs)
 
         for user in users:
-            got_user = yield self.master.db.users.getUser(user.uid)
+            got_user = await self.master.db.users.getUser(user.uid)
             self.assertEqual(got_user, user)
 
-    @defer.inlineCallbacks
-    def test_createUserObject_no_src(self) -> InlineCallbacksType[None]:
-        yield users.createUserObject(self.master, "Tyler Durden", None)
-        got_users = yield self.master.db.users.getUsers()
+    async def test_createUserObject_no_src(self) -> None:
+        await users.createUserObject(self.master, "Tyler Durden", None)  # type: ignore[arg-type]
+        got_users = await self.master.db.users.getUsers()
         self.assertEqual(got_users, [])
 
-    @defer.inlineCallbacks
-    def test_createUserObject_unrecognized_src(self) -> InlineCallbacksType[None]:
-        yield users.createUserObject(self.master, "Tyler Durden", 'blah')
-        got_users = yield self.master.db.users.getUsers()
+    async def test_createUserObject_unrecognized_src(self) -> None:
+        await users.createUserObject(self.master, "Tyler Durden", 'blah')  # type: ignore[arg-type]
+        got_users = await self.master.db.users.getUsers()
         self.assertEqual(got_users, [])
 
-    @defer.inlineCallbacks
-    def test_createUserObject_git(self) -> InlineCallbacksType[None]:
-        yield users.createUserObject(self.master, "Tyler Durden <tyler@mayhem.net>", 'git')
-        yield self.verify_users([
+    async def test_createUserObject_git(self) -> None:
+        await users.createUserObject(self.master, "Tyler Durden <tyler@mayhem.net>", 'git')  # type: ignore[arg-type]
+        await self.verify_users([
             UserModel(
                 uid=1,
                 identifier='Tyler Durden <tyler@mayhem.net>',
@@ -76,11 +66,10 @@ class UsersTests(TestReactorMixin, unittest.TestCase):
             )
         ])
 
-    @defer.inlineCallbacks
-    def test_createUserObject_svn(self) -> InlineCallbacksType[None]:
-        yield users.createUserObject(self.master, "tdurden", 'svn')
+    async def test_createUserObject_svn(self) -> None:
+        await users.createUserObject(self.master, "tdurden", 'svn')  # type: ignore[arg-type]
 
-        yield self.verify_users([
+        await self.verify_users([
             UserModel(
                 uid=1,
                 identifier='tdurden',
@@ -90,11 +79,10 @@ class UsersTests(TestReactorMixin, unittest.TestCase):
             )
         ])
 
-    @defer.inlineCallbacks
-    def test_createUserObject_hg(self) -> InlineCallbacksType[None]:
-        yield users.createUserObject(self.master, "Tyler Durden <tyler@mayhem.net>", 'hg')
+    async def test_createUserObject_hg(self) -> None:
+        await users.createUserObject(self.master, "Tyler Durden <tyler@mayhem.net>", 'hg')  # type: ignore[arg-type]
 
-        yield self.verify_users([
+        await self.verify_users([
             UserModel(
                 uid=1,
                 identifier='Tyler Durden <tyler@mayhem.net>',
@@ -104,11 +92,10 @@ class UsersTests(TestReactorMixin, unittest.TestCase):
             )
         ])
 
-    @defer.inlineCallbacks
-    def test_createUserObject_cvs(self) -> InlineCallbacksType[None]:
-        yield users.createUserObject(self.master, "tdurden", 'cvs')
+    async def test_createUserObject_cvs(self) -> None:
+        await users.createUserObject(self.master, "tdurden", 'cvs')  # type: ignore[arg-type]
 
-        yield self.verify_users([
+        await self.verify_users([
             UserModel(
                 uid=1,
                 identifier='tdurden',
@@ -118,11 +105,10 @@ class UsersTests(TestReactorMixin, unittest.TestCase):
             )
         ])
 
-    @defer.inlineCallbacks
-    def test_createUserObject_darcs(self) -> InlineCallbacksType[None]:
-        yield users.createUserObject(self.master, "tyler@mayhem.net", 'darcs')
+    async def test_createUserObject_darcs(self) -> None:
+        await users.createUserObject(self.master, "tyler@mayhem.net", 'darcs')  # type: ignore[arg-type]
 
-        yield self.verify_users([
+        await self.verify_users([
             UserModel(
                 uid=1,
                 identifier='tyler@mayhem.net',
@@ -132,11 +118,10 @@ class UsersTests(TestReactorMixin, unittest.TestCase):
             )
         ])
 
-    @defer.inlineCallbacks
-    def test_createUserObject_bzr(self) -> InlineCallbacksType[None]:
-        yield users.createUserObject(self.master, "Tyler Durden", 'bzr')
+    async def test_createUserObject_bzr(self) -> None:
+        await users.createUserObject(self.master, "Tyler Durden", 'bzr')  # type: ignore[arg-type]
 
-        yield self.verify_users([
+        await self.verify_users([
             UserModel(
                 uid=1,
                 identifier='Tyler Durden',
@@ -146,31 +131,28 @@ class UsersTests(TestReactorMixin, unittest.TestCase):
             )
         ])
 
-    @defer.inlineCallbacks
-    def test_getUserContact_found(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def test_getUserContact_found(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.User(uid=1, identifier='tdurden'),
             fakedb.UserInfo(uid=1, attr_type='svn', attr_data='tdurden'),
             fakedb.UserInfo(uid=1, attr_type='email', attr_data='tyler@mayhem.net'),
         ])
-        contact = yield users.getUserContact(self.master, contact_types=['email'], uid=1)
+        contact = await users.getUserContact(self.master, contact_types=['email'], uid=1)  # type: ignore[arg-type]
 
         self.assertEqual(contact, 'tyler@mayhem.net')
 
-    @defer.inlineCallbacks
-    def test_getUserContact_key_not_found(self) -> InlineCallbacksType[None]:
-        yield self.master.db.insert_test_data([
+    async def test_getUserContact_key_not_found(self) -> None:
+        await self.master.db.insert_test_data([
             fakedb.User(uid=1, identifier='tdurden'),
             fakedb.UserInfo(uid=1, attr_type='svn', attr_data='tdurden'),
             fakedb.UserInfo(uid=1, attr_type='email', attr_data='tyler@mayhem.net'),
         ])
-        contact = yield users.getUserContact(self.master, contact_types=['blargh'], uid=1)
+        contact = await users.getUserContact(self.master, contact_types=['blargh'], uid=1)  # type: ignore[arg-type]
 
         self.assertEqual(contact, None)
 
-    @defer.inlineCallbacks
-    def test_getUserContact_uid_not_found(self) -> InlineCallbacksType[None]:
-        contact = yield users.getUserContact(self.master, contact_types=['email'], uid=1)
+    async def test_getUserContact_uid_not_found(self) -> None:
+        contact = await users.getUserContact(self.master, contact_types=['email'], uid=1)  # type: ignore[arg-type]
 
         self.assertEqual(contact, None)
 

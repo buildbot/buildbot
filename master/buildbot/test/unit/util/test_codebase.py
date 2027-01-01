@@ -18,7 +18,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.test.fake import fakemaster
@@ -30,7 +29,6 @@ from buildbot.util import state
 
 if TYPE_CHECKING:
     from buildbot.test.fake.fakemaster import FakeMaster
-    from buildbot.util.twisted import InlineCallbacksType
 
 
 class FakeObject(codebase.AbsoluteSourceStampsMixin, state.StateMixin):
@@ -53,31 +51,26 @@ class TestAbsoluteSourceStampsMixin(
         'b': {'repository': '', 'branch': 'master'},
     }
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        self.master = yield fakemaster.make_master(self, wantDb=True, wantData=True)
+        self.master = await fakemaster.make_master(self, wantDb=True, wantData=True)
         self.object = FakeObject(self.master, self.codebases)
 
-    @defer.inlineCallbacks
-    def mkch(self, **kwargs: Any) -> InlineCallbacksType[scheduler.SchedulerMixin.FakeChange]:
+    async def mkch(self, **kwargs: Any) -> scheduler.SchedulerMixin.FakeChange:
         ch = self.makeFakeChange(**kwargs)
-        ch = yield self.addFakeChange(ch)
+        ch = await self.addFakeChange(ch)
         return ch
 
-    @defer.inlineCallbacks
-    def test_getCodebaseDict(self) -> InlineCallbacksType[None]:
-        cbd = yield self.object.getCodebaseDict('a')
+    async def test_getCodebaseDict(self) -> None:
+        cbd = await self.object.getCodebaseDict('a')
         self.assertEqual(cbd, {'repository': '', 'branch': 'master'})
 
-    @defer.inlineCallbacks
-    def test_getCodebaseDict_not_found(self) -> InlineCallbacksType[None]:
+    async def test_getCodebaseDict_not_found(self) -> None:
         with self.assertRaises(KeyError):
-            yield self.object.getCodebaseDict('c')
+            await self.object.getCodebaseDict('c')
 
-    @defer.inlineCallbacks
-    def test_getCodebaseDict_existing(self) -> InlineCallbacksType[None]:
-        yield self.set_fake_state(
+    async def test_getCodebaseDict_existing(self) -> None:
+        await self.set_fake_state(
             self.object,
             'lastCodebases',
             {
@@ -89,23 +82,24 @@ class TestAbsoluteSourceStampsMixin(
                 }
             },
         )
-        cbd = yield self.object.getCodebaseDict('a')
+        cbd = await self.object.getCodebaseDict('a')
         self.assertEqual(
             cbd, {'repository': 'A', 'revision': '1234:abc', 'branch': 'master', 'lastChange': 10}
         )
-        cbd = yield self.object.getCodebaseDict('b')
+        cbd = await self.object.getCodebaseDict('b')
         self.assertEqual(cbd, {'repository': '', 'branch': 'master'})
 
-    @defer.inlineCallbacks
-    def test_recordChange(self) -> InlineCallbacksType[None]:
-        yield self.object.recordChange(
-            (
-                yield self.mkch(
-                    codebase='a', repository='A', revision='1234:abc', branch='master', number=500
-                )
+    async def test_recordChange(self) -> None:
+        await self.object.recordChange(
+            await self.mkch(  # type: ignore[arg-type]
+                codebase='a',
+                repository='A',
+                revision='1234:abc',
+                branch='master',
+                number=500,
             )
         )
-        yield self.assert_state_by_class(
+        await self.assert_state_by_class(
             'fake-name',
             'FakeObject',
             lastCodebases={
@@ -118,9 +112,8 @@ class TestAbsoluteSourceStampsMixin(
             },
         )
 
-    @defer.inlineCallbacks
-    def test_recordChange_older(self) -> InlineCallbacksType[None]:
-        yield self.set_fake_state(
+    async def test_recordChange_older(self) -> None:
+        await self.set_fake_state(
             self.object,
             'lastCodebases',
             {
@@ -132,15 +125,17 @@ class TestAbsoluteSourceStampsMixin(
                 }
             },
         )
-        yield self.object.getCodebaseDict('a')
-        yield self.object.recordChange(
-            (
-                yield self.mkch(
-                    codebase='a', repository='A', revision='1234:abc', branch='master', number=500
-                )
+        await self.object.getCodebaseDict('a')
+        await self.object.recordChange(
+            await self.mkch(  # type: ignore[arg-type]
+                codebase='a',
+                repository='A',
+                revision='1234:abc',
+                branch='master',
+                number=500,
             )
         )
-        yield self.assert_state_by_class(
+        await self.assert_state_by_class(
             'fake-name',
             'FakeObject',
             lastCodebases={
@@ -153,9 +148,8 @@ class TestAbsoluteSourceStampsMixin(
             },
         )
 
-    @defer.inlineCallbacks
-    def test_recordChange_newer(self) -> InlineCallbacksType[None]:
-        yield self.set_fake_state(
+    async def test_recordChange_newer(self) -> None:
+        await self.set_fake_state(
             self.object,
             'lastCodebases',
             {
@@ -168,15 +162,17 @@ class TestAbsoluteSourceStampsMixin(
             },
         )
 
-        yield self.object.getCodebaseDict('a')
-        yield self.object.recordChange(
-            (
-                yield self.mkch(
-                    codebase='a', repository='A', revision='2345:bcd', branch='master', number=500
-                )
+        await self.object.getCodebaseDict('a')
+        await self.object.recordChange(
+            await self.mkch(  # type: ignore[arg-type]
+                codebase='a',
+                repository='A',
+                revision='2345:bcd',
+                branch='master',
+                number=500,
             )
         )
-        yield self.assert_state_by_class(
+        await self.assert_state_by_class(
             'fake-name',
             'FakeObject',
             lastCodebases={

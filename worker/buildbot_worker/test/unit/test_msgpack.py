@@ -32,6 +32,7 @@ from buildbot_worker import pb
 from buildbot_worker import util
 from buildbot_worker.test.fake.runprocess import Expect
 from buildbot_worker.test.util import command
+from buildbot_worker.util.twisted import async_to_deferred
 
 try:
     from unittest import mock
@@ -48,8 +49,6 @@ from buildbot_worker.pb import BotMsgpack
 
 if TYPE_CHECKING:
     from twisted.internet.interfaces import IReactorTime
-
-    from buildbot_worker.util.twisted import InlineCallbacksType
 
 
 class TestHttpAuthorization(unittest.TestCase):
@@ -146,8 +145,8 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
         self.protocol.factory.buildbot_bot.builder_protocol_command = {'test_builder': None}  # type: ignore[attr-defined]
         self.protocol.factory.buildbot_bot.builder_basedirs = {'test_builder': 'basedir'}  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_call_get_worker_info_success(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_call_get_worker_info_success(self) -> None:
         self.protocol.factory.buildbot_bot.remote_getWorkerInfo = mock.Mock()  # type: ignore[method-assign]
         self.protocol.factory.buildbot_bot.remote_getWorkerInfo.return_value = {
             'test': 'data_about_worker'
@@ -155,20 +154,19 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
 
         msg = {'op': 'get_worker_info', 'seq_number': 0}
         self.protocol.onMessage(msgpack.packb(msg), True)
-        yield self.protocol._deferwaiter.wait()
+        await self.protocol._deferwaiter.wait()
 
         self.protocol.factory.buildbot_bot.remote_getWorkerInfo.assert_called()
 
         msgs_expected = {'op': 'response', 'seq_number': 0, 'result': {'test': 'data_about_worker'}}
         self.assertEqual(self.list_send_message_args, [msgs_expected])
 
-    @defer.inlineCallbacks
-    def send_message(
+    async def send_message(
         self,
         message: dict[str, Any],
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.protocol.onMessage(msgpack.packb(message), True)
-        yield self.protocol._deferwaiter.wait()
+        await self.protocol._deferwaiter.wait()
 
     @parameterized.expand([
         ('print_op', {'seq_number': 1, 'message': 'test'}),
@@ -186,11 +184,11 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
         ('response_op', {'seq_number': 1}),
         ('response_seq_number', {'op': 'response'}),
     ])
-    @defer.inlineCallbacks
-    def test_msg(self, name: str, msg: Any) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_msg(self, name: str, msg: Any) -> None:
         # if msg does not have 'sep_number' or 'op', response sendMessage should not be called
         with mock.patch('twisted.python.log.msg') as mock_log:
-            yield self.send_message(msg)
+            await self.send_message(msg)
             mock_log.assert_any_call(f'Invalid message from master: {msg}')
 
         self.assert_sent_messages([])
@@ -238,17 +236,17 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
             'command_id',
         ),
     ])
-    @defer.inlineCallbacks
-    def test_missing_parameter(
+    @async_to_deferred
+    async def test_missing_parameter(
         self,
         command: str,
         msg: Any,
         missing_parameter: str,
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         self.protocol.onOpen()
         # we are not interested in list_send_message_args before onMessage was called by test
         self.list_send_message_args[:] = []
-        yield self.send_message(msg)
+        await self.send_message(msg)
         self.assert_sent_messages([
             {
                 'op': 'response',
@@ -258,13 +256,13 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
             }
         ])
 
-    @defer.inlineCallbacks
-    def test_on_message_unrecognized_command(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_on_message_unrecognized_command(self) -> None:
         self.protocol.onOpen()
         # we are not interested in list_send_message_args before onMessage was called by test
         self.list_send_message_args[:] = []
 
-        yield self.send_message({'op': 'test', 'seq_number': 0})
+        await self.send_message({'op': 'test', 'seq_number': 0})
 
         self.assert_sent_messages([
             {
@@ -283,31 +281,31 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
             {"Authorization": encode_http_authorization_header(b'test_username', b'test_password')},
         )
 
-    @defer.inlineCallbacks
-    def test_call_print_success(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_call_print_success(self) -> None:
         self.protocol.factory.buildbot_bot = BotMsgpack('test/dir')
         with mock.patch('twisted.python.log.msg') as mock_log:
-            yield self.send_message({'op': 'print', 'seq_number': 0, 'message': 'test_message'})
+            await self.send_message({'op': 'print', 'seq_number': 0, 'message': 'test_message'})
             mock_log.assert_any_call("message from master:", 'test_message')
 
         self.assert_sent_messages([{'op': 'response', 'seq_number': 0, 'result': None}])
 
-    @defer.inlineCallbacks
-    def test_call_keepalive(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_call_keepalive(self) -> None:
         self.protocol.debug = True
         with mock.patch('twisted.python.log.msg') as mock_log:
-            yield self.send_message({'op': 'keepalive', 'seq_number': 0})
+            await self.send_message({'op': 'keepalive', 'seq_number': 0})
             mock_log.assert_any_call("Connection keepalive confirmed.")
 
         self.assert_sent_messages([{'op': 'response', 'seq_number': 0, 'result': None}])
 
-    @defer.inlineCallbacks
-    def test_call_start_command_success(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_call_start_command_success(self) -> None:
         self.setup_with_worker_for_builder()
 
         # check if directory was created
         with mock.patch('os.makedirs') as mkdir:
-            yield self.send_message({
+            await self.send_message({
                 'op': 'start_command',
                 'seq_number': 0,
                 'command_id': '123',
@@ -316,8 +314,8 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
             })
             mkdir.assert_called()
 
-    @defer.inlineCallbacks
-    def test_call_start_command_failed(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_call_start_command_failed(self) -> None:
         self.patch(time, 'time', lambda: 123.0)
         self.setup_with_worker_for_builder()
 
@@ -325,7 +323,7 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
         # check if directory was created
         with mock.patch('os.makedirs') as mkdir:
             mkdir.side_effect = OSError(1, 'test_error')
-            yield self.send_message({
+            await self.send_message({
                 'op': 'start_command',
                 'seq_number': 1,
                 'command_id': '123',
@@ -353,14 +351,14 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
         def create_msg(seq_number: int) -> dict[str, Any]:
             return {'op': 'response', 'seq_number': seq_number, 'result': None}
 
-        yield self.send_message(create_msg(0))
-        yield self.send_message(create_msg(1))
+        await self.send_message(create_msg(0))
+        await self.send_message(create_msg(1))
 
         # worker should not send any new messages in response to masters 'response'
         self.assertEqual(self.list_send_message_args, [])
 
-    @defer.inlineCallbacks
-    def test_call_start_command_shell_success(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_call_start_command_shell_success(self) -> None:
         self.patch(time, 'time', lambda: 123.0)
         self.setup_with_worker_for_builder()
 
@@ -374,7 +372,7 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
             .exit(0)
         )
 
-        yield self.send_message({
+        await self.send_message({
             'op': 'start_command',
             'seq_number': 1,
             'command_id': '123',
@@ -398,8 +396,8 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
             {'op': 'response', 'seq_number': 1, 'result': None},
         ])
 
-    @defer.inlineCallbacks
-    def test_call_start_command_shell_success_logs(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_call_start_command_shell_success_logs(self) -> None:
         self.patch(time, 'time', lambda: 123.0)
         self.setup_with_worker_for_builder()
 
@@ -415,7 +413,7 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
             .exit(0)
         )
 
-        yield self.send_message({
+        await self.send_message({
             'op': 'start_command',
             'seq_number': 1,
             'command_id': '123',
@@ -441,8 +439,8 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
             {'op': 'response', 'seq_number': 1, 'result': None},
         ])
 
-    @defer.inlineCallbacks
-    def test_start_command_shell_success_updates_single(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_start_command_shell_success_updates_single(self) -> None:
         self.patch(time, 'time', lambda: 123.0)
         self.setup_with_worker_for_builder()
 
@@ -454,7 +452,7 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
             .exit(0)
         )
 
-        yield self.send_message({
+        await self.send_message({
             'op': 'start_command',
             'seq_number': 1,
             'command_id': '123',
@@ -478,22 +476,22 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
             {'op': 'response', 'seq_number': 1, 'result': None},
         ])
 
-    @defer.inlineCallbacks
-    def test_call_shutdown_success(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_call_shutdown_success(self) -> None:
         # shutdown stops reactor, we can not test it so we just mock
         self.protocol.factory.buildbot_bot.remote_shutdown = mock.Mock()  # type: ignore[method-assign]
 
-        yield self.send_message({'op': 'shutdown', 'seq_number': 0})
+        await self.send_message({'op': 'shutdown', 'seq_number': 0})
 
         self.protocol.factory.buildbot_bot.remote_shutdown.assert_called()
 
-    @defer.inlineCallbacks
-    def test_call_interrupt_command_no_command_to_interrupt(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_call_interrupt_command_no_command_to_interrupt(self) -> None:
         self.setup_with_worker_for_builder()
         self.protocol.factory.command.doInterrupt = mock.Mock()  # type: ignore[attr-defined]
 
         with mock.patch('twisted.python.log.msg') as mock_log:
-            yield self.send_message({
+            await self.send_message({
                 'op': 'interrupt_command',
                 'seq_number': 1,
                 'command_id': '123',
@@ -504,8 +502,8 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
 
         self.protocol.factory.command.doInterrupt.assert_not_called()  # type: ignore[attr-defined]
 
-    @defer.inlineCallbacks
-    def test_call_interrupt_command_success(self) -> InlineCallbacksType[None]:
+    @async_to_deferred
+    async def test_call_interrupt_command_success(self) -> None:
         self.patch(time, 'time', lambda: 123.0)
         self.setup_with_worker_for_builder()
         self.protocol.factory.command.doInterrupt = mock.Mock()  # type: ignore[attr-defined]
@@ -517,7 +515,7 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
             Expect(['sleep', '10'], workdir).update('header', 'headers').update('wait', True)
         )
 
-        yield self.send_message({
+        await self.send_message({
             'op': 'start_command',
             'seq_number': 1,
             'command_id': '123',
@@ -528,11 +526,11 @@ class TestBuildbotWebSocketClientProtocol(command.CommandTestMixin, unittest.Tes
         # wait a jiffy..
         d: defer.Deferred[None] = defer.Deferred()
         cast("IReactorTime", reactor).callLater(0.01, d.callback, None)
-        yield d
+        await d
 
         self.assert_sent_messages([{'op': 'response', 'seq_number': 1, 'result': None}])
 
-        yield self.send_message({
+        await self.send_message({
             'op': 'interrupt_command',
             'seq_number': 1,
             'command_id': '123',

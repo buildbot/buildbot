@@ -16,10 +16,8 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.changes.github import GitHubPullrequestPoller
@@ -31,9 +29,7 @@ from buildbot.test.fake import httpclientservice as fakehttpclientservice
 from buildbot.test.fake.secrets import FakeSecretStorage
 from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import changesource
-
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
+from buildbot.util.twisted import async_to_deferred
 
 gitJsonPayloadSinglePullrequest = """
 {
@@ -185,42 +181,40 @@ _GH_PARSED_PROPS = {
 class TestGitHubPullrequestPoller(
     changesource.ChangeSourceMixin, TestReactorMixin, unittest.TestCase
 ):
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpChangeSource()
+        await self.setUpChangeSource()
 
         fake_storage_service = FakeSecretStorage()
 
         secret_service = SecretManager()
         secret_service.services = [fake_storage_service]
-        yield secret_service.setServiceParent(self.master)
+        await secret_service.setServiceParent(self.master)
 
-        yield self.master.startService()
+        await self.master.startService()
         self.addCleanup(self.master.stopService)
 
         fake_storage_service.reconfigService(secretdict={"token": "1234"})
 
-    @defer.inlineCallbacks
-    def newChangeSource(
+    async def newChangeSource(
         self, owner: str, repo: str, endpoint: str = 'https://api.github.com', **kwargs: Any
-    ) -> InlineCallbacksType[None]:
+    ) -> None:
         http_headers = {'User-Agent': 'Buildbot'}
         token = kwargs.get('token', None)
         if token:
             p = Properties()
             p.master = self.master
-            token = yield p.render(token)
+            token = await p.render(token)
             http_headers.update({'Authorization': 'token ' + token})
-        self._http = yield fakehttpclientservice.HTTPClientService.getService(
+        self._http = await fakehttpclientservice.HTTPClientService.getService(
             self.master, self, endpoint, headers=http_headers
         )
         self.changesource = GitHubPullrequestPoller(owner, repo, **kwargs)
 
-    @defer.inlineCallbacks
-    def startChangeSource(self) -> InlineCallbacksType[None]:
-        yield self.changesource.setServiceParent(self.master)
-        yield self.attachChangeSource(self.changesource)
+    @async_to_deferred
+    async def startChangeSource(self) -> None:
+        await self.changesource.setServiceParent(self.master)
+        await self.attachChangeSource(self.changesource)
 
     def assertDictSubset(
         self, expected_dict: dict[str, Any], response_dict: dict[str, Any]
@@ -231,54 +225,47 @@ class TestGitHubPullrequestPoller(
             expected[key] = response_dict[key]
         self.assertDictEqual(expected_dict, expected)
 
-    @defer.inlineCallbacks
-    def test_describe(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource('defunkt', 'defunkt')
-        yield self.startChangeSource()
+    async def test_describe(self) -> None:
+        await self.newChangeSource('defunkt', 'defunkt')
+        await self.startChangeSource()
         self.assertEqual(
             f"GitHubPullrequestPoller watching the GitHub repository {'defunkt'}/{'defunkt'}",
             self.changesource.describe(),
         )
 
-    @defer.inlineCallbacks
-    def test_default_name(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource('defunkt', 'defunkt')
-        yield self.startChangeSource()
+    async def test_default_name(self) -> None:
+        await self.newChangeSource('defunkt', 'defunkt')
+        await self.startChangeSource()
         self.assertEqual(f"GitHubPullrequestPoller:{'defunkt'}/{'defunkt'}", self.changesource.name)
 
-    @defer.inlineCallbacks
-    def test_custom_name(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource('defunkt', 'defunkt', name="MyName")
-        yield self.startChangeSource()
+    async def test_custom_name(self) -> None:
+        await self.newChangeSource('defunkt', 'defunkt', name="MyName")
+        await self.startChangeSource()
         self.assertEqual("MyName", self.changesource.name)
 
-    @defer.inlineCallbacks
-    def test_SimplePR(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource(
+    async def test_SimplePR(self) -> None:
+        await self.newChangeSource(
             'defunkt', 'defunkt', token='1234', github_property_whitelist=["github.*"]
         )
-        yield self.simple_pr()
+        await self.simple_pr()
 
-    @defer.inlineCallbacks
-    def test_project(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource(
+    async def test_project(self) -> None:
+        await self.newChangeSource(
             'defunkt',
             'defunkt',
             token='1234',
             project='tst_project',
             github_property_whitelist=["github.*"],
         )
-        yield self.simple_pr(project='tst_project')
+        await self.simple_pr(project='tst_project')
 
-    @defer.inlineCallbacks
-    def test_secret_token(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource(
+    async def test_secret_token(self) -> None:
+        await self.newChangeSource(
             'defunkt', 'defunkt', token=Secret('token'), github_property_whitelist=["github.*"]
         )
-        yield self.simple_pr()
+        await self.simple_pr()
 
-    @defer.inlineCallbacks
-    def simple_pr(self, project: str | None = None) -> InlineCallbacksType[None]:
+    async def simple_pr(self, project: str | None = None) -> None:
         self._http.expect(
             method='get',
             ep='/repos/defunkt/defunkt/pulls',
@@ -304,8 +291,8 @@ class TestGitHubPullrequestPoller(
             ep='/repos/defunkt/defunkt/pulls/4242/files',
             content_json=json.loads(gitJsonPayloadFiles),
         )
-        yield self.startChangeSource()
-        yield self.changesource.poll()
+        await self.startChangeSource()
+        await self.changesource.poll()
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         change = self.master.data.updates.changesAdded[0]
@@ -326,35 +313,32 @@ class TestGitHubPullrequestPoller(
             "This is a pretty simple change that we need to pull into master.",
         )
 
-    @defer.inlineCallbacks
-    def test_wrongBranch(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource('defunkt', 'defunkt', token='1234', branches=['wrongBranch'])
+    async def test_wrongBranch(self) -> None:
+        await self.newChangeSource('defunkt', 'defunkt', token='1234', branches=['wrongBranch'])
         self._http.expect(
             method='get',
             ep='/repos/defunkt/defunkt/pulls',
             content_json=json.loads(gitJsonPayloadPullRequests),
         )
 
-        yield self.startChangeSource()
-        yield self.changesource.poll()
+        await self.startChangeSource()
+        await self.changesource.poll()
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
-    @defer.inlineCallbacks
-    def test_http_error(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource('defunkt', 'defunkt', token='1234')
+    async def test_http_error(self) -> None:
+        await self.newChangeSource('defunkt', 'defunkt', token='1234')
         self._http.expect(
             method='get',
             ep='/repos/defunkt/defunkt/pulls',
             content_json=json.loads(git_json_not_found),
             code=404,
         )
-        yield self.startChangeSource()
-        yield self.changesource.poll()
+        await self.startChangeSource()
+        await self.changesource.poll()
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
-    @defer.inlineCallbacks
-    def test_baseURL(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource(
+    async def test_baseURL(self) -> None:
+        await self.newChangeSource(
             'defunkt',
             'defunkt',
             endpoint='https://my.other.endpoint',
@@ -387,8 +371,8 @@ class TestGitHubPullrequestPoller(
             ep='/repos/defunkt/defunkt/pulls/4242/files',
             content_json=json.loads(gitJsonPayloadFiles),
         )
-        yield self.startChangeSource()
-        yield self.changesource.poll()
+        await self.startChangeSource()
+        await self.changesource.poll()
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         change = self.master.data.updates.changesAdded[0]
@@ -407,23 +391,24 @@ class TestGitHubPullrequestPoller(
             "This is a pretty simple change that we need to pull into master.",
         )
 
-    @defer.inlineCallbacks
-    def test_PRfilter(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource(
-            'defunkt', 'defunkt', token='1234', pullrequest_filter=lambda pr: pr['number'] == 1337
+    async def test_PRfilter(self) -> None:
+        await self.newChangeSource(
+            'defunkt',
+            'defunkt',
+            token='1234',
+            pullrequest_filter=lambda pr: pr['number'] == 1337,
         )
         self._http.expect(
             method='get',
             ep='/repos/defunkt/defunkt/pulls',
             content_json=json.loads(gitJsonPayloadPullRequests),
         )
-        yield self.startChangeSource()
-        yield self.changesource.poll()
+        await self.startChangeSource()
+        await self.changesource.poll()
         self.assertEqual(len(self.master.data.updates.changesAdded), 0)
 
-    @defer.inlineCallbacks
-    def test_failCommitters(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource('defunkt', 'defunkt', token='1234')
+    async def test_failCommitters(self) -> None:
+        await self.newChangeSource('defunkt', 'defunkt', token='1234')
         self._http.expect(
             method='get',
             ep='/repos/defunkt/defunkt/pulls',
@@ -444,13 +429,12 @@ class TestGitHubPullrequestPoller(
             ep='/repos/defunkt/defunkt/pulls/4242/files',
             content_json=json.loads("[{}]"),
         )
-        yield self.startChangeSource()
+        await self.startChangeSource()
         with self.assertRaises(KeyError):
-            yield self.changesource.poll()
+            await self.changesource.poll()
 
-    @defer.inlineCallbacks
-    def test_failFiles(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource('defunkt', 'defunkt', token='1234')
+    async def test_failFiles(self) -> None:
+        await self.newChangeSource('defunkt', 'defunkt', token='1234')
         self._http.expect(
             method='get',
             ep='/repos/defunkt/defunkt/pulls',
@@ -471,20 +455,18 @@ class TestGitHubPullrequestPoller(
             ep='/repos/defunkt/defunkt/pulls/4242/files',
             content_json=json.loads("[{}]"),
         )
-        yield self.startChangeSource()
+        await self.startChangeSource()
         with self.assertRaises(KeyError):
-            yield self.changesource.poll()
+            await self.changesource.poll()
 
-    @defer.inlineCallbacks
-    def test_wrongRepoLink(self) -> InlineCallbacksType[None]:
+    async def test_wrongRepoLink(self) -> None:
         with self.assertRaises(ConfigErrors):
-            yield self.newChangeSource(
+            await self.newChangeSource(
                 'defunkt', 'defunkt', token='1234', repository_type='defunkt'
             )
 
-    @defer.inlineCallbacks
-    def test_magicLink(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource(
+    async def test_magicLink(self) -> None:
+        await self.newChangeSource(
             'defunkt',
             'defunkt',
             magic_link=True,
@@ -516,8 +498,8 @@ class TestGitHubPullrequestPoller(
             ep='/repos/defunkt/defunkt/pulls/4242/files',
             content_json=json.loads(gitJsonPayloadFiles),
         )
-        yield self.startChangeSource()
-        yield self.changesource.poll()
+        await self.startChangeSource()
+        await self.changesource.poll()
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         change = self.master.data.updates.changesAdded[0]
@@ -536,9 +518,8 @@ class TestGitHubPullrequestPoller(
             "This is a pretty simple change that we need to pull into master.",
         )
 
-    @defer.inlineCallbacks
-    def test_AuthormissingEmail(self) -> InlineCallbacksType[None]:
-        yield self.newChangeSource(
+    async def test_AuthormissingEmail(self) -> None:
+        await self.newChangeSource(
             'defunkt', 'defunkt', token='1234', github_property_whitelist=["github.*"]
         )
         self._http.expect(
@@ -566,8 +547,8 @@ class TestGitHubPullrequestPoller(
             ep='/repos/defunkt/defunkt/pulls/4242/files',
             content_json=json.loads(gitJsonPayloadFiles),
         )
-        yield self.startChangeSource()
-        yield self.changesource.poll()
+        await self.startChangeSource()
+        await self.changesource.poll()
 
         self.assertEqual(len(self.master.data.updates.changesAdded), 1)
         change = self.master.data.updates.changesAdded[0]

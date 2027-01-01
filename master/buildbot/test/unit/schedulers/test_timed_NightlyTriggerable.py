@@ -15,10 +15,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Any
 
-from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.process import properties
@@ -28,9 +26,6 @@ from buildbot.test.reactor import TestReactorMixin
 from buildbot.test.util import scheduler
 from buildbot.test.util.state import StateTestMixin
 
-if TYPE_CHECKING:
-    from buildbot.util.twisted import InlineCallbacksType
-
 
 class NightlyTriggerable(
     scheduler.SchedulerMixin, TestReactorMixin, StateTestMixin, unittest.TestCase
@@ -38,11 +33,10 @@ class NightlyTriggerable(
     SCHEDULERID = 327
     OBJECTID = 1327
 
-    @defer.inlineCallbacks
-    def makeScheduler(
+    async def makeScheduler(
         self, firstBuildDuration: int = 0, **kwargs: Any
-    ) -> InlineCallbacksType[timed.NightlyTriggerable]:
-        sched = yield self.attachScheduler(
+    ) -> timed.NightlyTriggerable:
+        sched = await self.attachScheduler(
             timed.NightlyTriggerable(**kwargs),
             self.OBJECTID,
             self.SCHEDULERID,
@@ -51,10 +45,9 @@ class NightlyTriggerable(
         )
         return sched
 
-    @defer.inlineCallbacks
-    def setUp(self) -> InlineCallbacksType[None]:  # type: ignore[override]
+    async def setUp(self) -> None:  # type: ignore[override]
         self.setup_test_reactor()
-        yield self.setUpScheduler()
+        await self.setUpScheduler()
 
     # utilities
 
@@ -92,46 +85,41 @@ class NightlyTriggerable(
 
     # tests
 
-    @defer.inlineCallbacks
-    def test_constructor_no_reason(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(name='test', builderNames=['test'])
-        yield sched.configureService()
+    async def test_constructor_no_reason(self) -> None:
+        sched = await self.makeScheduler(name='test', builderNames=['test'])
+        await sched.configureService()
         self.assertEqual(
             sched.reason, "The NightlyTriggerable scheduler named 'test' triggered this build"
         )
 
-    @defer.inlineCallbacks
-    def test_constructor_reason(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_constructor_reason(self) -> None:
+        sched = await self.makeScheduler(
             name='test', builderNames=['test'], reason="hourlytriggerable"
         )
-        yield sched.configureService()
+        await sched.configureService()
         self.assertEqual(sched.reason, "hourlytriggerable")
 
-    @defer.inlineCallbacks
-    def test_constructor_month(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(name='test', builderNames=['test'], month='1')
-        yield sched.configureService()
+    async def test_constructor_month(self) -> None:
+        sched = await self.makeScheduler(name='test', builderNames=['test'], month='1')
+        await sched.configureService()
         self.assertEqual(sched.month, "1")
 
-    @defer.inlineCallbacks
-    def test_timer_noBuilds(self) -> InlineCallbacksType[None]:
-        yield self.makeScheduler(name='test', builderNames=['test'], minute=[5])
-        yield self.master.startService()
+    async def test_timer_noBuilds(self) -> None:
+        await self.makeScheduler(name='test', builderNames=['test'], minute=[5])
+        await self.master.startService()
 
         self.reactor.advance(60 * 60)  # Run for 1h
 
         self.assertEqual(self.addBuildsetCalls, [])
 
-    @defer.inlineCallbacks
-    def test_timer_oneTrigger(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_timer_oneTrigger(self) -> None:
+        sched = await self.makeScheduler(
             name='test',
             builderNames=['test'],
             minute=[5],
             codebases={'cb': {'repository': 'annoying'}},
         )
-        yield self.master.startService()
+        await self.master.startService()
 
         sched.trigger(
             False,
@@ -161,16 +149,15 @@ class NightlyTriggerable(
             ]
         )
 
-    @defer.inlineCallbacks
-    def test_timer_twoTriggers(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_timer_twoTriggers(self) -> None:
+        sched = await self.makeScheduler(
             name='test',
             builderNames=['test'],
             minute=[5],
             codebases={'cb': {'repository': 'annoying'}},
         )
 
-        yield self.master.startService()
+        await self.master.startService()
 
         sched.trigger(
             False,
@@ -214,16 +201,15 @@ class NightlyTriggerable(
             ]
         )
 
-    @defer.inlineCallbacks
-    def test_timer_oneTrigger_then_noBuild(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_timer_oneTrigger_then_noBuild(self) -> None:
+        sched = await self.makeScheduler(
             name='test',
             builderNames=['test'],
             minute=[5],
             codebases={'cb': {'repository': 'annoying'}},
         )
 
-        yield self.master.startService()
+        await self.master.startService()
 
         sched.trigger(
             False,
@@ -258,16 +244,15 @@ class NightlyTriggerable(
         # no trigger, so the second did not build
         self.assertNoBuildsetAdded()
 
-    @defer.inlineCallbacks
-    def test_timer_oneTriggers_then_oneTrigger(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_timer_oneTriggers_then_oneTrigger(self) -> None:
+        sched = await self.makeScheduler(
             name='test',
             builderNames=['test'],
             minute=[5],
             codebases={'cb': {'repository': 'annoying'}},
         )
 
-        yield self.master.startService()
+        await self.master.startService()
 
         sched.trigger(
             False,
@@ -325,9 +310,8 @@ class NightlyTriggerable(
             ]
         )
 
-    @defer.inlineCallbacks
-    def test_savedTrigger(self) -> InlineCallbacksType[None]:
-        yield self.makeScheduler(
+    async def test_savedTrigger(self) -> None:
+        await self.makeScheduler(
             name='test',
             builderNames=['test'],
             minute=[5],
@@ -339,14 +323,14 @@ class NightlyTriggerable(
             '"branch": "br", "revision": "myrev"} ], {}, null, null ]'
         )
 
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Object(id=self.SCHEDULERID, name='test', class_name='NightlyTriggerable'),
             fakedb.ObjectState(
                 objectid=self.SCHEDULERID, name='lastTrigger', value_json=value_json
             ),
         ])
 
-        yield self.master.startService()
+        await self.master.startService()
 
         self.reactor.advance(60 * 60)  # Run for 1h
 
@@ -362,9 +346,8 @@ class NightlyTriggerable(
             ]
         )
 
-    @defer.inlineCallbacks
-    def test_savedTrigger_dict(self) -> InlineCallbacksType[None]:
-        yield self.makeScheduler(
+    async def test_savedTrigger_dict(self) -> None:
+        await self.makeScheduler(
             name='test',
             builderNames=['test'],
             minute=[5],
@@ -375,14 +358,14 @@ class NightlyTriggerable(
             '[ { "cb": {"codebase": "cb", "project": "p", "repository": "r", '
             '"branch": "br", "revision": "myrev"} }, {}, null, null ]'
         )
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Object(id=self.SCHEDULERID, name='test', class_name='NightlyTriggerable'),
             fakedb.ObjectState(
                 objectid=self.SCHEDULERID, name='lastTrigger', value_json=value_json
             ),
         ])
 
-        yield self.master.startService()
+        await self.master.startService()
 
         self.reactor.advance(60 * 60)  # Run for 1h
 
@@ -398,19 +381,18 @@ class NightlyTriggerable(
             ]
         )
 
-    @defer.inlineCallbacks
-    def test_saveTrigger(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_saveTrigger(self) -> None:
+        sched = await self.makeScheduler(
             name='test',
             builderNames=['test'],
             minute=[5],
             codebases={'cb': {'repository': 'annoying'}},
         )
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Object(id=self.SCHEDULERID, name='test', class_name='NightlyTriggerable'),
         ])
 
-        yield self.master.startService()
+        await self.master.startService()
 
         _, d = sched.trigger(
             False,
@@ -426,8 +408,8 @@ class NightlyTriggerable(
             set_props=None,
         )
 
-        yield d
-        yield self.assert_state(
+        await d
+        await self.assert_state(
             self.SCHEDULERID,
             lastTrigger=[
                 [
@@ -446,19 +428,18 @@ class NightlyTriggerable(
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_saveTrigger_noTrigger(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_saveTrigger_noTrigger(self) -> None:
+        sched = await self.makeScheduler(
             name='test',
             builderNames=['test'],
             minute=[5],
             codebases={'cb': {'repository': 'annoying'}},
         )
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Object(id=self.SCHEDULERID, name='test', class_name='NightlyTriggerable'),
         ])
 
-        yield self.master.startService()
+        await self.master.startService()
 
         _, d = sched.trigger(
             False,
@@ -476,22 +457,21 @@ class NightlyTriggerable(
 
         self.reactor.advance(60 * 60)  # Run for 1h
 
-        yield d
-        yield self.assert_state(self.SCHEDULERID, lastTrigger=None)
+        await d
+        await self.assert_state(self.SCHEDULERID, lastTrigger=None)
 
-    @defer.inlineCallbacks
-    def test_triggerProperties(self) -> InlineCallbacksType[None]:
-        sched = yield self.makeScheduler(
+    async def test_triggerProperties(self) -> None:
+        sched = await self.makeScheduler(
             name='test',
             builderNames=['test'],
             minute=[5],
             codebases={'cb': {'repository': 'annoying'}},
         )
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Object(id=self.SCHEDULERID, name='test', class_name='NightlyTriggerable'),
         ])
 
-        yield self.master.startService()
+        await self.master.startService()
 
         sched.trigger(
             False,
@@ -507,7 +487,7 @@ class NightlyTriggerable(
             properties.Properties(testprop='test'),
         )
 
-        yield self.assert_state(
+        await self.assert_state(
             self.SCHEDULERID,
             lastTrigger=[
                 [
@@ -541,9 +521,8 @@ class NightlyTriggerable(
             ],
         )
 
-    @defer.inlineCallbacks
-    def test_savedProperties(self) -> InlineCallbacksType[None]:
-        yield self.makeScheduler(
+    async def test_savedProperties(self) -> None:
+        await self.makeScheduler(
             name='test',
             builderNames=['test'],
             minute=[5],
@@ -555,14 +534,14 @@ class NightlyTriggerable(
             '"branch": "br", "revision": "myrev"} ], '
             '{"testprop": ["test", "TEST"]}, null, null ]'
         )
-        yield self.master.db.insert_test_data([
+        await self.master.db.insert_test_data([
             fakedb.Object(id=self.SCHEDULERID, name='test', class_name='NightlyTriggerable'),
             fakedb.ObjectState(
                 objectid=self.SCHEDULERID, name='lastTrigger', value_json=value_json
             ),
         ])
 
-        yield self.master.startService()
+        await self.master.startService()
 
         self.reactor.advance(60 * 60)  # Run for 1h
 
@@ -593,7 +572,7 @@ class NightlyTriggerable(
 
         await self.master.startService()
 
-        sourcestamp = {
+        sourcestamp: dict[str, str | int | bytes | None] = {
             "codebase": 'cb',
             "revision": 'myrev',
             "branch": 'br',
@@ -622,7 +601,7 @@ class NightlyTriggerable(
         )
         await self.master.startService()
 
-        sourcestamp = {
+        sourcestamp: dict[str, str | int | bytes | None] = {
             "codebase": 'cb',
             "revision": 'myrev',
             "branch": 'br',
@@ -688,7 +667,7 @@ class NightlyTriggerable(
         )
         await self.master.startService()
 
-        sourcestamp = {
+        sourcestamp: dict[str, str | int | bytes | None] = {
             "codebase": 'cb',
             "revision": 'myrev',
             "branch": 'br',
@@ -702,19 +681,18 @@ class NightlyTriggerable(
         self.assertBuildsetAdded(sourcestamps=[sourcestamp], priority=7)
         self.assertEqual(calls, [])
 
-    @defer.inlineCallbacks
-    def make_disabled_scheduler_and_reconfig(
+    async def make_disabled_scheduler_and_reconfig(
         self,
-    ) -> InlineCallbacksType[timed.NightlyTriggerable]:
-        sched = yield self.makeScheduler(
+    ) -> timed.NightlyTriggerable:
+        sched = await self.makeScheduler(
             name='test', builderNames=['test'], minute=[5], createAbsoluteSourceStamps=True
         )
-        yield self.master.startService()
+        await self.master.startService()
         self.assertTrue(sched.active)
-        yield sched._enabledCallback(None, {'enabled': False})
+        await sched._enabledCallback(None, {'enabled': False})  # type: ignore[arg-type]
         self.assertIsNone(sched._change_consumer)
 
-        yield sched.reconfigServiceWithSibling(
+        await sched.reconfigServiceWithSibling(
             timed.NightlyTriggerable(
                 name='test', builderNames=['test'], minute=[6], createAbsoluteSourceStamps=True
             )
@@ -722,22 +700,19 @@ class NightlyTriggerable(
         self.assertEqual(sched.enabled, False)
         return sched
 
-    @defer.inlineCallbacks
-    def test_disabled_reconfig_does_not_consume_changes(self) -> InlineCallbacksType[None]:
-        sched = yield self.make_disabled_scheduler_and_reconfig()
+    async def test_disabled_reconfig_does_not_consume_changes(self) -> None:
+        sched = await self.make_disabled_scheduler_and_reconfig()
         self.assertIsNone(sched._change_consumer)
 
-    @defer.inlineCallbacks
-    def test_disabled_reconfig_does_not_build(self) -> InlineCallbacksType[None]:
-        sched = yield self.make_disabled_scheduler_and_reconfig()
+    async def test_disabled_reconfig_does_not_build(self) -> None:
+        sched = await self.make_disabled_scheduler_and_reconfig()
         sched.trigger(False, [{"codebase": '', "revision": 'myrev'}], set_props=None)
         self.reactor.advance(60 * 60)
         self.assertNoBuildsetAdded()
         self.assertIsNone(sched.actuateAtTimer)
 
-    @defer.inlineCallbacks
-    def test_disabled_reconfig_then_enable(self) -> InlineCallbacksType[None]:
-        sched = yield self.make_disabled_scheduler_and_reconfig()
-        yield sched._enabledCallback(None, {'enabled': True})
+    async def test_disabled_reconfig_then_enable(self) -> None:
+        sched = await self.make_disabled_scheduler_and_reconfig()
+        await sched._enabledCallback(None, {'enabled': True})  # type: ignore[arg-type]
         self.assertIsNotNone(sched._change_consumer)
-        yield sched.deactivate()
+        await sched.deactivate()
