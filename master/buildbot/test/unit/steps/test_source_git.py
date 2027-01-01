@@ -70,6 +70,7 @@ class TestGit(
             .stdout('git version 2.45.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clone', repourl, '.', '--progress']).exit(
                 0
@@ -106,7 +107,7 @@ class TestGit(
             .stdout('git version 2.45.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=['git', '--no-lazy-fetch', 'cat-file', '-e', self.SHA256_REV],
@@ -151,6 +152,7 @@ class TestGit(
             .stdout('git version 2.26.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -183,6 +185,7 @@ class TestGit(
             .stdout('git version 2.34.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -215,6 +218,7 @@ class TestGit(
             .stdout('git version 2.35.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -305,7 +309,7 @@ class TestGit(
             .stdout('git version 2.35.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -368,7 +372,7 @@ class TestGit(
             .stdout('git version 2.35.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -410,7 +414,7 @@ class TestGit(
             .stdout('git version 2.35.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -461,7 +465,7 @@ class TestGit(
                 workdir=ssh_workdir,
                 mode=0o400,
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -515,6 +519,7 @@ class TestGit(
             .stdout('git version 2.27.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -549,7 +554,7 @@ class TestGit(
             .stdout('git version 2.26.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -585,7 +590,7 @@ class TestGit(
             .stdout('git version 2.27.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -648,7 +653,7 @@ class TestGit(
             .stdout('git version 2.27.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=['git', 'config', '--get', 'remote.upstream.promisor'],
@@ -698,7 +703,7 @@ class TestGit(
             .stdout('git version 2.27.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=['git', 'config', '--get', 'remote.origin.promisor'],
@@ -765,7 +770,7 @@ class TestGit(
             .stdout('git version 2.27.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=['git', 'config', '--get', 'remote.origin.promisor'],
@@ -824,6 +829,7 @@ class TestGit(
             .stdout('git version 2.27.0')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -887,7 +893,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -925,7 +931,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(1),
         )
         self.expect_outcome(result=FAILURE)
@@ -946,7 +952,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(1),
             ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
             ExpectShell(
@@ -987,7 +993,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1038,7 +1044,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1089,7 +1095,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1142,7 +1148,7 @@ class TestGit(
                 workdir=ssh_workdir,
                 mode=0o400,
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1201,7 +1207,7 @@ class TestGit(
                 workdir=ssh_workdir,
                 mode=0o400,
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1273,7 +1279,7 @@ class TestGit(
             )
             .download_string(read.append)
             .exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1353,7 +1359,7 @@ class TestGit(
                 workdir=ssh_workdir,
                 mode=0o400,
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1425,7 +1431,7 @@ class TestGit(
                 workdir=ssh_workdir,
                 mode=0o400,
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1508,7 +1514,7 @@ class TestGit(
             )
             .download_string(read.append)
             .exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1593,7 +1599,7 @@ class TestGit(
                 workdir=ssh_workdir,
                 mode=0o700,
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1667,7 +1673,7 @@ class TestGit(
                 workdir=ssh_workdir,
                 mode=0o400,
             ).exit(0),
-            ExpectListdir(dir=workdir).files(['.git']).exit(0),
+            ExpectStat(file=f'{workdir}/.git', log_environ=True).exit(0),
             ExpectShell(workdir=workdir, command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir=workdir,
@@ -1710,7 +1716,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file=r'wkdir\.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file=r'wkdir\.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1764,7 +1770,7 @@ class TestGit(
                 workdir=ssh_workdir,
                 mode=0o400,
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file=r'wkdir\.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1824,7 +1830,7 @@ class TestGit(
                 workdir=ssh_workdir,
                 mode=0o400,
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file=r'wkdir\.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1892,7 +1898,7 @@ class TestGit(
                 workdir=ssh_workdir,
                 mode=0o700,
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file=r'wkdir\.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -1936,7 +1942,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir', timeout=1, command=['git', 'clean', '-f', '-f', '-d']
             ).exit(0),
@@ -1981,7 +1987,7 @@ class TestGit(
             ExpectShell(
                 workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x'], log_environ=True
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2039,7 +2045,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -2101,7 +2107,7 @@ class TestGit(
             ExpectShell(
                 workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x'], log_environ=True
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2161,7 +2167,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2217,7 +2223,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2257,7 +2263,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2297,6 +2303,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files(['file1', 'file2']).exit(0),
             ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
             ExpectShell(
@@ -2332,7 +2339,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2365,6 +2372,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2397,6 +2405,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2431,6 +2440,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2466,6 +2476,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2501,7 +2512,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2551,7 +2562,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2883,7 +2894,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -2916,7 +2927,7 @@ class TestGit(
             .stdout('git version 1.7.5.1')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -2951,6 +2962,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -2996,7 +3008,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -3034,7 +3046,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=['git', 'fetch', '-f', '--progress', '--', repourl, branch],
@@ -3072,7 +3084,7 @@ class TestGit(
                 workdir=ssh_workdir,
                 mode=0o400,
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -3121,7 +3133,8 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -3159,7 +3172,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -3195,7 +3208,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x']).exit(
                 1
             ),  # clean fails -> clobber
@@ -3230,7 +3243,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'cat-file', '-e', 'abcdef01']).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'checkout', '-f', 'abcdef01']).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
@@ -3253,7 +3266,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'cat-file', '-e', 'abcdef01']).exit(1),
             ExpectShell(
                 workdir='wkdir',
@@ -3306,7 +3319,7 @@ class TestGit(
             .stdout(f'git version {version}')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=['git', 'config', '--get', 'remote.origin.promisor'],
@@ -3366,7 +3379,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -3414,7 +3427,7 @@ class TestGit(
             .stdout('git version 1.7.6')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -3465,7 +3478,7 @@ class TestGit(
             .stdout('git version 1.7.8')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -3638,7 +3651,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -3690,7 +3703,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -3742,7 +3755,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -3802,7 +3815,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -3852,7 +3865,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -3902,7 +3915,7 @@ class TestGit(
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
             ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200),
-            ExpectListdir(dir='source').files(['.git']).exit(0),
+            ExpectStat(file='source/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='source',
                 command=[
@@ -3956,7 +3969,7 @@ class TestGit(
                 mode=0o400,
             ).exit(0),
             ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200),
-            ExpectListdir(dir='source').files(['.git']).exit(0),
+            ExpectStat(file='source/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='source',
                 command=[
@@ -4007,6 +4020,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -4027,6 +4041,62 @@ class TestGit(
             'got_revision', 'f6ad368298bd941e934a41f3babc827b2aa95a1d', self.sourceName
         )
         return self.run_step()
+
+    async def test_mode_incremental_non_empty_workdir(self) -> None:
+        self.setup_step(
+            self.stepClass(repourl='http://github.com/buildbot/buildbot.git', mode='incremental')
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['file']).exit(0),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        await self.run_step()
+
+    async def test_mode_incremental_unreachable_git_dir_keeps_workdir(self) -> None:
+        self.setup_step(
+            self.stepClass(repourl='http://github.com/buildbot/buildbot.git', mode='incremental')
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
+            ExpectListdir(dir='wkdir').files(['.git', 'file']).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'fetch',
+                    '-f',
+                    '--progress',
+                    '--',
+                    'http://github.com/buildbot/buildbot.git',
+                    'HEAD',
+                ],
+            ).exit(128),
+        )
+        self.expect_outcome(result=FAILURE)
+        await self.run_step()
 
     def test_mode_incremental_no_existing_repo_oldworker(self) -> defer.Deferred[None]:
         self.setup_step(
@@ -4267,6 +4337,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -4303,6 +4374,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -4361,6 +4433,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').files().exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -4402,7 +4475,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -4438,7 +4511,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=['git', 'clean', '-f', '-f', '-d', '-x'],
@@ -4481,7 +4554,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=False).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=False).exit(0),
             ExpectShell(
                 workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x'], log_environ=False
             ).exit(0),
@@ -4520,6 +4593,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(1),
             ExpectListdir(dir='wkdir').exit(1),
             ExpectShell(
                 workdir='wkdir',
@@ -4558,7 +4632,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -4607,7 +4681,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='wkdir',
                 command=[
@@ -4876,7 +4950,7 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=[*prefix, 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -4988,7 +5062,7 @@ class TestGit(
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
             ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200),
-            ExpectListdir(dir='source').files(['.git']).exit(0),
+            ExpectStat(file='source/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='source',
                 command=[
@@ -5033,7 +5107,7 @@ class TestGit(
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
             ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200),
-            ExpectListdir(dir='source').files(['.git']).exit(0),
+            ExpectStat(file='source/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='source',
                 command=[
@@ -5067,7 +5141,7 @@ class TestGit(
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
             ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200),
-            ExpectListdir(dir='source').files(['.git']).exit(0),
+            ExpectStat(file='source/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='source',
                 command=[
@@ -5113,7 +5187,7 @@ class TestGit(
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
             ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200),
-            ExpectListdir(dir='source').files(['.git']).exit(0),
+            ExpectStat(file='source/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='source',
                 command=[
@@ -5170,7 +5244,7 @@ class TestGit(
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
             ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200),
-            ExpectListdir(dir='source').files(['.git']).exit(0),
+            ExpectStat(file='source/.git', log_environ=True).exit(0),
             ExpectShell(
                 workdir='source',
                 command=[
@@ -5265,7 +5339,7 @@ class TestGit(
                     "url=https://example.com/test/test.git\nusername=username\npassword=token\n"
                 ),
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -5340,7 +5414,7 @@ class TestGit(
                     "url=https://example.com/test/test.git\nusername=username\npassword=token\n"
                 ),
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',
@@ -5435,7 +5509,7 @@ class TestGit(
                     "password=token\n"
                 ),
             ).exit(0),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             ExpectShell(
                 workdir='wkdir',

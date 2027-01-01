@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Literal
 from typing import cast
 
 from twisted.internet import defer
@@ -763,31 +764,29 @@ class Git(Source, GitStepMixin):
         res = yield self._dovccmd(['apply', '--index', '-p', str(patch[0])], initialStdin=patch[1])
         return res
 
-    @defer.inlineCallbacks
-    def _sourcedirIsUpdatable(self) -> InlineCallbacksType[str]:
+    async def _sourcedirIsUpdatable(self) -> Literal['update', 'clone', 'clobber']:
+        assert self.build is not None
+        assert self.build.path_cls is not None
+        git_path = self.build.path_cls(self.workdir) / '.git'
+        updatable = await self.pathExists(str(git_path))
+        if updatable:
+            return "update"
+
         if self.workerVersionIsOlderThan('listdir', '2.16'):
-            git_path = self.build.path_module.join(self.workdir, '.git')  # type: ignore[union-attr]
-            exists = yield self.pathExists(git_path)
-
-            if exists:
-                return "update"
-
             return "clone"
 
         cmd = remotecommand.RemoteCommand('listdir', {'dir': self.workdir})
         cmd.useLog(self.stdio_log, False)
-        yield self.runCommand(cmd)
+        await self.runCommand(cmd)
 
-        if 'files' not in cmd.updates:
-            # no files - directory doesn't exist
-            return "clone"
-        files = cmd.updates['files'][0]
+        # there is no 'files' update when the directory does not exist
+        files = cmd.updates.get('files', [[]])[0]
+        # stat also fails on a .git that exists but is not reachable
         if '.git' in files:
             return "update"
-        elif files:
+        if files:
             return "clobber"
-        else:
-            return "clone"
+        return "clone"
 
 
 class GitPush(buildstep.BuildStep, GitStepMixin, CompositeStepMixin):

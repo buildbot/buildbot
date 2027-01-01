@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING
 
 from buildbot.process.results import SUCCESS
 from buildbot.steps.source import github
-from buildbot.test.steps import ExpectListdir
 from buildbot.test.steps import ExpectShell
 from buildbot.test.steps import ExpectStat
 from buildbot.test.unit.steps import test_source_git
@@ -45,7 +44,7 @@ class TestGitHub(test_source_git.TestGit):
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             # here we always ignore revision, and fetch the merge branch
             ExpectShell(
@@ -85,7 +84,7 @@ class TestGitHub(test_source_git.TestGit):
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectListdir(dir='wkdir').files(['.git']).exit(0),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
             ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d']).exit(0),
             # in the case of the head, we try to find if the head is already present
             # and reset to that without fetching
