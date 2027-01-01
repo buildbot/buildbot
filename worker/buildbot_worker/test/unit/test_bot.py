@@ -14,9 +14,11 @@
 # Copyright Buildbot Team Members
 from __future__ import annotations
 
+import gc
 import multiprocessing
 import os
 import shutil
+import weakref
 from typing import TYPE_CHECKING
 from typing import cast
 
@@ -209,6 +211,39 @@ class FakeStep:
         self.finished_d.callback(None)
 
 
+class FakeMasterFile:
+    "A fake for the master-side objects that file transfers read from and write to."
+
+    def remote_read(self, length: int) -> bytes:
+        return b''
+
+    def remote_write(self, data: bytes) -> None:
+        pass
+
+    def remote_unpack(self) -> None:
+        pass
+
+    def remote_close(self) -> None:
+        pass
+
+
+class FakeRemoteCommand(FakeRemote):
+    """
+    A fake remote command that records its disconnect callbacks. The connection keeps a real
+    RemoteReference alive until they are removed.
+    """
+
+    def __init__(self, original: object, disconnect_callbacks: list[Any]) -> None:
+        super().__init__(original)
+        self.disconnect_callbacks = disconnect_callbacks
+
+    def notifyOnDisconnect(self, what: Any) -> None:
+        self.disconnect_callbacks.append(what)
+
+    def dontNotifyOnDisconnect(self, what: Any) -> None:
+        self.disconnect_callbacks.remove(what)
+
+
 class FakeBot(pb.BotPbLike):
     WorkerForBuilder = pb.WorkerForBuilderPbLike
 
@@ -289,6 +324,120 @@ class TestWorkerForBuilder(command.CommandTestMixin, unittest.TestCase):
                 ['complete', None],
             ],
         )
+
+    def disable_gc(self) -> None:
+        # The master keeps an object for as long as the worker has a reference to it, so the
+        # references must go away without the help of the garbage collector.
+        gc.collect()
+        if gc.isenabled():
+            gc.disable()
+            self.addCleanup(gc.enable)
+
+    @async_to_deferred
+    async def check_references_released(
+        self, command: str, args: dict[str, Any], remote_arg: str | None = None
+    ) -> None:
+        self.disable_gc()
+
+        st = FakeStep()
+        disconnect_callbacks: list[Any] = []
+        command_ref = FakeRemoteCommand(st, disconnect_callbacks)
+        refs: list[weakref.ref[FakeRemote]] = [weakref.ref(command_ref)]
+        if remote_arg is not None:
+            master_file = FakeRemote(FakeMasterFile())
+            refs.append(weakref.ref(master_file))
+            args[remote_arg] = master_file
+            del master_file
+
+        d = self.wfb.callRemote("startCommand", command_ref, "13", command, args)
+        del command_ref, args
+        await d
+        await st.wait_for_finish()
+        # let the callbacks that finish the command return
+        await task.deferLater(cast("IReactorTime", reactor), 0, lambda: None)
+
+        self.assertEqual(st.actions[-1], ['complete', None])
+        self.assertEqual(disconnect_callbacks, [])
+        self.assertEqual([ref() for ref in refs], [None] * len(refs))
+
+    def test_references_released_shell(self) -> defer.Deferred[None]:
+        self.patch_runprocess(
+            Expect(['echo', 'hello'], os.path.join(self.basedir, 'wfb', 'workdir'))
+            .update('rc', 0)
+            .exit(0)
+        )
+        return self.check_references_released(
+            "shell", {"command": ['echo', 'hello'], "workdir": 'workdir'}
+        )
+
+    def test_references_released_upload_file(self) -> defer.Deferred[None]:
+        os.makedirs(os.path.join(self.basedir, 'wfb'), exist_ok=True)
+        with open(os.path.join(self.basedir, 'wfb', 'data'), 'w') as f:
+            f.write('data')
+        return self.check_references_released(
+            "uploadFile",
+            {"workdir": '.', "workersrc": 'data', "maxsize": None, "blocksize": 64},
+            remote_arg='writer',
+        )
+
+    def test_references_released_upload_directory(self) -> defer.Deferred[None]:
+        os.makedirs(os.path.join(self.basedir, 'wfb', 'dir'))
+        return self.check_references_released(
+            "uploadDirectory",
+            {
+                "workdir": '.',
+                "workersrc": 'dir',
+                "maxsize": None,
+                "blocksize": 64,
+                "compress": None,
+            },
+            remote_arg='writer',
+        )
+
+    def test_references_released_download_file(self) -> defer.Deferred[None]:
+        return self.check_references_released(
+            "downloadFile",
+            {
+                "workdir": '.',
+                "workerdest": 'data',
+                "maxsize": None,
+                "blocksize": 64,
+                "mode": None,
+            },
+            remote_arg='reader',
+        )
+
+    @async_to_deferred
+    async def test_references_released_builder_removed(self) -> None:
+        self.patch_runprocess(
+            Expect(['sleep', '10'], os.path.join(self.basedir, 'wfb', 'workdir'))
+            .update('header', 'headers\n')
+            .update('wait', True)
+        )
+
+        self.disable_gc()
+
+        st = FakeStep()
+        disconnect_callbacks: list[Any] = []
+        command_ref = FakeRemoteCommand(st, disconnect_callbacks)
+        ref = weakref.ref(command_ref)
+        await self.wfb.callRemote(
+            "startCommand",
+            command_ref,
+            "13",
+            "shell",
+            {"command": ['sleep', '10'], "workdir": 'workdir'},
+        )
+        del command_ref
+        self.assertEqual(len(disconnect_callbacks), 1)
+
+        # this is what the bot does when the master removes the builder
+        await defer.maybeDeferred(self.bot.builders['wfb'].disownServiceParent)
+        await task.deferLater(cast("IReactorTime", reactor), 0, lambda: None)
+
+        self.assertEqual(disconnect_callbacks, [])
+        self.assertIsNone(ref())
+        self.assertEqual(st.actions, [['update', [[{'header': 'headers\n'}, 0]]]])
 
     @async_to_deferred
     async def test_startCommand_interruptCommand(self) -> None:
