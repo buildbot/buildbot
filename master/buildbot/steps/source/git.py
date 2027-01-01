@@ -299,9 +299,9 @@ class Git(Source, GitStepMixin):
                 await self.clobber()
                 return
 
-        res = await self._fetch()
+        res = await self._fetch_and_checkout()
         if res != RC_SUCCESS and self.retryFetch:
-            res = await self._fetch()
+            res = await self._fetch_and_checkout()
         if res != RC_SUCCESS:
             if self.stopped or not self.clobberOnFailure:
                 raise buildstep.BuildStepFailed()
@@ -491,14 +491,10 @@ class Git(Source, GitStepMixin):
             options.append('--progress')
         return options
 
-    @defer.inlineCallbacks
-    def _fetch(self) -> InlineCallbacksType[int]:
-        """Fetch and check out the revision; the caller handles a non-zero return code."""
-        res = yield self._ensurePartialCloneConfig()
-        if res != RC_SUCCESS:
+    async def _fetch(self) -> int | None:
+        """Fetch the revision, or the tip of the branch as FETCH_HEAD."""
+        if (res := await self._ensurePartialCloneConfig()) != RC_SUCCESS:
             return res
-
-        fetch_required = True
 
         # If the revision already exists in the repo, we don't need to fetch. However, if tags
         # were requested, then fetch still needs to be performed for the tags.
@@ -511,55 +507,54 @@ class Git(Source, GitStepMixin):
             elif self.supportsFilters:
                 # Older Git has no --no-lazy-fetch, so make the lazy fetch fail instead.
                 command = [*DISALLOW_TRANSPORTS_CONFIG, *command]
-            rc = yield self._dovccmd(command, abandonOnFailure=False)
-            if rc == RC_SUCCESS:
-                fetch_required = False
+            if await self._dovccmd(command, abandonOnFailure=False) == RC_SUCCESS:
+                return RC_SUCCESS
 
-        if fetch_required:
-            command = ['fetch', '-f']
-            if self.tags:
-                command.append("--tags")
-            command += self._download_options()
-            # '--' keeps a repository or branch that starts with '-' from being parsed as an
-            # option such as --upload-pack, which would run a command on the worker.
-            command += ['--', self.repourl, self.branch]
-            res = yield self._dovccmd(command, abandonOnFailure=False)
-            if res != RC_SUCCESS:
-                return res
+        command = ['fetch', '-f']
+        if self.tags:
+            command.append("--tags")
+        command += self._download_options()
+        # '--' keeps a repository or branch that starts with '-' from being parsed as an
+        # option such as --upload-pack, which would run a command on the worker.
+        command += ['--', self.repourl, self.branch]
+        return await self._dovccmd(command, abandonOnFailure=False)
 
-        res = yield self._sparse_checkout()
-        if res != RC_SUCCESS:
-            return res
+    async def _checkout(self, revision: str) -> int | None:
+        """Check out ``revision`` as the local branch."""
+        if (
+            rc := await self._dovccmd(
+                ['checkout', '-f', revision],
+                abandonOnFailure=False,
+            )
+        ) != RC_SUCCESS:
+            return rc
 
-        if self.revision:
-            rev = self.revision
-        else:
-            rev = 'FETCH_HEAD'
-        command = ['checkout', '-f', rev]
-        res = yield self._dovccmd(command, abandonOnFailure=False)
-
-        # Rename the branch if needed.
-        if res == RC_SUCCESS and self.branch != 'HEAD':
+        if self.branch != 'HEAD':
             # Ignore errors
-            yield self._dovccmd(['checkout', '-B', self.branch], abandonOnFailure=False)
+            await self._dovccmd(['checkout', '-B', self.branch], abandonOnFailure=False)
 
-        return res
+        return RC_SUCCESS
 
-    @defer.inlineCallbacks
-    def _clone(self) -> InlineCallbacksType[None]:
+    async def _fetch_and_checkout(self) -> int | None:
+        if (rc := await self._fetch()) != RC_SUCCESS:
+            return rc
+        if (rc := await self._sparse_checkout()) != RC_SUCCESS:
+            return rc
+        return await self._checkout(self.revision or 'FETCH_HEAD')
+
+    def _clone_selects_branch(self) -> bool:
+        """Whether git clone can check out the branch, without a fetch after it"""
+        if self.branch == 'HEAD':
+            return True
+        return self.supportsBranch and not self.branch.startswith('refs/')
+
+    async def _clone(self) -> None:
+        """Clone according to ``retry``, then fetch the branch if the clone cannot select it."""
         command = ['clone']
-        switchToBranch = self.branch != 'HEAD'
-        use_sparse = self._should_sparse_checkout()
-        no_checkout = use_sparse
-        if self.supportsBranch and self.branch != 'HEAD':
-            if self.branch.startswith('refs/'):
-                # we can't choose this branch from 'git clone' directly; we
-                # must do so after the clone
-                no_checkout = True
-            else:
-                switchToBranch = False
-                command += ['--branch', self.branch]
-        if no_checkout:
+        clone_selects_branch = self._clone_selects_branch()
+        if clone_selects_branch and self.branch != 'HEAD':
+            command += ['--branch', self.branch]
+        if self._should_sparse_checkout() or self.branch.startswith('refs/'):
             command += ['--no-checkout']
         if self.reference:
             command += ['--reference', self.reference]
@@ -567,33 +562,36 @@ class Git(Source, GitStepMixin):
             command += ['--origin', self.origin]
         command += [self.repourl, '.', *self._download_options()]
 
-        yield self._retry_checkout(
-            lambda: self._dovccmd(command, abandonOnFailure=False), self._doClobber
+        await self._retry_checkout(
+            lambda: self._dovccmd(command, abandonOnFailure=False),
+            self._doClobber,
         )
 
-        if switchToBranch:
-            res = yield self._fetch()
-            if res != RC_SUCCESS:
+        if not clone_selects_branch:
+            if await self._fetch() != RC_SUCCESS:
                 raise buildstep.BuildStepFailed()
-        elif use_sparse:
-            # Clone used --no-checkout; configure sparse paths then materialize HEAD.
-            res = yield self._sparse_checkout()
-            if res != RC_SUCCESS:
-                raise buildstep.BuildStepFailed()
-            rev = self.revision or 'HEAD'
-            yield self._dovccmd(['checkout', '-f', rev])
-            if self.branch != 'HEAD':
-                yield self._dovccmd(['checkout', '-B', self.branch], abandonOnFailure=False)
 
-    @defer.inlineCallbacks
-    def _fullClone(self) -> InlineCallbacksType[None]:
+    async def _fullClone(self) -> None:
         """Clone, then check out the revision and the submodules."""
-        yield self._clone()
-        # Skip when sparse checkout already checked out the revision in _clone.
-        if self.revision and not self._should_sparse_checkout():
-            yield self._dovccmd(['checkout', '-f', self.revision])
+        await self._clone()
+        use_sparse = self._should_sparse_checkout()
+        if use_sparse:
+            if await self._sparse_checkout() != RC_SUCCESS:
+                raise buildstep.BuildStepFailed()
+
+        res: int | None = RC_SUCCESS
+        if not self._clone_selects_branch():
+            res = await self._checkout(self.revision or 'FETCH_HEAD')
+        # otherwise the clone has already checked out the tip of the branch
+        elif use_sparse:
+            res = await self._checkout(self.revision or 'HEAD')
+        elif self.revision:
+            res = await self._dovccmd(['checkout', '-f', self.revision], abandonOnFailure=False)
+        if res != RC_SUCCESS:
+            raise buildstep.BuildStepFailed()
+
         if self.submodules:
-            yield self._updateSubmodule()
+            await self._updateSubmodule()
 
     @defer.inlineCallbacks
     def _doClobber(self) -> InlineCallbacksType[None]:
