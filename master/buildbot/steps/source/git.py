@@ -322,20 +322,12 @@ class Git(Source, GitStepMixin):
         updated = yield self._fetchOrFallback()
         if not updated:
             return
-        rc = yield self._syncSubmodule()
-        if rc != RC_SUCCESS:
-            raise buildstep.BuildStepFailed
-        rc = yield self._updateSubmodule()
-        if rc != RC_SUCCESS:
-            raise buildstep.BuildStepFailed
-        rc = yield self._cleanSubmodule()
-        if rc != RC_SUCCESS:
-            raise buildstep.BuildStepFailed
+        yield self._syncSubmodule()
+        yield self._updateSubmodule()
+        yield self._cleanSubmodule()
 
         if self.submodules:
-            rc = yield self._dovccmd(clean_command)
-            if rc != RC_SUCCESS:
-                raise buildstep.BuildStepFailed
+            yield self._dovccmd(clean_command)
 
     @defer.inlineCallbacks
     def clobber(self) -> InlineCallbacksType[None]:
