@@ -16,10 +16,15 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from twisted.internet import defer
 from twisted.trial import unittest
 
 from buildbot.data import forceschedulers
+from buildbot.schedulers.forcesched import ChoiceStringParameter
 from buildbot.schedulers.forcesched import ForceScheduler
+from buildbot.schedulers.forcesched import NestedParameter
 from buildbot.test import fakedb
 from buildbot.test.util import endpoint
 
@@ -230,3 +235,93 @@ class ForceSchedulersEndpoint(endpoint.EndpointMixin, unittest.TestCase):
     async def test_get_existing(self) -> None:
         res = await self.callGet(('forceschedulers',))
         self.assertEqual(res, [expected_default])
+
+
+class DynamicChoices(ChoiceStringParameter):
+    async def getChoices(self, master: Any, scheduler: Any, buildername: str | None) -> set[str]:
+        builders = await master.data.get(('builders',))
+        return {f'{b["name"]} for {scheduler.name} of {buildername}' for b in builders}
+
+
+class BrokenChoices(ChoiceStringParameter):
+    result: Any = None
+
+    def getChoices(self, master: Any, scheduler: Any, buildername: str | None) -> Any:
+        return self.result()
+
+
+class ForceSchedulersDynamicChoices(endpoint.EndpointMixin, unittest.TestCase):
+    endpointClass = forceschedulers.ForceSchedulersEndpoint
+    resourceTypeClass = forceschedulers.ForceScheduler
+
+    async def setUp(self) -> None:  # type: ignore[override]
+        await self.setUpEndpoint()
+
+    async def set_up_scheduler(self, *properties: Any, builderNames: list[str]) -> None:
+        sched = ForceScheduler(name="force", builderNames=builderNames, properties=list(properties))
+        self.master.allSchedulers = lambda: [sched]  # type: ignore[attr-defined]
+        await sched.setServiceParent(self.master)
+        await self.master.db.insert_test_data([
+            fakedb.Master(id=fakedb.FakeDBConnector.MASTER_ID),
+            fakedb.Builder(id=1, name="builder"),
+        ])
+        await self.master.startService()
+
+    async def get_fields(self, *path: Any) -> list[dict[str, Any]]:
+        res = await self.callGet((*path, 'forceschedulers'))
+        for sched in res:
+            self.validateData(sched)
+        return res[0]['all_fields'][2:]
+
+    async def test_choices_of_builder(self) -> None:
+        await self.set_up_scheduler(
+            DynamicChoices(name='top'),
+            NestedParameter(name='group', fields=[DynamicChoices(name='nested')]),
+            builderNames=["builder", "other"],
+        )
+        for path, buildername in [(('builders', 1), 'builder'), ((), None)]:
+            top, group = await self.get_fields(*path)
+            choices = [f'builder for force of {buildername}']
+            self.assertEqual(top['choices'], choices)
+            self.assertEqual(group['fields'][0]['choices'], choices)
+            self.assertEqual(group['fields'][0]['fullName'], 'group_nested')
+
+    async def test_choices_of_only_builder(self) -> None:
+        class GeneratedChoices(ChoiceStringParameter):
+            def getChoices(self, master: Any, scheduler: Any, buildername: str | None) -> Any:
+                yield buildername
+
+        await self.set_up_scheduler(GeneratedChoices(name='p'), builderNames=["builder"])
+        (field,) = await self.get_fields()
+        self.assertEqual(field['choices'], ['builder'])
+
+    async def test_choices_set_by_getSpec(self) -> None:
+        class SpecChoices(ChoiceStringParameter):
+            def getSpec(self) -> dict[str, Any]:
+                self.choices = ['computed']
+                return super().getSpec()
+
+        param = SpecChoices(name='p')
+        await self.set_up_scheduler(param, builderNames=["builder"])
+        await self.get_fields('builders', 1)
+        self.assertEqual(param.getFromKwargs({'p': ['computed']}), 'computed')
+
+    async def test_broken_choices(self) -> None:
+        def fail_sync() -> None:
+            raise RuntimeError('sync')
+
+        await self.set_up_scheduler(
+            *[
+                BrokenChoices(name=name, choices=['static'], result=result)
+                for name, result in [
+                    ('sync', fail_sync),
+                    ('async', lambda: defer.fail(RuntimeError('async'))),
+                    ('none', lambda: None),
+                ]
+            ],
+            builderNames=["builder"],
+        )
+        fields = await self.get_fields('builders', 1)
+        self.assertEqual([field['choices'] for field in fields], [['static']] * 3)
+        self.assertEqual(len(self.flushLoggedErrors(RuntimeError)), 2)
+        self.assertEqual(len(self.flushLoggedErrors(TypeError)), 1)

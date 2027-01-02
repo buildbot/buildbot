@@ -32,8 +32,11 @@ if TYPE_CHECKING:
     from buildbot.util.twisted import InlineCallbacksType
 
 
-def forceScheduler2Data(sched: forcesched.ForceScheduler) -> dict[str, Any]:
-    ret = {
+@defer.inlineCallbacks
+def forceScheduler2Data(
+    sched: forcesched.ForceScheduler, buildername: str | None = None
+) -> InlineCallbacksType[dict[str, Any]]:
+    ret: dict[str, Any] = {
         "all_fields": [],
         "name": str(sched.name),
         "button_name": str(sched.buttonName),
@@ -41,7 +44,11 @@ def forceScheduler2Data(sched: forcesched.ForceScheduler) -> dict[str, Any]:
         "builder_names": [str(name) for name in cast(list[str], sched.builderNames)],
         "enabled": sched.enabled,
     }
-    ret["all_fields"] = [field.getSpec() for field in sched.all_fields]
+    if buildername is None and len(ret["builder_names"]) == 1:
+        buildername = ret["builder_names"][0]
+    for field in sched.all_fields:
+        field = yield field.forBuilder(sched.master, sched, buildername)
+        ret["all_fields"].append(field.getSpec())
     return ret
 
 
@@ -66,7 +73,7 @@ class ForceSchedulerEndpoint(base.Endpoint):
     ) -> InlineCallbacksType[dict[str, Any] | None]:
         sched = yield self.findForceScheduler(kwargs['schedulername'])
         if sched is not None:
-            return forceScheduler2Data(sched)
+            return (yield forceScheduler2Data(sched))
         return None
 
     @defer.inlineCallbacks
@@ -104,7 +111,7 @@ class ForceSchedulersEndpoint(base.Endpoint):
             if isinstance(sched, forcesched.ForceScheduler):
                 if builderid is not None and bdict.name not in cast(list[str], sched.builderNames):  # type: ignore[union-attr]
                     continue
-                ret.append(forceScheduler2Data(sched))
+                ret.append((yield forceScheduler2Data(sched, bdict.name if bdict else None)))
         return ret
 
 
