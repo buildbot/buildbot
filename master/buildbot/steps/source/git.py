@@ -311,7 +311,8 @@ class Git(Source, GitStepMixin):
             abandonOnFailure=not self.clobberOnFailure,
         )
         if rc != RC_SUCCESS:
-            if self.clobberOnFailure:
+            # an interrupted command fails without raising
+            if self.clobberOnFailure and not self.stopped:
                 yield self.stdio_log.addHeader(
                     "git clean failed, clobbering because clobberOnFailure is set\n"
                 )
@@ -592,7 +593,8 @@ class Git(Source, GitStepMixin):
             res = yield self._fetch(abandonOnFailure=not self.clobberOnFailure)
             if res == RC_SUCCESS:
                 return True
-        if self.clobberOnFailure:
+        # an interrupted command fails without raising
+        if self.clobberOnFailure and not self.stopped:
             yield self.stdio_log.addHeader(
                 "fetch or checkout failed, clobbering because clobberOnFailure is set\n"
             )
