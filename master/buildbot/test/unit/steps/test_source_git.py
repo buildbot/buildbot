@@ -4994,7 +4994,6 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
         )
         self.expect_outcome(result=EXCEPTION)
         await self.run_step()

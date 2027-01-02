@@ -263,6 +263,8 @@ class Git(Source, GitStepMixin):
 
     @defer.inlineCallbacks
     def mode_full(self) -> InlineCallbacksType[None]:
+        if self.method not in _FULL_METHODS:
+            raise ValueError("Unknown method, check your configuration")
         if self.method == 'clobber':
             yield self.clobber()
             return
@@ -279,10 +281,8 @@ class Git(Source, GitStepMixin):
             yield self._fullClone()
         elif self.method == 'clean':
             yield self.clean()
-        elif self.method == 'fresh':
-            yield self.fresh()
         else:
-            raise ValueError("Unknown method, check your configuration")
+            yield self.fresh()
 
     @defer.inlineCallbacks
     def mode_incremental(self) -> InlineCallbacksType[None]:
