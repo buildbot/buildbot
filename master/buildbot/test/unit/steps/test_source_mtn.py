@@ -686,7 +686,7 @@ class TestMonotone(
         )
         self.expect_outcome(result=SUCCESS)
         self.expect_property('got_revision', self.REVID, 'Monotone')
-        return self.run_step()
+        return self.run_retried_step(1)
 
     def test_mode_full_fresh(self) -> defer.Deferred[None]:
         self.setup_step(

@@ -20,10 +20,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from typing import Any
-from typing import cast
 
 from twisted.internet import defer
-from twisted.internet import reactor
 from twisted.python import log
 
 from buildbot.config import ConfigErrors
@@ -35,8 +33,6 @@ from buildbot.process.results import SUCCESS
 from buildbot.steps.source.base import Source
 
 if TYPE_CHECKING:
-    from twisted.internet.interfaces import IReactorTime
-
     from buildbot.process.buildrequest import TempChange
     from buildbot.util.twisted import InlineCallbacksType
 
@@ -356,33 +352,12 @@ class Mercurial(Source):
             command += ['--rev', self.update_branch]  # type: ignore[list-item]
         yield self._dovccmd(command)
 
-    def _clone(self) -> defer.Deferred[Any]:
-        if self.retry:
-            abandonOnFailure = self.retry[1] <= 0
-        else:
-            abandonOnFailure = True
-        d = self._dovccmd(
-            ['clone', '--noupdate', self.repourl, '.'],  # type: ignore[list-item]
-            abandonOnFailure=abandonOnFailure,
+    async def _clone(self) -> None:
+        command = ['clone', '--noupdate', self.repourl, '.']
+        await self._retry_checkout(
+            lambda: self._dovccmd(command, abandonOnFailure=False),  # type: ignore[arg-type]
+            self._clobber,
         )
-
-        def _retry(res: Any) -> Any:
-            if self.stopped or res == 0:
-                return res
-            delay, repeats = self.retry  # type: ignore[misc]
-            if repeats > 0:
-                log.msg(f"Checkout failed, trying {repeats} more times after {delay} seconds")
-                self.retry = (delay, repeats - 1)
-                df: defer.Deferred[Any] = defer.Deferred()
-                df.addCallback(lambda _: self._clobber())
-                df.addCallback(lambda _: self._clone())
-                cast("IReactorTime", reactor).callLater(delay, df.callback, None)
-                return df
-            return res
-
-        if self.retry:
-            d.addCallback(_retry)
-        return d
 
     def checkHg(self) -> defer.Deferred[Any]:
         d = self._dovccmd(['--version'])

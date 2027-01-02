@@ -23,7 +23,6 @@ from typing import Any
 from typing import cast
 
 from twisted.internet import defer
-from twisted.internet import reactor
 from twisted.python import log
 
 from buildbot.config import ConfigErrors
@@ -35,8 +34,6 @@ from buildbot.process.results import SUCCESS
 from buildbot.steps.source.base import Source
 
 if TYPE_CHECKING:
-    from twisted.internet.interfaces import IReactorTime
-
     from buildbot.util.twisted import InlineCallbacksType
 
 
@@ -168,7 +165,7 @@ class Darcs(Source):
         yield self._checkout()
 
     @defer.inlineCallbacks
-    def _clone(self, abandonOnFailure: bool = False) -> InlineCallbacksType[Any]:
+    def _clone(self) -> InlineCallbacksType[Any]:
         command = ['darcs', 'get', '--verbose', '--lazy', '--repo-name', self.workdir]
 
         if self.revision:
@@ -177,30 +174,11 @@ class Darcs(Source):
             command.append('.darcs-context')
 
         command.append(cast(str, self.repourl))
-        yield self._dovccmd(command, abandonOnFailure=abandonOnFailure, wkdir='.')
-
-    @defer.inlineCallbacks
-    def _checkout(self) -> InlineCallbacksType[Any]:
-        if self.retry:
-            abandonOnFailure = self.retry[1] <= 0
-        else:
-            abandonOnFailure = True
-
-        res = yield self._clone(abandonOnFailure)
-
-        if self.retry:
-            if self.stopped or res == 0:
-                return res
-            delay, repeats = self.retry
-            if repeats > 0:
-                log.msg(f"Checkout failed, trying {repeats} more times after {delay} seconds")
-                self.retry = (delay, repeats - 1)
-                df: defer.Deferred[Any] = defer.Deferred()
-                df.addCallback(lambda _: self.runRmdir(self.workdir))
-                df.addCallback(lambda _: self._checkout())
-                cast("IReactorTime", reactor).callLater(delay, df.callback, None)
-                res = yield df
+        res = yield self._dovccmd(command, abandonOnFailure=False, wkdir='.')
         return res
+
+    async def _checkout(self) -> None:
+        await self._retry_checkout(self._clone, lambda: self.runRmdir(self.workdir))
 
     @defer.inlineCallbacks
     def parseGotRevision(self) -> InlineCallbacksType[None]:

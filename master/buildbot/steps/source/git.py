@@ -22,7 +22,6 @@ from typing import Literal
 from typing import cast
 
 from twisted.internet import defer
-from twisted.internet import reactor
 from twisted.logger import Logger
 from twisted.python import log
 
@@ -277,7 +276,7 @@ class Git(Source, GitStepMixin):
             return
         elif action == "clone":
             log.msg("No git repo present, making full clone")
-            yield self._fullCloneOrFallback()
+            yield self._fullClone()
         elif self.method == 'clean':
             yield self.clean()
         elif self.method == 'fresh':
@@ -294,7 +293,7 @@ class Git(Source, GitStepMixin):
             return
         elif action == "clone":
             log.msg("No git repo present, making full clone")
-            yield self._fullCloneOrFallback()
+            yield self._fullClone()
             return
 
         yield self._fetchOrFallback()
@@ -338,9 +337,7 @@ class Git(Source, GitStepMixin):
     @defer.inlineCallbacks
     def clobber(self) -> InlineCallbacksType[None]:
         yield self._doClobber()
-        res = yield self._fullClone()
-        if res != RC_SUCCESS:
-            raise buildstep.BuildStepFailed
+        yield self._fullClone()
 
     @defer.inlineCallbacks
     def fresh(self) -> InlineCallbacksType[None]:
@@ -349,8 +346,7 @@ class Git(Source, GitStepMixin):
         if res == RC_SUCCESS:
             yield self._fetchOrFallback()
         else:
-            yield self._doClobber()
-            yield self._fullCloneOrFallback()
+            yield self.clobber()
         yield self._syncSubmodule()
         yield self._updateSubmodule()
         yield self._cleanSubmodule()
@@ -599,9 +595,7 @@ class Git(Source, GitStepMixin):
         raise buildstep.BuildStepFailed()
 
     @defer.inlineCallbacks
-    def _clone(self) -> InlineCallbacksType[int | None]:
-        """Retry if clone failed"""
-
+    def _clone(self) -> InlineCallbacksType[None]:
         command = ['clone']
         switchToBranch = self.branch != 'HEAD'
         use_sparse = self._should_sparse_checkout()
@@ -622,61 +616,27 @@ class Git(Source, GitStepMixin):
             command += ['--origin', self.origin]
         command += [self.repourl, '.', *self._download_options()]
 
-        if self.retry:
-            abandonOnFailure = self.retry[1] <= 0
-        else:
-            abandonOnFailure = True
-        # If it's a shallow clone abort build step
-        res = yield self._dovccmd(command, abandonOnFailure=abandonOnFailure and bool(self.shallow))
+        yield self._retry_checkout(
+            lambda: self._dovccmd(command, abandonOnFailure=False), self._doClobber
+        )
 
         if switchToBranch:
-            res = yield self._fetch()
-        elif use_sparse and res == RC_SUCCESS:
+            yield self._fetch()
+        elif use_sparse:
             # Clone used --no-checkout; configure sparse paths then materialize HEAD.
             yield self._sparse_checkout()
             rev = self.revision or 'HEAD'
-            res = yield self._dovccmd(['checkout', '-f', rev])
-            if res == RC_SUCCESS and self.branch != 'HEAD':
-                yield self._dovccmd(
-                    ['checkout', '-B', self.branch],
-                    abandonOnFailure=False,
-                )
-
-        done = self.stopped or res == RC_SUCCESS  # or shallow clone??
-        if self.retry and not done:
-            delay, repeats = self.retry
-            if repeats > 0:
-                log.msg(f"Checkout failed, trying {repeats} more times after {delay} seconds")
-                self.retry = (delay, repeats - 1)
-
-                df: defer.Deferred[Any] = defer.Deferred()
-                df.addCallback(lambda _: self._doClobber())
-                df.addCallback(lambda _: self._clone())
-                reactor.callLater(delay, df.callback, None)  # type: ignore[attr-defined]
-                res = yield df
-
-        return res
+            yield self._dovccmd(['checkout', '-f', rev])
+            if self.branch != 'HEAD':
+                yield self._dovccmd(['checkout', '-B', self.branch], abandonOnFailure=False)
 
     @defer.inlineCallbacks
-    def _fullClone(self) -> InlineCallbacksType[int | None]:
-        """Perform full clone and checkout to the revision if specified
-        In the case of shallow clones if any of the step fail abort whole build step.
-        """
-        res = yield self._clone()
-        if res != RC_SUCCESS:
-            return res
-
-        # If revision specified checkout that revision.
+    def _fullClone(self) -> InlineCallbacksType[None]:
+        """Clone, then check out the revision and the submodules."""
+        yield self._clone()
         # Skip when sparse checkout already checked out the revision in _clone.
         if self.revision and not self._should_sparse_checkout():
-            res = yield self._dovccmd(
-                ['checkout', '-f', self.revision],
-                abandonOnFailure=bool(self.shallow),
-            )
-            # the submodule update below would otherwise overwrite the failure
-            if res != RC_SUCCESS:
-                return res
-
+            yield self._dovccmd(['checkout', '-f', self.revision])
         # init and update submodules, recursively. If there's not recursion
         # it will not do it.
         if self.submodules:
@@ -685,21 +645,7 @@ class Git(Source, GitStepMixin):
                 cmdArgs.append("--remote")
             if self.shallow:
                 cmdArgs.extend(["--depth", str(int(self.shallow))])
-            res = yield self._dovccmd(cmdArgs, abandonOnFailure=bool(self.shallow))
-
-        return res
-
-    @defer.inlineCallbacks
-    def _fullCloneOrFallback(self) -> InlineCallbacksType[None]:
-        """Wrapper for _fullClone(). In the case of failure, if clobberOnFailure
-        is set to True remove the build directory and try a full clone again.
-        """
-
-        res = yield self._fullClone()
-        if res != RC_SUCCESS:
-            if not self.clobberOnFailure:
-                raise buildstep.BuildStepFailed()
-            yield self.clobber()
+            yield self._dovccmd(cmdArgs)
 
     @defer.inlineCallbacks
     def _doClobber(self) -> InlineCallbacksType[None]:

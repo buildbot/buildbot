@@ -1,0 +1,2 @@
+When a checkout fails and ``retry`` is set, the step log of :bb:step:`Bzr`, :bb:step:`CVS`, :bb:step:`Darcs`, :bb:step:`Git`, :bb:step:`Mercurial`, :bb:step:`Monotone` and :bb:step:`SVN` now shows how long the step waits before the next attempt and how many attempts are left.
+Previously, this message was only in the master log.

@@ -1,0 +1,1 @@
+Fixed :bb:step:`Bzr`, :bb:step:`CVS`, :bb:step:`Darcs`, :bb:step:`Git`, :bb:step:`Mercurial`, :bb:step:`Monotone` and :bb:step:`SVN` ignoring a stopped build or a lost worker connection while they wait before repeating a failed checkout.

@@ -22,7 +22,6 @@ from typing import Any
 from typing import cast
 
 from twisted.internet import defer
-from twisted.internet import reactor
 from twisted.python import log
 
 from buildbot.interfaces import WorkerSetupError
@@ -33,8 +32,6 @@ from buildbot.process.remotetransfer import StringFileWriter
 from buildbot.steps.source.base import Source
 
 if TYPE_CHECKING:
-    from twisted.internet.interfaces import IReactorTime
-
     from buildbot.process.buildrequest import TempChange
     from buildbot.util.twisted import InlineCallbacksType
 
@@ -207,7 +204,7 @@ class CVS(Source):
             raise buildstep.BuildStepFailed()
 
     @defer.inlineCallbacks
-    def doCheckout(self, dir: str) -> InlineCallbacksType[Any]:
+    def doCheckout(self, dir: str) -> InlineCallbacksType[None]:
         command: list[str] = ['-d', cast(str, self.cvsroot), '-z3', 'checkout', '-d', dir]
         command = self.global_options + command + self.extra_options
         if self.branch:
@@ -215,25 +212,9 @@ class CVS(Source):
         if self.revision:
             command += ['-D', self.revision]
         command += [self.cvsmodule]
-        if self.retry:
-            abandonOnFailure = self.retry[1] <= 0
-        else:
-            abandonOnFailure = True
-        res = yield self._dovccmd(command, '', abandonOnFailure=abandonOnFailure)
-
-        if self.retry:
-            if self.stopped or res == 0:
-                return res
-            delay, repeats = self.retry
-            if repeats > 0:
-                log.msg(f"Checkout failed, trying {repeats} more times after {delay} seconds")
-                self.retry = (delay, repeats - 1)
-                df: defer.Deferred[Any] = defer.Deferred()
-                df.addCallback(lambda _: self._clobber())
-                df.addCallback(lambda _: self.doCheckout(self.workdir))
-                cast("IReactorTime", reactor).callLater(delay, df.callback, None)
-                res = yield df
-        return res
+        yield self._retry_checkout(
+            lambda: self._dovccmd(command, '', abandonOnFailure=False), self._clobber
+        )
 
     @defer.inlineCallbacks
     def doUpdate(self) -> InlineCallbacksType[Any]:

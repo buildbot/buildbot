@@ -19,6 +19,7 @@ from typing import Any
 from typing import cast
 
 from twisted.internet import defer
+from twisted.internet import task
 from twisted.python import log
 
 from buildbot.process import buildstep
@@ -29,6 +30,11 @@ from buildbot.steps.worker import CompositeStepMixin
 from buildbot.util import bytes2unicode
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
+    from collections.abc import Callable
+
+    from twisted.python.failure import Failure
+
     from buildbot.process.buildrequest import TempChange
     from buildbot.process.buildrequest import TempSourceStamp
     from buildbot.process.log import Log
@@ -148,6 +154,7 @@ class Source(buildstep.BuildStep, CompositeStepMixin):
         self.env = env
         self.timeout = timeout
         self.retry = retry
+        self._retry_wait: defer.Deferred[None] | None = None
 
     def _hasAttrGroupMember(self, attrGroup: str, attr: str) -> bool:
         """
@@ -268,6 +275,46 @@ class Source(buildstep.BuildStep, CompositeStepMixin):
         if cmd.didFail():
             raise buildstep.BuildStepFailed()
         return cast(int, cmd.rc)
+
+    def interrupt(self, reason: str | Failure) -> defer.Deferred[None]:
+        d = super().interrupt(reason)
+        if self._retry_wait is not None:
+            self._retry_wait.cancel()
+        return d
+
+    async def _retry_checkout(
+        self,
+        checkout: Callable[[], Awaitable[Any]],
+        clobber: Callable[[], Awaitable[Any]] | None = None,
+    ) -> None:
+        """Run ``checkout`` until it returns 0, according to ``retry``.
+
+        ``clobber`` runs before each new attempt. Fails the step if no attempt succeeds.
+        """
+        assert self.master is not None
+        delay, repeats = self.retry or (0, 0)
+        for attempt in range(max(repeats, 0) + 1):
+            if attempt:
+                # started before the announcement, so that interrupt() can already cancel it
+                self._retry_wait = task.deferLater(self.master.reactor, delay)
+                await self.stdio_log.addHeader(  # type: ignore[attr-defined]
+                    f"Checkout failed, trying {repeats - attempt + 1} more times "
+                    f"after {delay} seconds\n"
+                )
+                try:
+                    await self._retry_wait
+                except defer.CancelledError:
+                    break
+                finally:
+                    self._retry_wait = None
+                if clobber is not None:
+                    await clobber()
+            rc = await checkout()
+            if rc == 0:
+                return
+            if self.stopped:
+                break
+        raise buildstep.BuildStepFailed()
 
     def sourcedirIsPatched(self) -> defer.Deferred[bool]:
         assert self.build is not None

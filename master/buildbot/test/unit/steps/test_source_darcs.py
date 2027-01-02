@@ -256,7 +256,36 @@ class TestDarcs(sourcesteps.SourceStepMixin, TestReactorMixin, unittest.TestCase
         )
         self.expect_outcome(result=SUCCESS)
         self.expect_property('got_revision', 'Tue Aug 20 09:18:41 IST 2013 abc@gmail.com', 'Darcs')
-        return self.run_step()
+        return self.run_retried_step(2)
+
+    async def test_mode_full_clobber_retry_successful_clone(self) -> None:
+        self.setup_step(
+            darcs.Darcs(
+                repourl='http://localhost/darcs', mode='full', method='clobber', retry=(0, 1)
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['darcs', '--version']).exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True).exit(0),
+            ExpectShell(
+                workdir='.',
+                command=[
+                    'darcs',
+                    'get',
+                    '--verbose',
+                    '--lazy',
+                    '--repo-name',
+                    'wkdir',
+                    'http://localhost/darcs',
+                ],
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['darcs', 'changes', '--max-count=1'])
+            .stdout('Tue Aug 20 09:18:41 IST 2013 abc@gmail.com')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        await self.run_step()
 
     def test_mode_full_clobber_revision(self) -> defer.Deferred[None]:
         self.setup_step(

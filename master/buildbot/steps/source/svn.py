@@ -26,7 +26,6 @@ from urllib.parse import urlparse
 from urllib.parse import urlunparse
 
 from twisted.internet import defer
-from twisted.internet import reactor
 from twisted.python import log
 
 from buildbot.config import ConfigErrors
@@ -222,19 +221,19 @@ class SVN(Source):
         abandonOnFailure: bool = True,
     ) -> InlineCallbacksType[str | tuple[str, str] | int]:
         assert command, "No command specified"
-        command.extend(['--non-interactive', '--no-auth-cache'])
+        full_command = ['svn', *command, '--non-interactive', '--no-auth-cache']
         if self.username:
-            command.extend(['--username', self.username])
+            full_command.extend(['--username', self.username])
         if self.password is not None:
-            command.extend(['--password', self.password])
+            full_command.extend(['--password', self.password])
         if self.depth:
-            command.extend(['--depth', self.depth])
+            full_command.extend(['--depth', self.depth])
         if self.extra_args:
-            command.extend(self.extra_args)
+            full_command.extend(self.extra_args)
 
         cmd = remotecommand.RemoteShellCommand(
             self.workdir,
-            ['svn', *command],
+            full_command,
             env=self.env,
             logEnviron=self.logEnviron,
             timeout=self.timeout,
@@ -448,26 +447,11 @@ class SVN(Source):
             return canonical_uri[:-1]
         return canonical_uri
 
-    @defer.inlineCallbacks
-    def _checkout(self) -> InlineCallbacksType[None]:
+    async def _checkout(self) -> None:
         checkout_cmd = ['checkout', self.repourl, '.']
         if self.revision:
             checkout_cmd.extend(["--revision", str(self.revision)])
-        if self.retry:
-            abandonOnFailure = self.retry[1] <= 0
-        else:
-            abandonOnFailure = True
-        res = yield self._dovccmd(checkout_cmd, abandonOnFailure=abandonOnFailure)  # type: ignore[arg-type]
-
-        if self.retry:
-            if self.stopped or res == 0:
-                return
-            delay, repeats = self.retry
-            if repeats > 0:
-                log.msg(f"Checkout failed, trying {repeats} more times after {delay} seconds")
-                self.retry = (delay, repeats - 1)
-                df: defer.Deferred[None] = defer.Deferred()
-                df.addCallback(lambda _: self.runRmdir(self.workdir, timeout=self.timeout))
-                df.addCallback(lambda _: self._checkout())
-                reactor.callLater(delay, df.callback, None)  # type: ignore[attr-defined]
-                yield df
+        await self._retry_checkout(
+            lambda: self._dovccmd(checkout_cmd, abandonOnFailure=False),  # type: ignore[arg-type]
+            lambda: self.runRmdir(self.workdir, timeout=self.timeout),
+        )

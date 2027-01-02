@@ -20,7 +20,6 @@ from typing import Any
 from typing import cast
 
 from twisted.internet import defer
-from twisted.internet import reactor
 from twisted.python import log
 
 from buildbot.interfaces import WorkerSetupError
@@ -30,8 +29,6 @@ from buildbot.process import results
 from buildbot.steps.source.base import Source
 
 if TYPE_CHECKING:
-    from twisted.internet.interfaces import IReactorTime
-
     from buildbot.process.buildrequest import TempChange
     from buildbot.util.twisted import InlineCallbacksType
 
@@ -192,33 +189,14 @@ class Bzr(Source):
         d.addCallback(lambda _: self._dovccmd(command))
         return d
 
-    @defer.inlineCallbacks
-    def _doFull(self) -> InlineCallbacksType[int]:
+    async def _doFull(self) -> None:
         command = ['checkout', cast(str, self.repourl), '.']
         if self.revision:
             command.extend(['-r', self.revision])
 
-        if self.retry:
-            abandonOnFailure = self.retry[1] <= 0
-        else:
-            abandonOnFailure = True
-
-        res = yield self._dovccmd(command, abandonOnFailure=abandonOnFailure)
-
-        if self.retry:
-            if self.stopped or res == 0:
-                return res
-            delay, repeats = self.retry
-            if repeats > 0:
-                log.msg(f"Checkout failed, trying {repeats} more times after {delay} seconds")
-                self.retry = (delay, repeats - 1)
-                df: defer.Deferred[Any] = defer.Deferred()
-                df.addCallback(lambda _: self._clobber())
-                df.addCallback(lambda _: self._doFull())
-                cast("IReactorTime", reactor).callLater(delay, df.callback, None)
-                res = yield df
-
-        return res
+        await self._retry_checkout(
+            lambda: self._dovccmd(command, abandonOnFailure=False), self._clobber
+        )
 
     def _sourcedirIsUpdatable(self) -> defer.Deferred[bool]:
         assert self.build is not None
