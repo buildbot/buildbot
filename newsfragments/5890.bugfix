@@ -1,0 +1,1 @@
+Fixed ``GitPoller`` failing with ``could not lock config file`` when several pollers that share a ``workdir`` (as all pollers without an explicit ``workdir`` do) poll at the same time (:issue:`5890`).
