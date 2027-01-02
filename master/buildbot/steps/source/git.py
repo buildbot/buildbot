@@ -637,15 +637,8 @@ class Git(Source, GitStepMixin):
         # Skip when sparse checkout already checked out the revision in _clone.
         if self.revision and not self._should_sparse_checkout():
             yield self._dovccmd(['checkout', '-f', self.revision])
-        # init and update submodules, recursively. If there's not recursion
-        # it will not do it.
         if self.submodules:
-            cmdArgs = ["submodule", "update", "--init", "--recursive"]
-            if self.remoteSubmodules:
-                cmdArgs.append("--remote")
-            if self.shallow:
-                cmdArgs.extend(["--depth", str(int(self.shallow))])
-            yield self._dovccmd(cmdArgs)
+            yield self._updateSubmodule()
 
     @defer.inlineCallbacks
     def _doClobber(self) -> InlineCallbacksType[None]:
@@ -671,6 +664,7 @@ class Git(Source, GitStepMixin):
             if self.supportsSubmoduleForce:
                 vccmd.extend(['--force'])
             if self.supportsSubmoduleCheckout:
+                # overrides a submodule's 'update' setting, such as 'none'
                 vccmd.extend(["--checkout"])
             if self.remoteSubmodules:
                 vccmd.extend(["--remote"])

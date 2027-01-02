@@ -41,6 +41,8 @@ The Git step takes the following arguments:
 
 ``submodules`` (optional, default: ``False``)
    When initializing/updating a Git repository, this tells Buildbot whether to handle Git submodules.
+   Submodules are always checked out, whatever their ``update`` setting in ``.gitmodules``.
+   To leave one out, set ``submodule.<name>.active`` to ``false`` in ``config``.
    If ``remoteSubmodules`` is ``True``, then this tells Buildbot to use remote submodules: `Git Remote Submodules <https://git-scm.com/docs/git-submodule#Documentation/git-submodule.txt---remote>`_
 
 ``tags`` (optional, default: ``False``)

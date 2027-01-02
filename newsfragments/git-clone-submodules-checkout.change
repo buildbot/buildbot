@@ -1,0 +1,2 @@
+:bb:step:`Git` with ``submodules=True`` now also checks out submodules marked ``update = none`` in ``.gitmodules`` right after a clone, as it already did when updating an existing checkout.
+To leave a submodule out, set ``submodule.<name>.active`` to ``false`` in the step's ``config``.
