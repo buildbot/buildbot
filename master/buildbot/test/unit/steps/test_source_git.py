@@ -3337,6 +3337,43 @@ class TestGit(
         )
         return self.run_step()
 
+    async def test_mode_full_fresh_clean_fails_submodules(self) -> None:
+        self.setup_step(
+            self.stepClass(
+                repourl='http://github.com/buildbot/buildbot.git',
+                mode='full',
+                method='fresh',
+                submodules=True,
+            )
+        )
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'clean', '-f', '-f', '-d', '-x']).exit(1),
+            ExpectRmdir(dir='wkdir', log_environ=True, timeout=1200).exit(0),
+            ExpectShell(
+                workdir='wkdir',
+                command=[
+                    'git',
+                    'clone',
+                    'http://github.com/buildbot/buildbot.git',
+                    '.',
+                    '--progress',
+                ],
+            ).exit(0),
+            ExpectShell(
+                workdir='wkdir', command=['git', 'submodule', 'update', '--init', '--recursive']
+            ).exit(0),
+            ExpectShell(workdir='wkdir', command=['git', 'rev-parse', 'HEAD'])
+            .stdout('f6ad368298bd941e934a41f3babc827b2aa95a1d')
+            .exit(0),
+        )
+        self.expect_outcome(result=SUCCESS)
+        await self.run_step()
+
     async def test_mode_incremental_clone_submodules_force_checkout(self) -> None:
         self.setup_step(
             self.stepClass(
@@ -5575,10 +5612,6 @@ class TestGit(
                     '--progress',
                 ],
             ).exit(0),
-            ExpectShell(
-                workdir='source', command=['git', 'submodule', 'update', '--init', '--recursive']
-            ).exit(0),
-            ExpectShell(workdir='source', command=['git', 'submodule', 'sync']).exit(0),
             ExpectShell(
                 workdir='source', command=['git', 'submodule', 'update', '--init', '--recursive']
             ).exit(0),
