@@ -263,6 +263,8 @@ class Git(Source, GitStepMixin):
 
     @defer.inlineCallbacks
     def mode_full(self) -> InlineCallbacksType[None]:
+        if self.method not in _FULL_METHODS:
+            raise ValueError("Unknown method, check your configuration")
         if self.method == 'clobber':
             yield self.clobber()
             return
@@ -279,10 +281,8 @@ class Git(Source, GitStepMixin):
             yield self._fullClone()
         elif self.method == 'clean':
             yield self.clean()
-        elif self.method == 'fresh':
-            yield self.fresh()
         else:
-            raise ValueError("Unknown method, check your configuration")
+            yield self.fresh()
 
     @defer.inlineCallbacks
     def mode_incremental(self) -> InlineCallbacksType[None]:
@@ -311,10 +311,9 @@ class Git(Source, GitStepMixin):
             abandonOnFailure=not self.clobberOnFailure,
         )
         if rc != RC_SUCCESS:
-            if self.clobberOnFailure:
-                yield self.stdio_log.addHeader(
-                    "git clean failed, clobbering because clobberOnFailure is set\n"
-                )
+            # an interrupted command fails without raising
+            if self.clobberOnFailure and not self.stopped:
+                yield self.stdio_log.addHeader("git clean failed, clobbering\n")
                 # clobber's full clone initializes submodules itself
                 yield self.clobber()
                 return
@@ -348,6 +347,10 @@ class Git(Source, GitStepMixin):
         clean_command = ['clean', '-f', '-f', '-d', '-x']
         res = yield self._dovccmd(clean_command, abandonOnFailure=False)
         if res != RC_SUCCESS:
+            # an interrupted command fails without raising
+            if self.stopped:
+                raise buildstep.BuildStepFailed()
+            yield self.stdio_log.addHeader("git clean failed, clobbering\n")
             yield self.clobber()
             return
         updated = yield self._fetchOrFallback()
@@ -592,7 +595,8 @@ class Git(Source, GitStepMixin):
             res = yield self._fetch(abandonOnFailure=not self.clobberOnFailure)
             if res == RC_SUCCESS:
                 return True
-        if self.clobberOnFailure:
+        # an interrupted command fails without raising
+        if self.clobberOnFailure and not self.stopped:
             yield self.stdio_log.addHeader(
                 "fetch or checkout failed, clobbering because clobberOnFailure is set\n"
             )

@@ -3338,7 +3338,7 @@ class TestGit(
         return self.run_step()
 
     async def test_mode_full_fresh_clean_fails_submodules(self) -> None:
-        self.setup_step(
+        step = self.setup_step(
             self.stepClass(
                 repourl='http://github.com/buildbot/buildbot.git',
                 mode='full',
@@ -3373,6 +3373,41 @@ class TestGit(
         )
         self.expect_outcome(result=SUCCESS)
         await self.run_step()
+        self.assertIn('git clean failed, clobbering\n', step.logs['stdio'].header)
+
+    @parameterized.expand([
+        (
+            'clean_clobber_on_failure',
+            {'mode': 'full', 'method': 'clean', 'clobberOnFailure': True},
+            ['clean', '-f', '-f', '-d'],
+        ),
+        ('fresh', {'mode': 'full', 'method': 'fresh'}, ['clean', '-f', '-f', '-d', '-x']),
+        (
+            'fetch_clobber_on_failure',
+            {'mode': 'incremental', 'clobberOnFailure': True},
+            ['fetch', '-f', '--progress', '--', 'http://github.com/buildbot/buildbot.git', 'HEAD'],
+        ),
+    ])
+    async def test_interrupted_update_does_not_clobber(
+        self, name: str, kwargs: dict[str, Any], command: list[str]
+    ) -> None:
+        step = self.setup_step(
+            self.stepClass(repourl='http://github.com/buildbot/buildbot.git', **kwargs)
+        )
+        interrupted = ExpectShell(workdir='wkdir', command=['git', *command]).exit(1)
+        interrupted.interrupted = True
+        self.expect_commands(
+            ExpectShell(workdir='wkdir', command=['git', '--version'])
+            .stdout('git version 1.7.5')
+            .exit(0),
+            ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
+            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
+            interrupted,
+        )
+        self.interrupt_nth_remote_command(3)
+        self.expect_outcome(result=EXCEPTION)
+        await self.run_step()
+        self.assertNotIn('clobbering', step.logs['stdio'].header)
 
     async def test_mode_incremental_clone_submodules_force_checkout(self) -> None:
         self.setup_step(
@@ -4994,7 +5029,6 @@ class TestGit(
             .stdout('git version 1.7.5')
             .exit(0),
             ExpectStat(file='wkdir/.buildbot-patched', log_environ=True).exit(1),
-            ExpectStat(file='wkdir/.git', log_environ=True).exit(0),
         )
         self.expect_outcome(result=EXCEPTION)
         await self.run_step()

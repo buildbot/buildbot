@@ -1,0 +1,1 @@
+:bb:step:`Git` now fails before it clones when ``method`` renders to an unknown value.
