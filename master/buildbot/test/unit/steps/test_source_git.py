@@ -3338,7 +3338,7 @@ class TestGit(
         return self.run_step()
 
     async def test_mode_full_fresh_clean_fails_submodules(self) -> None:
-        self.setup_step(
+        step = self.setup_step(
             self.stepClass(
                 repourl='http://github.com/buildbot/buildbot.git',
                 mode='full',
@@ -3373,6 +3373,7 @@ class TestGit(
         )
         self.expect_outcome(result=SUCCESS)
         await self.run_step()
+        self.assertIn('git clean failed, clobbering\n', step.logs['stdio'].header)
 
     @parameterized.expand([
         (
@@ -3380,6 +3381,7 @@ class TestGit(
             {'mode': 'full', 'method': 'clean', 'clobberOnFailure': True},
             ['clean', '-f', '-f', '-d'],
         ),
+        ('fresh', {'mode': 'full', 'method': 'fresh'}, ['clean', '-f', '-f', '-d', '-x']),
         (
             'fetch_clobber_on_failure',
             {'mode': 'incremental', 'clobberOnFailure': True},

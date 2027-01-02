@@ -313,9 +313,7 @@ class Git(Source, GitStepMixin):
         if rc != RC_SUCCESS:
             # an interrupted command fails without raising
             if self.clobberOnFailure and not self.stopped:
-                yield self.stdio_log.addHeader(
-                    "git clean failed, clobbering because clobberOnFailure is set\n"
-                )
+                yield self.stdio_log.addHeader("git clean failed, clobbering\n")
                 # clobber's full clone initializes submodules itself
                 yield self.clobber()
                 return
@@ -349,6 +347,10 @@ class Git(Source, GitStepMixin):
         clean_command = ['clean', '-f', '-f', '-d', '-x']
         res = yield self._dovccmd(clean_command, abandonOnFailure=False)
         if res != RC_SUCCESS:
+            # an interrupted command fails without raising
+            if self.stopped:
+                raise buildstep.BuildStepFailed()
+            yield self.stdio_log.addHeader("git clean failed, clobbering\n")
             yield self.clobber()
             return
         updated = yield self._fetchOrFallback()
