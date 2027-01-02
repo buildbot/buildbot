@@ -416,8 +416,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
 
         def thd_change_files(conn: sa.Connection) -> None:
             query = self.db.model.change_files.select()
-            query.where(self.db.model.change_files.c.changeid == 1)
-            query.order_by(self.db.model.change_files.c.filename)
+            query = query.where(self.db.model.change_files.c.changeid == 1)
+            query = query.order_by(self.db.model.change_files.c.filename)
             r = conn.execute(query).fetchall()
             self.assertEqual(len(r), 2)
             self.assertEqual(r[0].filename, 'master/LICENSING.txt')
@@ -427,8 +427,8 @@ class Tests(TestReactorMixin, unittest.TestCase):
 
         def thd_change_properties(conn: sa.Connection) -> None:
             query = self.db.model.change_properties.select()
-            query.where(self.db.model.change_properties.c.changeid == 1)
-            query.order_by(self.db.model.change_properties.c.property_name)
+            query = query.where(self.db.model.change_properties.c.changeid == 1)
+            query = query.order_by(self.db.model.change_properties.c.property_name)
             r = conn.execute(query).fetchall()
             self.assertEqual(len(r), 1)
             self.assertEqual(r[0].property_name, 'platform')

@@ -734,8 +734,9 @@ class Tests(TestReactorMixin, unittest.TestCase):
         ])
 
         def _thd_get_log_chunks(conn: sa.Connection) -> list[dict[str, Any]]:
+            tbl = self.db.model.logchunks
             res = conn.execute(
-                self.db.model.logchunks.select().where(self.db.model.logchunks.c.logid == LOG_ID)
+                tbl.select().where(tbl.c.logid == LOG_ID).order_by(tbl.c.first_line)
             ).mappings()
             return [dict(row) for row in res]
 
