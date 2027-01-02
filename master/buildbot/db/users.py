@@ -186,7 +186,7 @@ class UsersConnectorComponent(base.DBConnectorComponent):
     def getUsers(self) -> defer.Deferred[list[UserModel]]:
         def thd(conn: sa.engine.Connection) -> list[UserModel]:
             tbl = self.db.model.users
-            rows = conn.execute(tbl.select()).fetchall()
+            rows = conn.execute(tbl.select().order_by(tbl.c.uid)).fetchall()
 
             return [self._model_from_row(row, attribute_rows=None) for row in rows]
 

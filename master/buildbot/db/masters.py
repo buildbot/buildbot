@@ -132,7 +132,8 @@ class MastersConnectorComponent(base.DBConnectorComponent):
     def getMasters(self) -> defer.Deferred[list[MasterModel]]:
         def thd(conn: sa.engine.Connection) -> list[MasterModel]:
             tbl = self.db.model.masters
-            return [self._model_from_row(row) for row in conn.execute(tbl.select()).fetchall()]
+            q = tbl.select().order_by(tbl.c.id)
+            return [self._model_from_row(row) for row in conn.execute(q).fetchall()]
 
         return self.db.pool.do(thd)
 
