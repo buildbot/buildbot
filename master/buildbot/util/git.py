@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import ClassVar
 from typing import Literal
+from typing import overload
 
 from packaging.version import parse as parse_version
 from twisted.internet import defer
@@ -251,22 +252,74 @@ class GitStepMixin(GitMixin):
     def _get_auth_data_workdir(self) -> str:
         raise NotImplementedError()
 
-    @async_to_deferred
-    async def _dovccmd(
+    @overload
+    def _dovccmd(
+        self,
+        command: list[str],
+        abandonOnFailure: str | bool = ...,
+        *,
+        collectStdout: Literal[True],
+        initialStdin: str | None = ...,
+    ) -> defer.Deferred[str]: ...
+
+    @overload
+    def _dovccmd(
+        self,
+        command: list[str],
+        abandonOnFailure: str | bool = ...,
+        collectStdout: Literal[False] = ...,
+        initialStdin: str | None = ...,
+    ) -> defer.Deferred[int | None]: ...
+
+    def _dovccmd(
         self,
         command: list[str],
         abandonOnFailure: str | bool = True,
         collectStdout: bool = False,
         initialStdin: str | None = None,
-    ) -> str | int | None:
+    ) -> defer.Deferred[str] | defer.Deferred[int | None]:
+        if collectStdout:
+            return defer.Deferred.fromCoroutine(
+                self._get_git_command_output(
+                    command=command,
+                    abandonOnFailure=abandonOnFailure,
+                    initialStdin=initialStdin,
+                )
+            )
+        return defer.Deferred.fromCoroutine(
+            self._call_git_command(
+                command=command,
+                abandonOnFailure=abandonOnFailure,
+                initialStdin=initialStdin,
+            )
+        )
+
+    async def _get_git_command_output(
+        self,
+        command: list[str],
+        abandonOnFailure: str | bool = True,
+        initialStdin: str | None = None,
+    ) -> str:
         cmd = await self._run_git_command(
             command=command,
             abandonOnFailure=abandonOnFailure,
-            collectStdout=collectStdout,
             initialStdin=initialStdin,
+            collectStdout=True,
         )
-        if collectStdout:
-            return cmd.stdout
+        return cmd.stdout
+
+    async def _call_git_command(
+        self,
+        command: list[str],
+        abandonOnFailure: str | bool = True,
+        initialStdin: str | None = None,
+    ) -> int | None:
+        cmd = await self._run_git_command(
+            command=command,
+            abandonOnFailure=abandonOnFailure,
+            initialStdin=initialStdin,
+            collectStdout=False,
+        )
         return cmd.rc
 
     async def _run_git_command(

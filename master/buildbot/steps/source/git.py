@@ -465,13 +465,10 @@ class Git(Source, GitStepMixin):
 
         # Check if we set the sparse-checkout, in which case, disable it.
         # Else it could have been setup by user.
-        sparse_owned = cast(
-            str,
-            await self._dovccmd(
-                ['config', '--local', '--get', '--bool', SPARSE_CHECKOUT_MARKER],
-                abandonOnFailure=False,
-                collectStdout=True,
-            ),
+        sparse_owned = await self._dovccmd(
+            ['config', '--local', '--get', '--bool', SPARSE_CHECKOUT_MARKER],
+            abandonOnFailure=False,
+            collectStdout=True,
         )
         if sparse_owned.strip() == 'true':
             await self._dovccmd(['sparse-checkout', 'disable'])
