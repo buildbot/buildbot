@@ -251,14 +251,31 @@ class GitStepMixin(GitMixin):
     def _get_auth_data_workdir(self) -> str:
         raise NotImplementedError()
 
-    @defer.inlineCallbacks
-    def _dovccmd(
+    @async_to_deferred
+    async def _dovccmd(
         self,
         command: list[str],
         abandonOnFailure: str | bool = True,
         collectStdout: bool = False,
         initialStdin: str | None = None,
-    ) -> InlineCallbacksType[str | int | None]:
+    ) -> str | int | None:
+        cmd = await self._run_git_command(
+            command=command,
+            abandonOnFailure=abandonOnFailure,
+            collectStdout=collectStdout,
+            initialStdin=initialStdin,
+        )
+        if collectStdout:
+            return cmd.stdout
+        return cmd.rc
+
+    async def _run_git_command(
+        self,
+        command: Sequence[str],
+        abandonOnFailure: str | bool = True,
+        collectStdout: bool = False,
+        initialStdin: str | None = None,
+    ) -> remotecommand.RemoteShellCommand:
         assert isinstance(self, buildstep.BuildStep)
 
         full_command = ['git']
@@ -316,14 +333,12 @@ class GitStepMixin(GitMixin):
             initialStdin=initialStdin,
         )
         cmd.useLog(self.stdio_log, False)
-        yield self.runCommand(cmd)
+        await self.runCommand(cmd)
 
         if abandonOnFailure and cmd.didFail():
             log.msg(f"Source step failed while running command {cmd}")
             raise buildstep.BuildStepFailed()
-        if collectStdout:
-            return cmd.stdout
-        return cmd.rc
+        return cmd
 
     @defer.inlineCallbacks
     def checkFeatureSupport(self) -> InlineCallbacksType[bool]:
