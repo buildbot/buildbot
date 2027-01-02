@@ -96,7 +96,7 @@ class Migration(migration.MigrateTestMixin, unittest.TestCase):
 
             q = sa.select(
                 buildsets.c.rebuilt_buildid,
-            )
+            ).order_by(buildsets.c.id)
 
             all_fk_info = inspect(conn).get_foreign_keys("buildsets")
             fk_in_search = []

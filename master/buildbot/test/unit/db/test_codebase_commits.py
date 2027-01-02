@@ -18,6 +18,7 @@ from __future__ import annotations
 from parameterized import parameterized
 from twisted.trial import unittest
 
+from buildbot.data import resultspec
 from buildbot.db import codebase_commits
 from buildbot.db.codebase_commits import CommonCommitInfo
 from buildbot.test import fakedb
@@ -95,6 +96,25 @@ class Tests(TestReactorMixin, unittest.TestCase):
     async def test_get_commits(self) -> None:
         commits = await self.master.db.codebase_commits.get_commits(codebaseid=13)
         self.assertEqual(sorted(c.id for c in commits), [106, 107, 108, 109, 110, 119, 120])
+
+    @parameterized.expand([
+        ('ascending', 'revision', [203, 201, 202]),
+        ('descending', '-revision', [202, 201, 203]),
+    ])
+    async def test_get_commits_result_spec_order(
+        self, _: str, order: str, expected_ids: list[int]
+    ) -> None:
+        await self.master.db.insert_test_data([
+            fakedb.Codebase(id=14, projectid=7, name='codebase2'),
+            fakedb.CodebaseCommit(id=201, codebaseid=14, revision='rev2'),
+            fakedb.CodebaseCommit(id=202, codebaseid=14, revision='rev3'),
+            fakedb.CodebaseCommit(id=203, codebaseid=14, revision='rev1'),
+        ])
+        rs = resultspec.ResultSpec(order=[order])
+        rs.fieldMapping = {'revision': 'codebase_commits.revision'}
+
+        rows = await self.master.db.codebase_commits.get_commits(codebaseid=14, result_spec=rs)
+        self.assertEqual([r.id for r in rows], expected_ids)
 
     @async_to_deferred
     async def test_get_commits_by_id(self) -> None:

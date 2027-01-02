@@ -217,6 +217,8 @@ class CodebaseCommitsConnectorComponent(base.DBConnectorComponent):
         def thd(conn: sa.engine.Connection) -> list[CodebaseCommitModel]:
             tbl = self.db.model.codebase_commits
             q = tbl.select().where(tbl.c.codebaseid == codebaseid)
+            if result_spec is None or not result_spec.order:
+                q = q.order_by(tbl.c.id)
 
             if result_spec is not None:
                 return result_spec.thd_execute(conn, q, self._model_from_row)  # type: ignore[return-value]

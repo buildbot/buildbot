@@ -251,6 +251,8 @@ class BuildsetsConnectorComponent(base.DBConnectorComponent):
                     q = q.where(bs_tbl.c.complete != 0)
                 else:
                     q = q.where((bs_tbl.c.complete == 0) | (bs_tbl.c.complete == NULL))
+            if resultSpec is None or not resultSpec.order:
+                q = q.order_by(bs_tbl.c.id)
             if resultSpec is not None:
                 return resultSpec.thd_execute(conn, q, lambda x: self._thd_model_from_row(conn, x))
             res = conn.execute(q)
@@ -314,7 +316,7 @@ class BuildsetsConnectorComponent(base.DBConnectorComponent):
         sourcestamps = [
             r.sourcestampid
             for r in conn.execute(
-                sa.select(tbl.c.sourcestampid).where(tbl.c.buildsetid == row.id)
+                sa.select(tbl.c.sourcestampid).where(tbl.c.buildsetid == row.id).order_by(tbl.c.id)
             ).fetchall()
         ]
 

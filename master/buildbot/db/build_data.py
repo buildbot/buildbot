@@ -144,6 +144,7 @@ class BuildDataConnectorComponent(base.DBConnectorComponent):
                 build_data_table.c.source,
             )
             q = q.where(build_data_table.c.buildid == buildid)
+            q = q.order_by(build_data_table.c.id)
 
             return [self._model_from_row(row, value=None) for row in conn.execute(q).fetchall()]
 

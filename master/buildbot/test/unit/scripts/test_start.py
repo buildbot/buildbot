@@ -16,8 +16,9 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
-import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
@@ -29,6 +30,7 @@ from buildbot.scripts import start
 from buildbot.test.util import dirs
 from buildbot.test.util import misc
 from buildbot.test.util.decorators import skipUnlessPlatformIs
+from buildbot.util import asyncSleep
 
 if TYPE_CHECKING:
     from twisted.internet import defer
@@ -77,12 +79,31 @@ class TestStart(misc.StdoutAssertionsMixin, dirs.DirsMixin, unittest.TestCase):
         self.assertEqual(start.start(mkconfig(basedir='doesntexist')), 1)
         self.assertInStdout('invalid buildmaster directory')
 
+    async def remove_basedir_after_shutdown(self) -> None:
+        # twistd logs this last, once it no longer creates or removes files in basedir
+        log_path = Path('basedir', 'twistd.log')
+        while not (
+            log_path.exists() and 'Server Shut Down.' in log_path.read_text(encoding='utf-8')
+        ):
+            await asyncSleep(0.01)
+
+        # Windows refuses to delete the working directory of a process that is still exiting
+        while True:
+            try:
+                shutil.rmtree('basedir')
+                return
+            except PermissionError:
+                await asyncSleep(0.01)
+
     def runStart(self, **config: Any) -> defer.Deferred[tuple[bytes, bytes, int]]:
         args = [
             '-c',
             'from buildbot.scripts.start import start; import sys; '
             f'sys.exit(start({mkconfig(**config)!r}))',
         ]
+        # start() may return before the daemon is done.
+        # Left running, it would write to the 'basedir' of the tests that run next.
+        self.addCleanup(self.remove_basedir_after_shutdown)
         env = os.environ.copy()
         env['PYTHONPATH'] = os.pathsep.join(sys.path)
         return getProcessOutputAndValue(sys.executable, args=args, env=env)
@@ -130,17 +151,10 @@ class TestStart(misc.StdoutAssertionsMixin, dirs.DirsMixin, unittest.TestCase):
 
     @skipUnlessPlatformIs('posix')
     async def test_start(self) -> None:
-        try:
-            (out, err, rc) = await self.runStart()
+        (out, err, rc) = await self.runStart()
 
-            self.assertEqual((rc, err), (0, b''))
-            self.assertSubstring(b'buildmaster appears to have (re)started correctly', out)
-        finally:
-            # wait for the pidfile to go away after the reactor.stop
-            # in buildbot.tac takes effect
-            pidfile = os.path.join('basedir', 'twistd.pid')
-            while os.path.exists(pidfile):
-                time.sleep(0.01)
+        self.assertEqual((rc, err), (0, b''))
+        self.assertSubstring(b'buildmaster appears to have (re)started correctly', out)
 
     # the remainder of this script does obscene things:
     #  - forks

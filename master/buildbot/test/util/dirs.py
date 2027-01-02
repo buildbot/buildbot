@@ -18,33 +18,24 @@ from __future__ import annotations
 
 import os
 import shutil
-from typing import TYPE_CHECKING
 
-from twisted.trial import unittest  # noqa: TC002
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
-
-    _DirsMixinBase = unittest.TestCase
-else:
-    _DirsMixinBase = object
+from twisted.trial import unittest
 
 
-class DirsMixin(_DirsMixinBase):
-    _dirs: Iterable[str] | None = None
-
+class DirsMixin:
     def setUpDirs(self, *dirs: str) -> None:
         """Make sure C{dirs} exist and are empty, and set them up to be deleted
         in tearDown."""
-        self._dirs = map(os.path.abspath, dirs)
-        for dir in self._dirs:
+        abs_dirs = [os.path.abspath(dir) for dir in dirs]
+        for dir in abs_dirs:
             if os.path.exists(dir):
                 shutil.rmtree(dir)
             os.makedirs(dir)
 
         def cleanup() -> None:
-            for dir in self._dirs:  # type: ignore[union-attr]
+            for dir in abs_dirs:
                 if os.path.exists(dir):
                     shutil.rmtree(dir)
 
+        assert isinstance(self, unittest.SynchronousTestCase)
         self.addCleanup(cleanup)

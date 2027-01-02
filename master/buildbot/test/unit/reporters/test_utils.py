@@ -769,9 +769,7 @@ class TestDataUtils(TestReactorMixin, logging.LoggingMixin, unittest.TestCase):
     async def test_getResponsibleUsersForBuildWithBadOwner(self) -> None:
         self.setUpLogging()
         await self.setupDb()
-        await self.master.db.insert_test_data([
-            fakedb.BuildProperty(buildid=20, name="owner", value=["him"]),
-        ])
+        await self.master.db.builds.setBuildProperty(20, 'owner', ['him'], 'test')
         res = await utils.getResponsibleUsersForBuild(self.master, 20)  # type: ignore[arg-type]
         self.assertLogged("Please report a bug")
         self.assertEqual(sorted(res), sorted(["me@foo", "him"]))

@@ -214,6 +214,8 @@ class BuildsConnectorComponent(base.DBConnectorComponent):
                     q = q.where(tbl.c.complete_at != NULL)
                 else:
                     q = q.where(tbl.c.complete_at == NULL)
+            if resultSpec is None or not resultSpec.order:
+                q = q.order_by(tbl.c.id)
 
             if resultSpec is not None:
                 return resultSpec.thd_execute(conn, q, self._model_from_row)  # type: ignore[return-value]
@@ -234,6 +236,7 @@ class BuildsConnectorComponent(base.DBConnectorComponent):
                 .select(self.db.model.builds)
                 .select_from(j)
                 .where(self.db.model.buildsets.c.parent_buildid == buildid)
+                .order_by(self.db.model.builds.c.id)
             )
 
             res = conn.execute(q)

@@ -17,8 +17,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from parameterized import parameterized
 from twisted.trial import unittest
 
+from buildbot.data import resultspec
 from buildbot.db import test_result_sets
 from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
@@ -195,6 +197,28 @@ class Tests(TestReactorMixin, unittest.TestCase):
         set_dicts = await self.db.test_result_sets.getTestResultSets(builderid=88, complete=False)
         self.assertEqual([d.id for d in set_dicts], [91, 95])
 
+    @parameterized.expand([
+        ('ascending', 'description', [93, 91, 92]),
+        ('descending', '-description', [92, 91, 93]),
+    ])
+    async def test_get_sets_result_spec_order(
+        self, _: str, order: str, expected_ids: list[int]
+    ) -> None:
+        await self.db.insert_test_data([
+            *self.common_data,
+            *(
+                fakedb.TestResultSet(
+                    id=id, builderid=88, buildid=30, stepid=131, description=description
+                )
+                for id, description in [(91, 'desc2'), (92, 'desc3'), (93, 'desc1')]
+            ),
+        ])
+        rs = resultspec.ResultSpec(order=[order])
+        rs.fieldMapping = {'description': 'test_result_sets.description'}
+
+        rows = await self.db.test_result_sets.getTestResultSets(result_spec=rs)
+        self.assertEqual([r.id for r in rows], expected_ids)
+
     async def test_get_set_from_data(self) -> None:
         await self.db.insert_test_data(self.common_data + self.common_test_result_set_data)
 
@@ -288,7 +312,7 @@ class Tests(TestReactorMixin, unittest.TestCase):
         sets = await self.db.test_result_sets.get_test_result_sets_for_commits(
             commit_ids=[300, 301, 302, 303, 304]
         )
-        self.assertEqual(sorted([set.id for set in sets]), [10000, 10010, 10020, 10021, 10040])
+        self.assertEqual([set.id for set in sets], [10000, 10010, 10020, 10021, 10040])
 
     async def test_complete_set_with_test_counts(self) -> None:
         await self.db.insert_test_data(self.common_data + self.common_test_result_set_data)

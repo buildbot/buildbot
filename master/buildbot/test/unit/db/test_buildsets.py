@@ -22,9 +22,11 @@ from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
 
+from parameterized import parameterized
 from twisted.internet import defer
 from twisted.trial import unittest
 
+from buildbot.data import resultspec
 from buildbot.db import buildsets
 from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
@@ -291,6 +293,24 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 key=bsdictKey,  # type: ignore[arg-type]
             ),
         )
+
+    @parameterized.expand([
+        ('ascending', 'reason', [93, 91, 92]),
+        ('descending', '-reason', [92, 91, 93]),
+    ])
+    async def test_get_buildsets_result_spec_order(
+        self, _: str, order: str, expected_ids: list[int]
+    ) -> None:
+        await self.db.insert_test_data([
+            fakedb.Buildset(id=91, reason='reason2'),
+            fakedb.Buildset(id=92, reason='reason3'),
+            fakedb.Buildset(id=93, reason='reason1'),
+        ])
+        rs = resultspec.ResultSpec(order=[order])
+        rs.fieldMapping = {'reason': 'buildsets.reason'}
+
+        rows = await self.db.buildsets.getBuildsets(resultSpec=rs)
+        self.assertEqual([r.bsid for r in rows], expected_ids)
 
     async def test_getBuildsets_complete(self) -> None:
         await self.insert_test_getBuildsets_data()

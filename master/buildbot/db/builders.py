@@ -214,6 +214,7 @@ class BuildersConnectorComponent(base.DBConnectorComponent):
             bldr_id_to_tags = defaultdict(list)
             bldr_q = sa.select(builders_tags_tbl.c.builderid, tags_tbl.c.name)
             bldr_q = bldr_q.select_from(tags_tbl.join(builders_tags_tbl))
+            bldr_q = bldr_q.order_by(builders_tags_tbl.c.id)
             if builderids is not None:
                 bldr_q = bldr_q.where(builders_tags_tbl.c.builderid.in_(builderids))
 
