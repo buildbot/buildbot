@@ -300,8 +300,9 @@ class Git(Source, GitStepMixin):
         if not updated:
             return
 
-        yield self._syncSubmodule()
-        yield self._updateSubmodule()
+        if self.submodules:
+            yield self._dovccmd(['submodule', 'sync'])
+            yield self._updateSubmodule()
 
     @defer.inlineCallbacks
     def clean(self) -> InlineCallbacksType[None]:
@@ -322,11 +323,15 @@ class Git(Source, GitStepMixin):
         updated = yield self._fetchOrFallback()
         if not updated:
             return
-        yield self._syncSubmodule()
-        yield self._updateSubmodule()
-        yield self._cleanSubmodule()
-
         if self.submodules:
+            yield self._dovccmd(['submodule', 'sync'])
+            yield self._updateSubmodule()
+            yield self._dovccmd([
+                'submodule',
+                'foreach',
+                '--recursive',
+                ' '.join(['git', *clean_command]),
+            ])
             yield self._dovccmd(clean_command)
 
     @defer.inlineCallbacks
@@ -348,10 +353,15 @@ class Git(Source, GitStepMixin):
         updated = yield self._fetchOrFallback()
         if not updated:
             return
-        yield self._syncSubmodule()
-        yield self._updateSubmodule()
-        yield self._cleanSubmodule()
         if self.submodules:
+            yield self._dovccmd(['submodule', 'sync'])
+            yield self._updateSubmodule()
+            yield self._dovccmd([
+                'submodule',
+                'foreach',
+                '--recursive',
+                ' '.join(['git', *clean_command]),
+            ])
             yield self._dovccmd(clean_command)
 
     @defer.inlineCallbacks
@@ -651,41 +661,18 @@ class Git(Source, GitStepMixin):
             return None
         return changes[-1].revision
 
-    @defer.inlineCallbacks
-    def _syncSubmodule(self) -> InlineCallbacksType[int]:
-        rc = RC_SUCCESS
-        if self.submodules:
-            rc = yield self._dovccmd(['submodule', 'sync'])
-        return rc
-
-    @defer.inlineCallbacks
-    def _updateSubmodule(self) -> InlineCallbacksType[int]:
-        rc = RC_SUCCESS
-        if self.submodules:
-            vccmd = ['submodule', 'update', '--init', '--recursive']
-            if self.supportsSubmoduleForce:
-                vccmd.extend(['--force'])
-            if self.supportsSubmoduleCheckout:
-                # overrides a submodule's 'update' setting, such as 'none'
-                vccmd.extend(["--checkout"])
-            if self.remoteSubmodules:
-                vccmd.extend(["--remote"])
-            if self.shallow:
-                vccmd.extend(["--depth", str(int(self.shallow))])
-
-            rc = yield self._dovccmd(vccmd)
-        return rc
-
-    @defer.inlineCallbacks
-    def _cleanSubmodule(self) -> InlineCallbacksType[int]:
-        rc = RC_SUCCESS
-        if self.submodules:
-            subcommand = 'git clean -f -f -d'
-            if self.mode == 'full' and self.method == 'fresh':
-                subcommand += ' -x'
-            command = ['submodule', 'foreach', '--recursive', subcommand]
-            rc = yield self._dovccmd(command)
-        return rc
+    async def _updateSubmodule(self) -> None:
+        vccmd = ['submodule', 'update', '--init', '--recursive']
+        if self.supportsSubmoduleForce:
+            vccmd.append('--force')
+        if self.supportsSubmoduleCheckout:
+            # overrides a submodule's 'update' setting, such as 'none'
+            vccmd.append('--checkout')
+        if self.remoteSubmodules:
+            vccmd.append('--remote')
+        if self.shallow:
+            vccmd += ['--depth', str(int(self.shallow))]
+        await self._dovccmd(vccmd)
 
     def _getMethod(self) -> str | None:
         if self.mode == 'incremental':
