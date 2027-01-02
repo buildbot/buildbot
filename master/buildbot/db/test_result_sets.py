@@ -164,6 +164,7 @@ class TestResultSetsConnectorComponent(base.DBConnectorComponent):
                 .select(self.db.model.test_result_sets)
                 .select_from(j)
                 .where(self.db.model.codebase_commits.c.id.in_(commit_ids))
+                .order_by(self.db.model.test_result_sets.c.id)
             )
 
             res = conn.execute(q)
