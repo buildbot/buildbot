@@ -1,1 +1,1 @@
-:bb:step:`Git` now retries a failed clone of a ``refs/...`` branch according to ``retry``.
+:bb:step:`Git` now retries a failed clone of a ``refs/...`` branch, or a failure of the fetch that follows it, according to ``retry``.

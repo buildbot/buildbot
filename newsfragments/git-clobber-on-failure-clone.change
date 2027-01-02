@@ -1,1 +1,1 @@
-:bb:step:`Git` with ``clobberOnFailure`` no longer repeats a failed clone. It also no longer starts over when the revision checkout or the submodule update after that clone fails. Set ``retry`` to repeat failed clones; it does not cover these two commands, nor the fetch of a ``refs/...`` branch after the clone.
+:bb:step:`Git` with ``clobberOnFailure`` no longer repeats a failed clone. It also no longer starts over when the revision checkout or the submodule update after that clone fails. Set ``retry`` to repeat failed clones; it does not cover these two commands.
