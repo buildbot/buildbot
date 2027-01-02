@@ -1,0 +1,2 @@
+Builds, buildsets, build data, codebase commits, masters, test results and test result sets are now returned sorted by ID when a REST API request does not specify an order.
+Builder tags are returned in the order of the configuration.
