@@ -130,6 +130,8 @@ class TestResultsConnectorComponent(base.DBConnectorComponent):
             q = paths_table.select()
             if path_prefix is not None:
                 q = q.where(paths_table.c.path.startswith(path_prefix))
+            if result_spec is None or not result_spec.order:
+                q = q.order_by(paths_table.c.id)
             if result_spec is not None:
                 return result_spec.thd_execute(conn, q, lambda x: x['path'])
             res = conn.execute(q)
@@ -200,6 +202,8 @@ class TestResultsConnectorComponent(base.DBConnectorComponent):
             q = names_table.select().where(names_table.c.builderid == builderid)
             if name_prefix is not None:
                 q = q.where(names_table.c.name.startswith(name_prefix))
+            if result_spec is None or not result_spec.order:
+                q = q.order_by(names_table.c.id)
             if result_spec is not None:
                 return result_spec.thd_execute(conn, q, lambda x: x.name)
             res = conn.execute(q)
@@ -315,6 +319,8 @@ class TestResultsConnectorComponent(base.DBConnectorComponent):
                 (results_table.c.builderid == builderid)
                 & (results_table.c.test_result_setid == test_result_setid)
             )
+            if result_spec is None or not result_spec.order:
+                q = q.order_by(results_table.c.id)
 
             if result_spec is not None:
                 return result_spec.thd_execute(conn, q, self._mode_from_row)

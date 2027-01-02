@@ -15,8 +15,10 @@
 
 from __future__ import annotations
 
+from parameterized import parameterized
 from twisted.trial import unittest
 
+from buildbot.data import resultspec
 from buildbot.db import test_results
 from buildbot.test import fakedb
 from buildbot.test.fake import fakemaster
@@ -153,6 +155,27 @@ class Tests(TestReactorMixin, unittest.TestCase):
                 value='1',
             ),
         )
+
+    @parameterized.expand([
+        ('ascending', 'value', [103, 101, 102]),
+        ('descending', '-value', [102, 101, 103]),
+    ])
+    async def test_get_results_result_spec_order(
+        self, _: str, order: str, expected_ids: list[int]
+    ) -> None:
+        await self.db.insert_test_data([
+            *self.common_data,
+            fakedb.TestResult(id=101, builderid=88, test_result_setid=13, value='2'),
+            fakedb.TestResult(id=102, builderid=88, test_result_setid=13, value='3'),
+            fakedb.TestResult(id=103, builderid=88, test_result_setid=13, value='1'),
+        ])
+        rs = resultspec.ResultSpec(order=[order])
+        rs.fieldMapping = {'value': 'test_results.value'}
+
+        rows = await self.db.test_results.getTestResults(
+            builderid=88, test_result_setid=13, result_spec=rs
+        )
+        self.assertEqual([r.id for r in rows], expected_ids)
 
     async def test_get_names(self) -> None:
         await self.db.insert_test_data([

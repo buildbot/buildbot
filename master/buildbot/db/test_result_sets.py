@@ -133,6 +133,8 @@ class TestResultSetsConnectorComponent(base.DBConnectorComponent):
                 q = q.where(sets_table.c.stepid == stepid)
             if complete is not None:
                 q = q.where(sets_table.c.complete == (1 if complete else 0))
+            if result_spec is None or not result_spec.order:
+                q = q.order_by(sets_table.c.id)
             if result_spec is not None:
                 return result_spec.thd_execute(conn, q, self._model_from_row)
             res = conn.execute(q)
