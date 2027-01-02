@@ -267,102 +267,68 @@ class Git(Source, GitStepMixin):
             raise ValueError("Unknown method, check your configuration")
         if self.method == 'clobber':
             yield self.clobber()
-            return
         elif self.method == 'copy':
             yield self.copy()
-            return
-
-        action = yield self._sourcedirIsUpdatable()
-        if action == "clobber":
-            yield self.clobber()
-            return
-        elif action == "clone":
-            log.msg("No git repo present, making full clone")
-            yield self._fullClone()
-        elif self.method == 'clean':
-            yield self.clean()
         else:
-            yield self.fresh()
+            yield self._update()
 
-    @defer.inlineCallbacks
-    def mode_incremental(self) -> InlineCallbacksType[None]:
-        action = yield self._sourcedirIsUpdatable()
-        # if not updatable, do a full checkout
+    async def mode_incremental(self) -> None:
+        await self._update()
+
+    async def _update(self) -> None:
+        action = await self._sourcedirIsUpdatable()
         if action == "clobber":
-            yield self.clobber()
+            await self.clobber()
             return
         elif action == "clone":
             log.msg("No git repo present, making full clone")
-            yield self._fullClone()
+            await self._fullClone()
             return
 
-        updated = yield self._fetchOrFallback()
-        if not updated:
-            return
-
-        if self.submodules:
-            yield self._dovccmd(['submodule', 'sync'])
-            yield self._updateSubmodule()
-
-    @defer.inlineCallbacks
-    def clean(self) -> InlineCallbacksType[None]:
+        clean = self.method in ('clean', 'fresh')
         clean_command = ['clean', '-f', '-f', '-d']
-        rc = yield self._dovccmd(
-            clean_command,
-            abandonOnFailure=not self.clobberOnFailure,
-        )
-        if rc != RC_SUCCESS:
-            # an interrupted command fails without raising
-            if self.clobberOnFailure and not self.stopped:
-                yield self.stdio_log.addHeader("git clean failed, clobbering\n")
-                # clobber's full clone initializes submodules itself
-                yield self.clobber()
+        if self.method == 'fresh':
+            clean_command.append('-x')
+        if clean:
+            # 'fresh' recovers by cloning again, even without clobberOnFailure
+            can_clobber = self.clobberOnFailure or self.method == 'fresh'
+            rc = await self._dovccmd(clean_command, abandonOnFailure=not can_clobber)
+            if rc != RC_SUCCESS:
+                # an interrupted command fails without raising
+                if self.stopped:
+                    raise buildstep.BuildStepFailed()
+                await self.stdio_log.addHeader("git clean failed, clobbering\n")
+                await self.clobber()
                 return
-            raise buildstep.BuildStepFailed
 
-        updated = yield self._fetchOrFallback()
-        if not updated:
+        res = await self._fetch(abandonOnFailure=not self.retryFetch and not self.clobberOnFailure)
+        if res != RC_SUCCESS and self.retryFetch:
+            res = await self._fetch(abandonOnFailure=not self.clobberOnFailure)
+        if res != RC_SUCCESS:
+            if self.stopped:
+                raise buildstep.BuildStepFailed()
+            await self.stdio_log.addHeader(
+                "fetch or checkout failed, clobbering because clobberOnFailure is set\n"
+            )
+            await self.clobber()
             return
+
         if self.submodules:
-            yield self._dovccmd(['submodule', 'sync'])
-            yield self._updateSubmodule()
-            yield self._dovccmd([
-                'submodule',
-                'foreach',
-                '--recursive',
-                ' '.join(['git', *clean_command]),
-            ])
-            yield self._dovccmd(clean_command)
+            await self._dovccmd(['submodule', 'sync'])
+            await self._updateSubmodule()
+            if clean:
+                await self._dovccmd([
+                    'submodule',
+                    'foreach',
+                    '--recursive',
+                    ' '.join(['git', *clean_command]),
+                ])
+                await self._dovccmd(clean_command)
 
     @defer.inlineCallbacks
     def clobber(self) -> InlineCallbacksType[None]:
         yield self._doClobber()
         yield self._fullClone()
-
-    @defer.inlineCallbacks
-    def fresh(self) -> InlineCallbacksType[None]:
-        clean_command = ['clean', '-f', '-f', '-d', '-x']
-        res = yield self._dovccmd(clean_command, abandonOnFailure=False)
-        if res != RC_SUCCESS:
-            # an interrupted command fails without raising
-            if self.stopped:
-                raise buildstep.BuildStepFailed()
-            yield self.stdio_log.addHeader("git clean failed, clobbering\n")
-            yield self.clobber()
-            return
-        updated = yield self._fetchOrFallback()
-        if not updated:
-            return
-        if self.submodules:
-            yield self._dovccmd(['submodule', 'sync'])
-            yield self._updateSubmodule()
-            yield self._dovccmd([
-                'submodule',
-                'foreach',
-                '--recursive',
-                ' '.join(['git', *clean_command]),
-            ])
-            yield self._dovccmd(clean_command)
 
     @defer.inlineCallbacks
     def copy(self) -> InlineCallbacksType[None]:
@@ -580,31 +546,6 @@ class Git(Source, GitStepMixin):
             yield self._dovccmd(['checkout', '-B', self.branch], abandonOnFailure=False)
 
         return res
-
-    @defer.inlineCallbacks
-    def _fetchOrFallback(self) -> InlineCallbacksType[bool]:
-        """
-        Handles fallbacks for failure of fetch,
-        wrapper for self._fetch
-        """
-
-        abandonOnFailure = not self.retryFetch and not self.clobberOnFailure
-
-        res = yield self._fetch(abandonOnFailure=abandonOnFailure)
-        if res == RC_SUCCESS:
-            return True
-        if self.retryFetch:
-            res = yield self._fetch(abandonOnFailure=not self.clobberOnFailure)
-            if res == RC_SUCCESS:
-                return True
-        # an interrupted command fails without raising
-        if self.clobberOnFailure and not self.stopped:
-            yield self.stdio_log.addHeader(
-                "fetch or checkout failed, clobbering because clobberOnFailure is set\n"
-            )
-            yield self.clobber()
-            return False
-        raise buildstep.BuildStepFailed()
 
     @defer.inlineCallbacks
     def _clone(self) -> InlineCallbacksType[None]:
