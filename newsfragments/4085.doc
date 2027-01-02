@@ -1,0 +1,1 @@
+The ``getFileContentFromWorker`` step method is now documented in :py:class:`~buildbot.steps.worker.CompositeStepMixin`, the class that provides it, instead of :py:class:`~buildbot.process.buildstep.CommandMixin` (:issue:`4085`).

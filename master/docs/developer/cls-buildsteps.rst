@@ -529,9 +529,21 @@ This class can only be used in new-style steps.
         This uses Python's ``glob`` module.
         If the ``runGlob`` method fails, it aborts the step.
 
-    .. py:method:: getFileContentFromWorker(path, abandonOnFailure=False, maxsize=None)
+CompositeStepMixin
+------------------
 
-        :param path: path of the file to download from worker
+This mixin class adds a method to read a file on the worker.
+
+.. py:class:: CompositeStepMixin
+    :module: buildbot.steps.worker
+
+    This class also has its own versions of the ``CommandMixin`` methods, which behave differently.
+    To use both classes in a step, list ``CommandMixin`` first, for example ``class MyStep(CommandMixin, CompositeStepMixin, BuildStep)``.
+
+    .. py:method:: getFileContentFromWorker(filename, abandonOnFailure=False, maxsize=None)
+
+        :param filename: path of the file to download from worker, relative to the step's ``workdir``
+        :param abandonOnFailure: if true, abandon step on failure
         :param maxsize: if set, a positive integer. The transfer fails for a file larger than ``maxsize`` bytes.
         :returns: string via deferred (content of the file), or ``None`` if the transfer failed and ``abandonOnFailure`` is false
 
